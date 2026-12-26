@@ -50,7 +50,10 @@ namespace Bdaey.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("tenants", (string)null);
+                    b.ToTable("tenants", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_tenants_status", "status IN ('active', 'suspended')");
+                        });
                 });
 
             modelBuilder.Entity("Bdaey.Api.Tenancy.TenantDomain", b =>

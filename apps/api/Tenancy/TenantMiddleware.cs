@@ -28,13 +28,10 @@ namespace Bdaey.Api.Tenancy;
 public sealed class TenantMiddleware
 {
     /// <summary>
-    /// The tenant status model. Today a tenant is either <see cref="Active"/> or
-    /// <see cref="Suspended"/>:
-    /// - active: served normally.
-    /// - suspended: refused with 403 here, before the transaction opens.
-    /// `read_only` arrives with subscriptions: it means the tenant is served
-    /// read-only (writes are refused where they are authorized), not blocked, so
-    /// it is deliberately not handled as a rejection in this middleware.
+    /// Only active tenants are served today; every other status receives 403
+    /// before a transaction starts. The database currently supports active and
+    /// suspended. Free, read_only and cancelled are not implemented; read_only
+    /// is planned to allow reads rather than block access.
     /// </summary>
     private const string ActiveStatus = "active";
 
@@ -146,9 +143,10 @@ public sealed class TenantMiddleware
             return;
         }
 
-        var transaction = await connection.BeginTransactionAsync(context.RequestAborted);
+        NpgsqlTransaction? transaction = null;
         try
         {
+            transaction = await connection.BeginTransactionAsync(context.RequestAborted);
             await using (var command = connection.CreateCommand())
             {
                 command.Transaction = transaction;
@@ -162,11 +160,30 @@ public sealed class TenantMiddleware
         }
         catch (Exception exception)
         {
-            await transaction.DisposeAsync();
-            await connection.DisposeAsync();
+            // Dispose the connection even when the transaction could not start.
+            // A cleanup failure must not turn the intended 503 into a 500.
+            try
+            {
+                try
+                {
+                    if (transaction is not null)
+                    {
+                        await transaction.DisposeAsync();
+                    }
+                }
+                finally
+                {
+                    await connection.DisposeAsync();
+                }
+            }
+            catch (Exception cleanupException)
+            {
+                _logger.LogWarning(cleanupException, "Could not clean up the tenant connection for host '{Host}'.", host);
+            }
+
             await RejectAsync(
                 context, StatusCodes.Status503ServiceUnavailable,
-                $"Could not set the tenant context for host '{host}'.", exception);
+                $"Could not begin or scope the tenant transaction for host '{host}'.", exception);
             return;
         }
 
@@ -200,12 +217,24 @@ public sealed class TenantMiddleware
             using var commitTimeout = new CancellationTokenSource(CommitTimeout);
             try
             {
+                if (context.Response.StatusCode is >= 200 and < 300)
+                {
+                    // PostgreSQL answers COMMIT in an aborted transaction with
+                    // ROLLBACK, which Npgsql can accept without throwing. A query
+                    // inside the transaction fails with 25P02 in that state.
+                    await using var probe = connection.CreateCommand();
+                    probe.Transaction = transaction;
+                    probe.CommandText = "select 1";
+                    await probe.ExecuteScalarAsync(commitTimeout.Token);
+                }
+
+                // TODO(3.1): The failed-login counter will need an explicit opt-in to commit on a 4xx.
                 await session.CommitAsync(commitTimeout.Token);
             }
             catch (Exception exception)
             {
-                // Nothing was stored, so nothing may be sent: drop the buffered
-                // response and answer 503 without any internal detail.
+                // Do not release the buffered response on a failed check or commit.
+                // A connection failure can leave the commit outcome unknown.
                 await session.RollbackAsync();
                 RejectCommitFailure(context, host, exception);
                 return;
@@ -289,16 +318,15 @@ public sealed class TenantMiddleware
     }
 
     /// <summary>
-    /// The commit failed, so the work was not stored: the buffered response is
-    /// dropped. If the response has not started (it cannot have: it is still
-    /// buffered) the client gets a 503 with no body; otherwise the connection is
+    /// The pre-commit check or commit failed: the buffered response is discarded.
+    /// If it has not started, the client gets a 503 with no body; otherwise the connection is
     /// aborted rather than letting a 2xx through.
     /// </summary>
     private void RejectCommitFailure(HttpContext context, string host, Exception exception)
     {
         _logger.LogError(
             exception,
-            "Committing the tenant transaction failed for host '{Host}'; the response was discarded.",
+            "Could not confirm the tenant transaction committed for host '{Host}'; the response was discarded.",
             host);
 
         if (context.Response.HasStarted)

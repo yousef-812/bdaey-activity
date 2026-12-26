@@ -94,6 +94,21 @@ public sealed class MigratedSchemaTests
     }
 
     [Fact]
+    public async Task Tenant_Status_Rejects_Unimplemented_Values()
+    {
+        await using var conn = new NpgsqlConnection(_fixture.OwnerConnectionString);
+        await conn.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "insert into tenants (name, status) values ('invalid status probe', 'read_only')";
+
+        var failure = await Assert.ThrowsAsync<PostgresException>(() => cmd.ExecuteNonQueryAsync());
+        Assert.Equal(PostgresErrorCodes.CheckViolation, failure.SqlState);
+        Assert.Equal("CK_tenants_status", failure.ConstraintName);
+    }
+
+    [Fact]
     public async Task Without_Tenant_Context_No_Settings_Are_Visible()
     {
         await using var conn = new NpgsqlConnection(_fixture.AppConnectionString);

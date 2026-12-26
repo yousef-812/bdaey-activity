@@ -18,6 +18,10 @@ public sealed class RowLevelSecurityTests
 {
     private const string AppRole = "bdaey_app";
 
+    // PostgreSQL 17's pg_policies deparse of the expression in InitialTenancy.
+    private const string TenantPolicyExpression =
+        "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)";
+
     /// <summary>
     /// Tables that carry tenant_id and are deliberately not under row level
     /// security, each with the reason it is safe. Adding an entry is a security
@@ -40,7 +44,34 @@ public sealed class RowLevelSecurityTests
     [Fact]
     public async Task Every_Tenant_Table_Is_Protected()
     {
-        var tables = await ReadTenantTablesAsync();
+        await using var conn = new NpgsqlConnection(_fixture.OwnerConnectionString);
+        await conn.OpenAsync();
+        await AssertTenantTableProtectionAsync(conn);
+    }
+
+    [Fact]
+    public async Task Additional_Permissive_Policy_Is_Rejected()
+    {
+        await using var conn = new NpgsqlConnection(_fixture.OwnerConnectionString);
+        await conn.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "create policy extra_permissive on public.tenant_settings for select using (true)";
+        await cmd.ExecuteNonQueryAsync();
+
+        // This is the same assertion as the schema test, on the same connection
+        // so it can see the uncommitted test-only policy. Disposal rolls it back.
+        var failure = await Assert.ThrowsAsync<Xunit.Sdk.TrueException>(
+            () => AssertTenantTableProtectionAsync(conn, tx));
+        Assert.Contains("tenant_settings: expected exactly one policy, found 2", failure.Message);
+        await tx.RollbackAsync();
+    }
+
+    private static async Task AssertTenantTableProtectionAsync(
+        NpgsqlConnection conn, NpgsqlTransaction? tx = null)
+    {
+        var tables = await ReadTenantTablesAsync(conn, tx);
 
         // The enumeration itself must work: an empty result would make this test
         // pass while checking nothing.
@@ -76,16 +107,21 @@ public sealed class RowLevelSecurityTests
                 problems.Add($"owned by {AppRole}, which would let the app disable the policy");
             }
 
-            var policies = await ReadPoliciesAsync(table.Name);
-            var protecting = policies.Any(policy =>
-                string.Equals(policy.Command, "ALL", StringComparison.Ordinal) &&
-                policy.UsingExpression.Contains("app.tenant_id", StringComparison.Ordinal) &&
-                policy.CheckExpression.Contains("app.tenant_id", StringComparison.Ordinal));
-
-            if (!protecting)
+            var policies = await ReadPoliciesAsync(conn, tx, table.Name);
+            if (policies.Count != 1)
             {
-                problems.Add(
-                    "no FOR ALL policy whose USING and WITH CHECK both reference app.tenant_id");
+                problems.Add($"expected exactly one policy, found {policies.Count}");
+            }
+            else
+            {
+                var policy = policies[0];
+                if (policy.Command != "ALL" || policy.Permissiveness != "PERMISSIVE" ||
+                    !(policy.Roles is ["public"] or [AppRole]) ||
+                    policy.UsingExpression != TenantPolicyExpression || policy.CheckExpression != TenantPolicyExpression)
+                {
+                    problems.Add($"policy '{policy.Name}' must be a permissive FOR ALL policy for public " +
+                        $"or {AppRole}, with the exact tenant isolation expression in USING and WITH CHECK");
+                }
             }
 
             if (problems.Count > 0)
@@ -106,7 +142,9 @@ public sealed class RowLevelSecurityTests
     [Fact]
     public async Task Exemption_List_Is_Honest()
     {
-        var tables = await ReadTenantTablesAsync();
+        await using var conn = new NpgsqlConnection(_fixture.OwnerConnectionString);
+        await conn.OpenAsync();
+        var tables = await ReadTenantTablesAsync(conn);
         var byName = tables.ToDictionary(table => table.Name, StringComparer.Ordinal);
 
         foreach (var (name, reason) in Exemptions)
@@ -138,15 +176,57 @@ public sealed class RowLevelSecurityTests
         Assert.False(reader.GetBoolean(1), $"{AppRole} must not bypass RLS (rolbypassrls = false)");
     }
 
-    /// <summary>
-    /// Every ordinary table in schema public that has a tenant_id column.
-    /// </summary>
-    private async Task<List<TenantTable>> ReadTenantTablesAsync()
+    [Fact]
+    public async Task Domains_Is_Select_Only_For_The_App_Role()
     {
         await using var conn = new NpgsqlConnection(_fixture.OwnerConnectionString);
         await conn.OpenAsync();
-
         await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            select has_table_privilege($1, 'public.domains', 'SELECT'),
+                   has_any_column_privilege($1, 'public.domains', 'INSERT, UPDATE, REFERENCES'),
+                   has_table_privilege($1, 'public.domains', 'DELETE, TRUNCATE, TRIGGER, MAINTAIN')
+            """;
+        cmd.Parameters.AddWithValue(AppRole);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        Assert.True(reader.GetBoolean(0), $"{AppRole} must be able to SELECT from domains.");
+        Assert.False(reader.GetBoolean(1), $"{AppRole} must not have INSERT, UPDATE or REFERENCES on domains or its columns.");
+        Assert.False(reader.GetBoolean(2), $"{AppRole} must not have DELETE, TRUNCATE, TRIGGER or MAINTAIN on domains.");
+    }
+
+    [Fact]
+    public async Task App_Role_Does_Not_Own_Tables_Or_Belong_To_Any_Table_Owner()
+    {
+        await using var conn = new NpgsqlConnection(_fixture.OwnerConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            select format('%I.%I (owner %I)', n.nspname, c.relname, pg_get_userbyid(c.relowner))
+            from pg_class c
+            join pg_namespace n on n.oid = c.relnamespace
+            where c.relkind in ('r', 'p', 'f')
+              and (c.relowner = $1::regrole or pg_has_role($1::regrole, c.relowner, 'MEMBER'))
+            order by n.nspname, c.relname
+            """;
+        cmd.Parameters.AddWithValue(AppRole);
+        var tables = new List<string>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            tables.Add(reader.GetString(0));
+        }
+        Assert.True(tables.Count == 0, $"{AppRole} owns or is a member of an owner of: {string.Join(", ", tables)}");
+    }
+
+    /// <summary>
+    /// Every ordinary or partitioned table in schema public that has a tenant_id column.
+    /// </summary>
+    private static async Task<List<TenantTable>> ReadTenantTablesAsync(
+        NpgsqlConnection conn, NpgsqlTransaction? tx = null)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandText = """
             select c.relname,
                    c.relrowsecurity,
@@ -180,14 +260,13 @@ public sealed class RowLevelSecurityTests
         return tables;
     }
 
-    private async Task<List<Policy>> ReadPoliciesAsync(string table)
+    private static async Task<List<Policy>> ReadPoliciesAsync(
+        NpgsqlConnection conn, NpgsqlTransaction? tx, string table)
     {
-        await using var conn = new NpgsqlConnection(_fixture.OwnerConnectionString);
-        await conn.OpenAsync();
-
         await using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandText = """
-            select policyname, cmd, qual, with_check
+            select policyname, cmd, permissive, roles::text[], qual, with_check
             from pg_policies
             where schemaname = 'public' and tablename = $1
             """;
@@ -199,9 +278,11 @@ public sealed class RowLevelSecurityTests
         {
             policies.Add(new Policy(
                 reader.GetString(0),
-                reader.IsDBNull(1) ? string.Empty : reader.GetString(1),
-                reader.IsDBNull(2) ? string.Empty : reader.GetString(2),
-                reader.IsDBNull(3) ? string.Empty : reader.GetString(3)));
+                reader.GetString(1),
+                reader.GetString(2),
+                reader.GetFieldValue<string[]>(3),
+                reader.IsDBNull(4) ? null : reader.GetString(4),
+                reader.IsDBNull(5) ? null : reader.GetString(5)));
         }
 
         return policies;
@@ -217,6 +298,8 @@ public sealed class RowLevelSecurityTests
     private sealed record Policy(
         string Name,
         string Command,
-        string UsingExpression,
-        string CheckExpression);
+        string Permissiveness,
+        string[] Roles,
+        string? UsingExpression,
+        string? CheckExpression);
 }

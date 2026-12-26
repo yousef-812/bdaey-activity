@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Bdaey.Api.Tenancy;
 
@@ -50,6 +51,7 @@ public static class TenancyEndpoints
             SettingInput input,
             ITenantContext tenant,
             AppDbContext db,
+            ILoggerFactory loggerFactory,
             CancellationToken cancellationToken) =>
         {
             if (string.IsNullOrWhiteSpace(input.Key))
@@ -65,7 +67,17 @@ public static class TenancyEndpoints
             };
 
             db.TenantSettings.Add(setting);
-            await db.SaveChangesAsync(cancellationToken);
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+                { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "PK_tenant_settings" })
+            {
+                loggerFactory.CreateLogger(typeof(TenancyEndpoints).FullName!).LogWarning(
+                    "Rejected a duplicate settings key for tenant {TenantId}.", tenant.TenantId);
+                return Results.Conflict();
+            }
 
             return Results.Created($"/api/tenancy/settings", ToDto(setting));
         });
