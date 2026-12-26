@@ -44,8 +44,10 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        // An anonymous path has no tenant transaction, and therefore no session.
-        if (!_session.IsAttached)
+        // An anonymous path has no tenant, and therefore no session. A read request has
+        // a tenant but no transaction: the lookup below opens its own short READ ONLY
+        // transaction, so authentication never needs the request to hold one.
+        if (!_session.IsResolved)
         {
             return AuthenticateResult.NoResult();
         }

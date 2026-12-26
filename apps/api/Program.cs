@@ -8,15 +8,21 @@ var builder = WebApplication.CreateBuilder(args);
 // from the Host by TenantMiddleware before any endpoint runs.
 builder.Services.AddScoped<TenantSession>();
 builder.Services.AddScoped<ITenantContext>(services => services.GetRequiredService<TenantSession>());
+
+// Reads: one short READ ONLY transaction per unit of work, committed before anything
+// is serialized. This is what keeps a GET from holding a connection for its duration.
+builder.Services.AddScoped<TenantDb>();
 builder.Services.AddScoped<AppDbContext>(services =>
 {
     var session = services.GetRequiredService<TenantSession>();
     if (session.Connection is null || session.Transaction is null)
     {
-        // Fail closed: no tenant session means TenantMiddleware did not run
-        // (or rejected the request), so no database access is allowed.
+        // Fail closed: this context is the request's write context and only exists
+        // while TenantMiddleware holds a transaction for a non-safe method. On a read
+        // request there is no transaction, and reads go through TenantDb instead.
         throw new InvalidOperationException(
-            "Tenant session is not attached; the request was not scoped to a tenant.");
+            "The write context needs the request's tenant transaction; a read request has none. " +
+            "Reads go through TenantDb.InTenantAsync.");
     }
 
     var options = new DbContextOptionsBuilder<AppDbContext>()

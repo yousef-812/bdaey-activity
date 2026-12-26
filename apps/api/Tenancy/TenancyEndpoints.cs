@@ -8,6 +8,11 @@ namespace Bdaey.Api.Tenancy;
 /// Tenant-scoped probe endpoints. They exist so tenant isolation can be tested
 /// end to end; real module endpoints follow the same pattern: the tenant always
 /// comes from <see cref="ITenantContext"/>, never from the request payload.
+///
+/// The read endpoint goes through <see cref="TenantDb"/>, so the request holds nothing
+/// while its response is written. The write endpoint runs inside the request's own
+/// transaction, which <see cref="TenantMiddleware"/> commits before the response
+/// leaves.
 /// </summary>
 public static class TenancyEndpoints
 {
@@ -29,18 +34,22 @@ public static class TenancyEndpoints
 
         group.MapGet("/settings", async (
             ITenantContext tenant,
-            AppDbContext db,
+            TenantDb db,
             CancellationToken cancellationToken) =>
         {
-            // RLS already restricts the rows; filtering on the resolved tenant
-            // as well keeps the endpoint safe even if a table loses its policy.
-            var settings = await db.TenantSettings
-                .AsNoTracking()
-                .Where(setting => setting.TenantId == tenant.TenantId)
-                .OrderBy(setting => setting.Key)
-                .ToListAsync(cancellationToken);
+            // One short READ ONLY transaction, committed before the response is
+            // serialized: the request holds no connection while the body is written.
+            // RLS already restricts the rows; filtering on the resolved tenant as well
+            // keeps the endpoint safe even if a table loses its policy.
+            var settings = await db.InTenantAsync(
+                (context, ct) => context.TenantSettings
+                    .AsNoTracking()
+                    .Where(setting => setting.TenantId == tenant.TenantId)
+                    .OrderBy(setting => setting.Key)
+                    .ToListAsync(ct),
+                cancellationToken);
 
-            return Results.Ok(settings.Select(ToDto));
+            return Results.Ok(settings.Select(ToDto).ToList());
         });
 
         group.MapPost("/settings", async (
