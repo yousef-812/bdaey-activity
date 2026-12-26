@@ -65,9 +65,13 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
             return AuthenticateResult.NoResult();
         }
 
-        // Bookkeeping only, and at most once every five minutes: it is not a sliding
-        // lifetime, the session still ends at expires_at.
-        await _store.TouchSessionAsync(tokenHash, IdentityStore.LastSeenInterval, Context.RequestAborted);
+        // Bookkeeping only, and only when it is actually due: the lookup already
+        // returned last_seen_at, so a fresh session costs no write at all. It is not a
+        // sliding lifetime either, the session still ends at expires_at.
+        if (DateTime.UtcNow - found.LastSeenAt >= IdentityStore.LastSeenInterval)
+        {
+            await TouchAsync(tokenHash);
+        }
 
         var identity = new ClaimsIdentity(
         [
@@ -78,5 +82,27 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
 
         return AuthenticateResult.Success(
             new AuthenticationTicket(new ClaimsPrincipal(identity), SessionAuthenticationDefaults.Scheme));
+    }
+
+    /// <summary>
+    /// Refreshes last_seen_at, and never fails the request over it: the session is valid
+    /// whether or not the timestamp moved, so a database hiccup here must not turn a
+    /// good request into an error. A client that went away is different, and is left to
+    /// the pipeline.
+    /// </summary>
+    private async Task TouchAsync(byte[] tokenHash)
+    {
+        try
+        {
+            await _store.TouchSessionAsync(tokenHash, IdentityStore.LastSeenInterval, Context.RequestAborted);
+        }
+        catch (OperationCanceledException) when (Context.RequestAborted.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning(exception, "Could not refresh the session's last_seen_at.");
+        }
     }
 }

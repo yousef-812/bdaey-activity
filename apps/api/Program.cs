@@ -38,7 +38,9 @@ builder.Services.AddScoped<AppDbContext>(services =>
 // the login rate limiter and the forwarded-header rules the limiter depends on.
 builder.Services.AddBdaeyIdentity(builder.Configuration, builder.Environment);
 
-// One shape for an unhandled exception: a 500 with no internal detail.
+// One shape for an unhandled exception: a 500 with no internal detail. An unreachable
+// database is the exception that gets the pipeline's empty 503 instead.
+builder.Services.AddExceptionHandler<TenantDatabaseUnavailableExceptionHandler>();
 builder.Services.AddProblemDetails();
 
 var app = builder.Build();

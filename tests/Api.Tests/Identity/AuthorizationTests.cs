@@ -102,6 +102,63 @@ public sealed class AuthorizationTests : IClassFixture<TenancyApiFactory>
     }
 
     [Fact]
+    public async Task The_Settings_List_Is_Paged_With_A_Default_And_A_Maximum()
+    {
+        var client = AuthTestClient.Create(_factory, TenancyFixture.HostA);
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await client.LoginAsync(TenancyFixture.AcmeOwnerEmail, TenancyFixture.Password)).StatusCode);
+
+        try
+        {
+            // Three extra rows, written as the app user inside a tenant transaction.
+            await TenantDatabase.ExecuteAsync(
+                _fixture,
+                TenancyFixture.TenantA,
+                """
+                insert into tenant_settings (tenant_id, "key", "value") values
+                  ('11111111-1111-1111-1111-111111111111', 'page_a', '"a"'::jsonb),
+                  ('11111111-1111-1111-1111-111111111111', 'page_b', '"b"'::jsonb),
+                  ('11111111-1111-1111-1111-111111111111', 'page_c', '"c"'::jsonb)
+                """);
+
+            var firstPage = await ReadSettingKeysAsync(client, "?limit=2");
+            Assert.Equal(2, firstPage.Count);
+
+            var secondPage = await ReadSettingKeysAsync(client, "?limit=2&offset=2");
+            Assert.Equal(2, secondPage.Count);
+
+            // Two pages, no overlap: offset moves the window instead of repeating it.
+            Assert.Empty(firstPage.Intersect(secondPage, StringComparer.Ordinal));
+
+            // A limit below one is clamped rather than honoured as zero.
+            Assert.Single(await ReadSettingKeysAsync(client, "?limit=0"));
+
+            // A huge limit is accepted and capped, and every row still fits here.
+            Assert.Equal(4, (await ReadSettingKeysAsync(client, "?limit=100000")).Count);
+        }
+        finally
+        {
+            await TenantDatabase.ExecuteAsync(
+                _fixture,
+                TenancyFixture.TenantA,
+                "delete from tenant_settings where key like 'page_%'");
+        }
+    }
+
+    private static async Task<List<string>> ReadSettingKeysAsync(AuthTestClient client, string query)
+    {
+        var response = await client.GetAsync(SettingsPath + query);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        using var document = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return document.RootElement
+            .EnumerateArray()
+            .Select(setting => setting.GetProperty("key").GetString()!)
+            .ToList();
+    }
+
+    [Fact]
     public async Task Login_Requires_Json_And_A_Matching_Origin()
     {
         var client = AuthTestClient.Create(_factory, TenancyFixture.HostA);

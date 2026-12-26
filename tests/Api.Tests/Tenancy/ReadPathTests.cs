@@ -108,6 +108,41 @@ public sealed class ReadPathTests : IClassFixture<TenancyApiFactory>
         Assert.DoesNotContain("EGP", globexBody, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task An_Authenticated_Write_Succeeds_Through_A_One_Connection_Pool()
+    {
+        // The write path holds the pool's only connection for the whole request, and
+        // authentication used to ask for a second one from inside it. With a pool of one
+        // that is a deadlock: the request waits for a connection only it can release.
+        using var factory = _factory.WithWebHostBuilder(builder => builder.UseSetting(
+            "ConnectionStrings:App", _fixture.AppConnectionString + ";Maximum Pool Size=1"));
+
+        var client = AuthTestClient.Create(factory, TenancyFixture.HostA);
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await client.LoginAsync(TenancyFixture.AcmeOwnerEmail, TenancyFixture.Password)).StatusCode);
+
+        const string key = "pool_pressure_write";
+        try
+        {
+            var created = await client.PostJsonAsync("/api/tenancy/settings", new { key, value = "one" });
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+            // And the write really landed, read back through the same single connection.
+            var read = await client.GetAsync("/api/tenancy/settings?limit=200");
+            Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+            Assert.Contains(key, await read.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            await TenantDatabase.ExecuteAsync(
+                _fixture,
+                TenancyFixture.TenantA,
+                "delete from tenant_settings where key = @key",
+                parameters => parameters.AddWithValue("@key", key));
+        }
+    }
+
     private WebApplicationFactory<Program> ProbeFactory() =>
         _factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
             services.AddSingleton<IStartupFilter>(new ReadProbeStartupFilter())));

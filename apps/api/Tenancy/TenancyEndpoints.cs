@@ -16,6 +16,15 @@ namespace Bdaey.Api.Tenancy;
 /// </summary>
 public static class TenancyEndpoints
 {
+    /// <summary>Rows a list endpoint returns when the client does not ask for a size.</summary>
+    private const int DefaultPageSize = 50;
+
+    /// <summary>
+    /// The most a client can ask for. A list endpoint never returns an unbounded result:
+    /// a tenant's data grows without limit and the response would grow with it.
+    /// </summary>
+    private const int MaxPageSize = 200;
+
     /// <summary>
     /// Maps the tenant probe endpoints. <c>/me</c> is anonymous: it reports which
     /// tenant the Host resolved to and nothing else, and CI depends on it to prove
@@ -35,8 +44,15 @@ public static class TenancyEndpoints
         group.MapGet("/settings", async (
             ITenantContext tenant,
             TenantDb db,
+            int? limit,
+            int? offset,
             CancellationToken cancellationToken) =>
         {
+            // Paged, with a default and a maximum: an unbounded list would let one
+            // tenant's data decide how large a response the server builds.
+            var pageSize = Math.Clamp(limit ?? DefaultPageSize, 1, MaxPageSize);
+            var skip = Math.Max(offset ?? 0, 0);
+
             // One short READ ONLY transaction, committed before the response is
             // serialized: the request holds no connection while the body is written.
             // RLS already restricts the rows; filtering on the resolved tenant as well
@@ -46,6 +62,8 @@ public static class TenancyEndpoints
                     .AsNoTracking()
                     .Where(setting => setting.TenantId == tenant.TenantId)
                     .OrderBy(setting => setting.Key)
+                    .Skip(skip)
+                    .Take(pageSize)
                     .ToListAsync(ct),
                 cancellationToken);
 
