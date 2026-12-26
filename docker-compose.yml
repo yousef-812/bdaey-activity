@@ -1,0 +1,55 @@
+services:
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-bdaey}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bdaey_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-bdaey}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-bdaey} -d $${POSTGRES_DB:-bdaey}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ./apps/api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB:-bdaey};Username=${POSTGRES_USER:-bdaey};Password=${POSTGRES_PASSWORD:-bdaey_dev}
+    ports:
+      - "8080:8080"
+
+  web:
+    build:
+      context: ./apps/web
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+
+  dashboard:
+    build:
+      context: ./apps/dashboard
+    restart: unless-stopped
+    ports:
+      - "3001:80"
+
+  platform:
+    build:
+      context: ./apps/platform
+    restart: unless-stopped
+    ports:
+      - "3002:80"
+
+volumes:
+  pgdata:
