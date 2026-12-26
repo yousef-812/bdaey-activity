@@ -32,6 +32,9 @@ var app = builder.Build();
 // Schema first: runs with the migrations connection string (table owner).
 await MigrationsRunner.ApplyAsync(app.Services);
 
+// Then development data, if BDAEY_SEED_DEV=1 and this is Development.
+await DevSeedRunner.ApplyAsync(app.Services);
+
 // Rejects anything that is not an explicit anonymous path and has no tenant.
 app.UseMiddleware<TenantMiddleware>();
 

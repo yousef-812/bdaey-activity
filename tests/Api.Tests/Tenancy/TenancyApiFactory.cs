@@ -24,6 +24,10 @@ public sealed class TenancyApiFactory : WebApplicationFactory<Program>
         // probe endpoints (gated on IsDevelopment) are mapped during tests.
         builder.UseEnvironment(Environments.Development);
 
+        // The development seed never runs in tests: the fixture seeds its own
+        // two tenants, and the isolation assertions depend on that exact data.
+        builder.UseSetting("BDAEY_SEED_DEV", "0");
+
         // UseSetting ensures the connection strings are available before Program.cs builds the host.
         builder.UseSetting("ConnectionStrings:App", _fixture.AppConnectionString);
         builder.UseSetting("ConnectionStrings:Migrations", _fixture.OwnerConnectionString);

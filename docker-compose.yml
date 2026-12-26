@@ -33,6 +33,9 @@ services:
         condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: Development
+      # Development seed: 1 creates the Acme and Globex tenants at startup
+      # (Development only, idempotent). 0 leaves the database empty.
+      BDAEY_SEED_DEV: ${BDAEY_SEED_DEV:-1}
       # Owner runs migrations at startup; the app user serves every request.
       ConnectionStrings__Migrations: Host=postgres;Port=5432;Database=${POSTGRES_DB:-bdaey};Username=bdaey_owner;Password=${BDAEY_OWNER_PASSWORD:-bdaey_owner_dev}
       ConnectionStrings__App: Host=postgres;Port=5432;Database=${POSTGRES_DB:-bdaey};Username=bdaey_app;Password=${BDAEY_APP_PASSWORD:-bdaey_app_dev}
