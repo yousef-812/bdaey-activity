@@ -13,6 +13,9 @@ namespace Bdaey.Api.Identity;
 /// </summary>
 public static class IdentityEndpoints
 {
+    /// <summary>Full path of the login endpoint, which is exempt from the CSRF check.</summary>
+    public const string LoginPath = "/api/auth/login";
+
     /// <summary>Name of the fixed-window policy applied to login only.</summary>
     public const string LoginRateLimitPolicy = "login";
 
@@ -23,14 +26,14 @@ public static class IdentityEndpoints
 
     public static IEndpointRouteBuilder MapIdentityEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        var group = endpoints.MapGroup("/api/auth");
-
         // Anonymous by design: there is no session yet. The rate limiter is attached to
         // the endpoint, and the pipeline runs it before the tenant and before any user
         // lookup, so a flood never reaches the database.
-        group.MapPost("/login", LoginAsync)
+        endpoints.MapPost(LoginPath, LoginAsync)
             .AllowAnonymous()
             .RequireRateLimiting(LoginRateLimitPolicy);
+
+        var group = endpoints.MapGroup("/api/auth");
 
         // Both need a session; the fallback policy is what enforces that.
         group.MapPost("/logout", LogoutAsync);
@@ -109,6 +112,19 @@ public static class IdentityEndpoints
 
         await store.RecordSuccessfulLoginAsync(attempt.UserId, cancellationToken);
 
+        // A session that was already in this browser is revoked, not left alive: a
+        // re-login or a switch of user on a shared device must not keep the previous
+        // session usable. Login is exempt from the CSRF check for exactly this case.
+        var previousToken = context.Request.Cookies[SessionCookie.Name];
+        if (!string.IsNullOrEmpty(previousToken))
+        {
+            await store.DeleteSessionAsync(SessionToken.Hash(previousToken), cancellationToken);
+        }
+
+        // Bounded cleanup of this user's own expired rows, so the table cannot grow
+        // without limit on an account that logs in often.
+        await store.DeleteExpiredSessionsAsync(attempt.UserId, cancellationToken);
+
         var sessionToken = SessionToken.Create();
         await store.InsertSessionAsync(
             attempt.UserId,
@@ -179,6 +195,11 @@ public static class IdentityEndpoints
             new { error = "invalid_credentials" },
             statusCode: StatusCodes.Status401Unauthorized);
 
+    /// <summary>
+    /// Reads at most <see cref="MaxLoginBodyBytes"/> of body, whatever the request
+    /// claims its length is: Content-Length can be absent (a chunked request) or a lie,
+    /// so the cap is enforced while reading, not from the header.
+    /// </summary>
     private static async Task<(string Email, string Password)?> ReadCredentialsAsync(
         HttpRequest request,
         CancellationToken cancellationToken)
@@ -188,10 +209,26 @@ public static class IdentityEndpoints
             return null;
         }
 
+        using var body = new MemoryStream();
+        var chunk = new byte[1024];
+        int read;
+        while ((read = await request.Body.ReadAsync(chunk, cancellationToken)) > 0)
+        {
+            if (body.Length + read > MaxLoginBodyBytes)
+            {
+                // Same answer as a declared oversized body: the request is not a login.
+                return null;
+            }
+
+            body.Write(chunk, 0, read);
+        }
+
+        body.Position = 0;
+
         try
         {
             var credentials = await JsonSerializer.DeserializeAsync<LoginRequest>(
-                request.Body, JsonOptions, cancellationToken);
+                body, JsonOptions, cancellationToken);
 
             if (credentials is null ||
                 string.IsNullOrWhiteSpace(credentials.Email) ||

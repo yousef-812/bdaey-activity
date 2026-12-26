@@ -8,10 +8,11 @@ namespace Bdaey.Api.Identity;
 /// rather than being generated at startup, so a token stays valid across restarts
 /// and across replicas.
 ///
-/// BDAEY_CSRF_KEY is empty in .env.example. In Development and in tests an empty
-/// value falls back to <see cref="DevelopmentDefault"/>; outside Development an empty
-/// value stops the application at startup, because a published default would make
-/// every CSRF token forgeable.
+/// BDAEY_CSRF_KEY is empty in .env.example. In Development and in tests an empty value
+/// falls back to <see cref="DevelopmentDefault"/>; outside Development an empty value,
+/// a value shorter than <see cref="MinimumKeyBytes"/> bytes, or the published
+/// development default all stop the application at startup, because a guessable key
+/// makes every CSRF token forgeable.
 /// </summary>
 public sealed class CsrfKey
 {
@@ -19,6 +20,9 @@ public sealed class CsrfKey
 
     /// <summary>Development default. Not a secret, and refused outside Development.</summary>
     public const string DevelopmentDefault = "bdaey-development-csrf-key-not-a-secret";
+
+    /// <summary>Minimum key material: a shorter key is guessable, not just weak.</summary>
+    public const int MinimumKeyBytes = 32;
 
     private CsrfKey(byte[] key, bool usedDevelopmentDefault)
     {
@@ -34,8 +38,25 @@ public sealed class CsrfKey
     public static CsrfKey Resolve(IConfiguration configuration, IHostEnvironment environment)
     {
         var configured = configuration[ConfigurationName];
+
         if (!string.IsNullOrWhiteSpace(configured))
         {
+            var keyBytes = Encoding.UTF8.GetByteCount(configured);
+            if (keyBytes < MinimumKeyBytes)
+            {
+                throw new InvalidOperationException(
+                    $"{ConfigurationName} is {keyBytes} bytes of key material; at least {MinimumKeyBytes} " +
+                    "are required. Generate one with: openssl rand -base64 48");
+            }
+
+            if (!environment.IsDevelopment() &&
+                string.Equals(configured, DevelopmentDefault, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"{ConfigurationName} is the published development default, which is not a secret. " +
+                    "Set a real key outside Development.");
+            }
+
             return new CsrfKey(Derive(configured), usedDevelopmentDefault: false);
         }
 

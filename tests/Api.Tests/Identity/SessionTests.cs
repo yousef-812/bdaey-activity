@@ -75,6 +75,57 @@ public sealed class SessionTests : IClassFixture<TenancyApiFactory>
     }
 
     [Fact]
+    public async Task Re_Login_Revokes_The_Previous_Session_And_Needs_No_Csrf_Token()
+    {
+        var client = AuthTestClient.Create(_factory, TenancyFixture.HostA);
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await client.LoginAsync(TenancyFixture.AcmeOwnerEmail, TenancyFixture.Password)).StatusCode);
+
+        var firstCookie = client.Cookie!;
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/auth/me")).StatusCode);
+
+        // Re-login with the old cookie still presented and no X-CSRF-Token: this used
+        // to be refused with 403 by the CSRF check.
+        var second = await client.LoginAsync(TenancyFixture.AcmeOwnerEmail, TenancyFixture.Password);
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+
+        var secondCookie = client.Cookie!;
+        Assert.NotEqual(firstCookie, secondCookie);
+
+        // The session the old cookie pointed at is revoked on the server, not just
+        // replaced in the browser.
+        client.UseCookie(firstCookie);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/auth/me")).StatusCode);
+
+        client.UseCookie(secondCookie);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/auth/me")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Two_Concurrent_Requests_With_The_Same_Session_Both_Succeed()
+    {
+        var client = AuthTestClient.Create(_factory, TenancyFixture.HostA);
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await client.LoginAsync(TenancyFixture.AcmeOwnerEmail, TenancyFixture.Password)).StatusCode);
+
+        // Make last_seen_at stale, so both requests want to refresh it and one would
+        // otherwise wait on the row lock the other holds until its request ends.
+        await TenantDatabase.ExecuteAsync(
+            _fixture,
+            TenancyFixture.TenantA,
+            "update sessions set last_seen_at = now() - interval '10 minutes' where user_id = @userId",
+            parameters => parameters.AddWithValue("@userId", TenancyFixture.AcmeOwnerId));
+
+        var first = client.GetAsync("/api/auth/me");
+        var second = client.GetAsync("/api/auth/me");
+        var responses = await Task.WhenAll(first, second);
+
+        Assert.All(responses, response => Assert.Equal(HttpStatusCode.OK, response.StatusCode));
+    }
+
+    [Fact]
     public async Task An_Expired_Session_Is_401()
     {
         var sessionToken = "expired-session-probe-token";

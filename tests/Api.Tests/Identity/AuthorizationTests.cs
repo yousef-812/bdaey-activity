@@ -84,6 +84,24 @@ public sealed class AuthorizationTests : IClassFixture<TenancyApiFactory>
     }
 
     [Fact]
+    public async Task An_Oversized_Login_Body_Is_Refused_Without_A_Content_Length()
+    {
+        var client = AuthTestClient.Create(_factory, TenancyFixture.HostA);
+
+        // Valid JSON, over the 4 KB cap, sent chunked so Content-Length is absent: the
+        // cap is enforced while reading, so the size cannot be hidden by leaving the
+        // length out.
+        var body = "{\"email\":\"" + TenancyFixture.AcmeOwnerEmail + "\",\"password\":\""
+            + new string('x', 5000) + "\"}";
+        Assert.True(body.Length > 4096);
+
+        var response = await client.PostUndeclaredLengthJsonAsync("/api/auth/login", body);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.False(response.Headers.Contains("Set-Cookie"));
+    }
+
+    [Fact]
     public async Task Login_Requires_Json_And_A_Matching_Origin()
     {
         var client = AuthTestClient.Create(_factory, TenancyFixture.HostA);

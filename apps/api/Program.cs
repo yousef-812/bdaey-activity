@@ -66,7 +66,14 @@ if (app.Services.GetRequiredService<CsrfKey>().UsedDevelopmentDefault)
 //      finds nothing;
 //   7. CSRF and Origin, which need the authenticated session;
 //   8. authorization last, so nothing runs before the request is authorized.
-app.UseForwardedHeaders();
+// Forwarded headers only when a proxy is configured: with none, the headers are never
+// read, so no client can choose its own address (which the login limiter partitions
+// on) or its own scheme (which the Origin check compares).
+if (TrustedProxies.IsConfigured(app.Configuration))
+{
+    app.UseForwardedHeaders();
+}
+
 app.UseExceptionHandler();
 app.UseRouting();
 app.UseRateLimiter();

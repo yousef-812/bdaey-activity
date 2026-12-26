@@ -5,10 +5,14 @@ namespace Bdaey.Api.Identity;
 /// the X-CSRF-Token header must equal HMAC(key, "csrf:" + session token), compared in
 /// constant time, and an Origin header that is present must match the request.
 ///
-/// Requests without a session are not checked here. Login is anonymous and does its
-/// own Origin and content-type validation, and every other anonymous endpoint is a
-/// GET. The middleware runs after authentication, because it needs the session, and
-/// before authorization, so a request is never authorized on a forged one.
+/// Requests without a session are not checked here, and login is exempt even when an
+/// old session cookie is still in the browser: it carries no session of its own, it
+/// keeps its own Origin and JSON content-type checks, and a successful login revokes
+/// the session that cookie pointed at. Without the exemption, re-logging in — or
+/// switching user on a shared device — would fail with 403.
+///
+/// The middleware runs after authentication, because it needs the session, and before
+/// authorization, so a request is never authorized on a forged one.
 /// </summary>
 public sealed class CsrfProtectionMiddleware
 {
@@ -26,6 +30,7 @@ public sealed class CsrfProtectionMiddleware
     public async Task InvokeAsync(HttpContext context)
     {
         if (IsSafeMethod(context.Request.Method) ||
+            IsLogin(context.Request.Path) ||
             context.User.Identity?.IsAuthenticated is not true)
         {
             await _next(context);
@@ -50,6 +55,9 @@ public sealed class CsrfProtectionMiddleware
 
         await _next(context);
     }
+
+    private static bool IsLogin(PathString path) =>
+        path.Equals(IdentityEndpoints.LoginPath, StringComparison.OrdinalIgnoreCase);
 
     private static bool IsSafeMethod(string method) =>
         HttpMethods.IsGet(method) ||

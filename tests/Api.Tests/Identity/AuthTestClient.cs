@@ -32,7 +32,7 @@ internal sealed class AuthTestClient
 
     public string? CsrfToken { get; private set; }
 
-    public static AuthTestClient Create(TenancyApiFactory factory, string host)
+    public static AuthTestClient Create(WebApplicationFactory<Program> factory, string host)
     {
         var http = factory.CreateClient(new WebApplicationFactoryClientOptions
         {
@@ -45,17 +45,29 @@ internal sealed class AuthTestClient
     }
 
     /// <summary>Presents a session token a test minted, instead of one login returned.</summary>
-    public void UseSessionToken(string sessionToken)
+    public void UseSessionToken(string sessionToken) => UseCookie($"{SessionCookie.Name}={sessionToken}");
+
+    /// <summary>Presents a cookie exactly as it was received, and drops the CSRF token.</summary>
+    public void UseCookie(string cookie)
     {
-        Cookie = $"{SessionCookie.Name}={sessionToken}";
+        Cookie = cookie;
         CsrfToken = null;
     }
 
-    public async Task<HttpResponseMessage> LoginAsync(string email, string password, string? origin = null)
+    public async Task<HttpResponseMessage> LoginAsync(
+        string email,
+        string password,
+        string? origin = null,
+        string? forwardedFor = null)
     {
         var request = NewRequest(HttpMethod.Post, "/api/auth/login");
         request.Headers.Add("Origin", origin ?? $"https://{Host}");
         request.Content = JsonContent.Create(new { email, password });
+
+        if (forwardedFor is not null)
+        {
+            request.Headers.Add("X-Forwarded-For", forwardedFor);
+        }
 
         var response = await _http.SendAsync(request);
         await CaptureAsync(response);
@@ -92,6 +104,17 @@ internal sealed class AuthTestClient
         return await _http.SendAsync(request);
     }
 
+    /// <summary>
+    /// A JSON login whose length the client never declares (chunked), so the server
+    /// cannot take the size from Content-Length.
+    /// </summary>
+    public Task<HttpResponseMessage> PostUndeclaredLengthJsonAsync(string path, string json)
+    {
+        var request = NewRequest(HttpMethod.Post, path);
+        request.Content = new UndeclaredLengthJsonContent(json);
+        return _http.SendAsync(request);
+    }
+
     /// <summary>A form-encoded login: what a cross-site HTML form would send.</summary>
     public Task<HttpResponseMessage> PostFormAsync(string path, string body)
     {
@@ -112,6 +135,27 @@ internal sealed class AuthTestClient
         }
 
         return request;
+    }
+
+    /// <summary>JSON content that never declares a length, so the request is chunked.</summary>
+    private sealed class UndeclaredLengthJsonContent : HttpContent
+    {
+        private readonly byte[] _body;
+
+        public UndeclaredLengthJsonContent(string json)
+        {
+            _body = System.Text.Encoding.UTF8.GetBytes(json);
+            Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+        }
+
+        protected override Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context) =>
+            stream.WriteAsync(_body).AsTask();
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
     }
 
     /// <summary>Keeps the session from a successful login: the cookie and the CSRF token.</summary>

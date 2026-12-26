@@ -96,6 +96,29 @@ public sealed class LockoutTests : IClassFixture<TenancyApiFactory>
     }
 
     [Fact]
+    public async Task An_Expired_Lock_Starts_A_Fresh_Window()
+    {
+        await LockAsync(TenancyFixture.AcmeLockoutId);
+
+        // The lock lapses on its own.
+        await TenantDatabase.ExecuteAsync(
+            _fixture,
+            TenancyFixture.TenantA,
+            "update users set locked_until = now() - interval '1 second' where id = @id",
+            parameters => parameters.AddWithValue("@id", TenancyFixture.AcmeLockoutId));
+
+        var client = AuthTestClient.Create(_factory, TenancyFixture.HostA);
+        var response = await client.LoginAsync(TenancyFixture.AcmeLockoutEmail, TenancyFixture.WrongPassword);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+
+        // One wrong guess after the lock, not six: the counter starts again at one and
+        // the account is not locked for another fifteen minutes.
+        var (failed, lockedUntil) = await ReadLockStateAsync(TenancyFixture.AcmeLockoutId);
+        Assert.Equal(1, failed);
+        Assert.Null(lockedUntil);
+    }
+
+    [Fact]
     public async Task Parallel_Attempts_Cannot_Get_Past_The_Lockout()
     {
         await ResetLockStateAsync(TenancyFixture.AcmeParallelId);

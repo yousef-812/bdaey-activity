@@ -51,9 +51,19 @@ public sealed class IdentityStore
         command.Transaction = transaction;
         command.CommandText = """
             update users
-            set failed_login_count = failed_login_count + 1,
+            set failed_login_count = case
+                    -- An expired lock starts a fresh window: the counter goes back to
+                    -- this one attempt, not to six, so a single wrong guess after the
+                    -- lock lapses does not lock the account for another fifteen minutes.
+                    when locked_until is not null and locked_until <= now() then 1
+                    else failed_login_count + 1
+                end,
                 locked_until = case
-                    when failed_login_count + 1 >= @maxFailedAttempts then now() + @lockout
+                    when (case
+                              when locked_until is not null and locked_until <= now() then 1
+                              else failed_login_count + 1
+                          end) >= @maxFailedAttempts then now() + @lockout
+                    when locked_until <= now() then null
                     else locked_until
                 end
             where tenant_id = @tenantId
@@ -183,15 +193,47 @@ public sealed class IdentityStore
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            update sessions
+            update sessions s
             set last_seen_at = now()
-            where tenant_id = @tenantId
-              and token_hash = @tokenHash
-              and last_seen_at < now() - @interval
+            from (
+                select tenant_id, token_hash
+                from sessions
+                where tenant_id = @tenantId
+                  and token_hash = @tokenHash
+                  and last_seen_at < now() - @interval
+                -- Skip a row another request is already touching instead of queueing
+                -- behind it: a slow request must not serialise the whole session, and
+                -- the touch is bookkeeping, so missing one is harmless.
+                for update skip locked
+            ) as due
+            where s.tenant_id = due.tenant_id
+              and s.token_hash = due.token_hash
             """;
         command.Parameters.AddWithValue("@tenantId", _session.TenantId);
         command.Parameters.AddWithValue("@tokenHash", tokenHash);
         command.Parameters.AddWithValue("@interval", interval);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Deletes this user's expired rows at login. Bounded to one user, so the table
+    /// does not grow without limit on an account that logs in often, and so the
+    /// cleanup can never turn into a long table scan on the login path.
+    /// </summary>
+    public async Task DeleteExpiredSessionsAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var (connection, transaction) = Open();
+
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            delete from sessions
+            where tenant_id = @tenantId
+              and user_id = @userId
+              and expires_at <= now()
+            """;
+        command.Parameters.AddWithValue("@tenantId", _session.TenantId);
+        command.Parameters.AddWithValue("@userId", userId);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 

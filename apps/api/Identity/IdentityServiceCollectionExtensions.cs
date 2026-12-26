@@ -15,9 +15,6 @@ namespace Bdaey.Api.Identity;
 /// </summary>
 public static class IdentityServiceCollectionExtensions
 {
-    /// <summary>Comma-separated proxy addresses (single IPs or CIDR) that may set X-Forwarded-*.</summary>
-    public const string KnownProxiesConfigurationName = "BDAEY_KNOWN_PROXIES";
-
     private const int LoginPermitLimit = 20;
 
     private static readonly TimeSpan LoginWindow = TimeSpan.FromMinutes(5);
@@ -55,27 +52,37 @@ public static class IdentityServiceCollectionExtensions
             options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
             options.ForwardLimit = 1;
 
-            // Only the proxies named here are believed. With none named, both lists
-            // stay empty and the headers are ignored, so a client cannot choose its
-            // own IP or scheme.
-            //
-            // Staging and production must set BDAEY_KNOWN_PROXIES to the load balancer
-            // addresses. Until they do, every request appears to come from the proxy:
-            // the login limiter would put all clients in one bucket and the scheme
-            // would look like plain http behind a TLS-terminating proxy.
+            // Only the proxies named in BDAEY_KNOWN_PROXIES are believed. The
+            // middleware itself is only added to the pipeline when that list is not
+            // empty (Program.cs), so with no proxy configured these headers are never
+            // read at all: a client cannot choose its own IP or scheme.
             options.KnownProxies.Clear();
             options.KnownNetworks.Clear();
-            foreach (var proxy in ReadProxies(configuration[KnownProxiesConfigurationName]))
+
+            foreach (var proxy in TrustedProxies.Read(configuration))
             {
-                if (proxy.Contains('/', StringComparison.Ordinal))
+                try
                 {
-                    // KnownNetworks still takes the HttpOverrides network type on this
-                    // framework version.
-                    options.KnownNetworks.Add(Microsoft.AspNetCore.HttpOverrides.IPNetwork.Parse(proxy));
+                    if (proxy.Contains('/', StringComparison.Ordinal))
+                    {
+                        // KnownNetworks still takes the HttpOverrides network type on
+                        // this framework version.
+                        options.KnownNetworks.Add(Microsoft.AspNetCore.HttpOverrides.IPNetwork.Parse(proxy));
+                    }
+                    else
+                    {
+                        options.KnownProxies.Add(IPAddress.Parse(proxy));
+                    }
                 }
-                else
+                catch (Exception exception) when (exception is FormatException or ArgumentException)
                 {
-                    options.KnownProxies.Add(IPAddress.Parse(proxy));
+                    // Fail at startup rather than silently trusting nobody: a typo in the
+                    // proxy list would otherwise show up as every client sharing one
+                    // rate-limit bucket.
+                    throw new InvalidOperationException(
+                        $"{TrustedProxies.ConfigurationName} contains '{proxy}', which is neither an IP " +
+                        "address nor a CIDR block.",
+                        exception);
                 }
             }
         });
@@ -87,8 +94,11 @@ public static class IdentityServiceCollectionExtensions
 
             options.AddPolicy(IdentityEndpoints.LoginRateLimitPolicy, httpContext =>
                 RateLimitPartition.GetFixedWindowLimiter(
-                    // Per host and client IP: one tenant's login traffic cannot exhaust
-                    // another's budget, and one address cannot spray across tenants.
+                    // The partition key is the lower-cased request host plus the client
+                    // IP address as the connection sees it (the forwarded address only
+                    // when a configured proxy set it): one tenant's login traffic cannot
+                    // exhaust another's budget, and one address cannot spray across
+                    // tenants.
                     partitionKey: $"{httpContext.Request.Host.Host}|{httpContext.Connection.RemoteIpAddress}",
                     factory: _ => new FixedWindowRateLimiterOptions
                     {
@@ -101,8 +111,4 @@ public static class IdentityServiceCollectionExtensions
         return services;
     }
 
-    private static IEnumerable<string> ReadProxies(string? value) =>
-        string.IsNullOrWhiteSpace(value)
-            ? []
-            : value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 }

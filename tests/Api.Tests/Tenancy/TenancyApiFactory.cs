@@ -24,8 +24,8 @@ public sealed class TenancyApiFactory : WebApplicationFactory<Program>
         builder.UseEnvironment(Environments.Development);
 
         // An explicit CSRF key, the way a deployment sets it, rather than the
-        // development default.
-        builder.UseSetting("BDAEY_CSRF_KEY", "test-csrf-key");
+        // development default. Long enough to pass the minimum key material check.
+        builder.UseSetting("BDAEY_CSRF_KEY", "test-csrf-key-with-at-least-32-bytes-of-material");
 
         // The development seed never runs in tests: the fixture seeds its own
         // two tenants, and the isolation assertions depend on that exact data.
