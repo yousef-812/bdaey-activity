@@ -10,6 +10,9 @@ services:
       # Roles created by docker/postgres/init/01-roles.sh on first start.
       BDAEY_OWNER_PASSWORD: ${BDAEY_OWNER_PASSWORD:-bdaey_owner_dev}
       BDAEY_APP_PASSWORD: ${BDAEY_APP_PASSWORD:-bdaey_app_dev}
+      # The platform administration's role. Set, so the platform host works in the
+      # compose stack; leave it empty to skip the role entirely.
+      BDAEY_PLATFORM_PASSWORD: ${BDAEY_PLATFORM_PASSWORD:-bdaey_platform_dev}
     ports:
       # Bound to loopback only: these are dev services, never exposed on the LAN.
       # Host ports stay above 15000: Windows/WinNAT reserves blocks inside the
@@ -49,6 +52,12 @@ services:
       # Owner runs migrations at startup; the app user serves every request.
       ConnectionStrings__Migrations: Host=postgres;Port=5432;Database=${POSTGRES_DB:-bdaey};Username=bdaey_owner;Password=${BDAEY_OWNER_PASSWORD:-bdaey_owner_dev}
       ConnectionStrings__App: Host=postgres;Port=5432;Database=${POSTGRES_DB:-bdaey};Username=bdaey_app;Password=${BDAEY_APP_PASSWORD:-bdaey_app_dev}
+      # The platform administration: its own role, its own connection string, and the
+      # host it answers on. The api still holds the owner string here because it
+      # migrates at startup; that split is a later station.
+      ConnectionStrings__Platform: Host=postgres;Port=5432;Database=${POSTGRES_DB:-bdaey};Username=bdaey_platform;Password=${BDAEY_PLATFORM_PASSWORD:-bdaey_platform_dev}
+      BDAEY_PLATFORM_HOST: ${BDAEY_PLATFORM_HOST:-admin.localhost}
+      BDAEY_SECRETS_KEY: ${BDAEY_SECRETS_KEY:-}
     ports:
       - "127.0.0.1:${API_PORT:-18080}:8080"
 

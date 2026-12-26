@@ -49,11 +49,6 @@ public static class IdentityServiceCollectionExtensions
         services.AddScoped<IdentityStore>();
         services.AddScoped<UserAdminStore>();
 
-        services.AddAuthentication(SessionAuthenticationDefaults.Scheme)
-            .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(
-                SessionAuthenticationDefaults.Scheme,
-                _ => { });
-
         // Deny by default: every endpoint requires a session unless it says
         // AllowAnonymous, and that list is short and reviewed in Program.cs.
         // The permission map is the only source of authority: an endpoint names a
@@ -62,11 +57,9 @@ public static class IdentityServiceCollectionExtensions
         // PasswordChangeGateMiddleware.
         services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
 
+        // The default and fallback policies are set where the platform is wired, because
+        // they have to be host aware; these are the tenant permissions.
         services.AddAuthorizationBuilder()
-            .SetFallbackPolicy(new AuthorizationPolicyBuilder()
-                .AddAuthenticationSchemes(SessionAuthenticationDefaults.Scheme)
-                .RequireAuthenticatedUser()
-                .Build())
             .AddPolicy(Permissions.UsersRead, policy => policy
                 .RequireAuthenticatedUser()
                 .AddRequirements(new PermissionRequirement(Permissions.UsersRead)))

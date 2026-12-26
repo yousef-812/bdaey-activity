@@ -79,6 +79,12 @@ public sealed class TenancyFixture : IAsyncLifetime
     private const string AppPassword = "bdaey_app_test";
 
     /// <summary>
+    /// The platform administration's role. The migration grants to it, so it has to
+    /// exist before the migrations run, exactly as in production.
+    /// </summary>
+    private const string PlatformPassword = "bdaey_platform_test";
+
+    /// <summary>
     /// The real role script, linked into the test output by the test project and
     /// copied into the container below: one source for the roles, not a copy that
     /// has to be kept in sync.
@@ -113,6 +119,9 @@ public sealed class TenancyFixture : IAsyncLifetime
     /// <summary>Connection string pointing to the owner user (bdaey_owner).</summary>
     public string OwnerConnectionString { get; private set; } = string.Empty;
 
+    /// <summary>Connection string pointing to the platform user (bdaey_platform).</summary>
+    public string PlatformConnectionString { get; private set; } = string.Empty;
+
     public async Task InitializeAsync()
     {
         await _container.StartAsync();
@@ -133,6 +142,13 @@ public sealed class TenancyFixture : IAsyncLifetime
             Password = OwnerPassword,
         };
         OwnerConnectionString = ownerBuilder.ConnectionString;
+
+        var platformBuilder = new NpgsqlConnectionStringBuilder(containerConnStr)
+        {
+            Username = "bdaey_platform",
+            Password = PlatformPassword,
+        };
+        PlatformConnectionString = platformBuilder.ConnectionString;
 
         // ---- 1. Roles: the real init script, run inside the container ----
         await CreateRolesAsync();
@@ -249,6 +265,7 @@ public sealed class TenancyFixture : IAsyncLifetime
             "bash",
             "-c",
             $"BDAEY_OWNER_PASSWORD={OwnerPassword} BDAEY_APP_PASSWORD={AppPassword} " +
+            $"BDAEY_PLATFORM_PASSWORD={PlatformPassword} " +
             $"POSTGRES_USER=postgres POSTGRES_DB={Database} bash {containerScript}",
         ]);
 

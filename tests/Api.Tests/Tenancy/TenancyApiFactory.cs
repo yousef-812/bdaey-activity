@@ -34,5 +34,10 @@ public sealed class TenancyApiFactory : WebApplicationFactory<Program>
         // UseSetting ensures the connection strings are available before Program.cs builds the host.
         builder.UseSetting("ConnectionStrings:App", _fixture.AppConnectionString);
         builder.UseSetting("ConnectionStrings:Migrations", _fixture.OwnerConnectionString);
+
+        // The platform administration: its own role, its own host, its own key.
+        builder.UseSetting("ConnectionStrings:Platform", _fixture.PlatformConnectionString);
+        builder.UseSetting("BDAEY_PLATFORM_HOST", "admin.localhost");
+        builder.UseSetting("BDAEY_SECRETS_KEY", "test-secrets-key-with-at-least-32-bytes-of-material");
     }
 }

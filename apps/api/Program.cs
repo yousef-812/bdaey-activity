@@ -1,4 +1,5 @@
 using Bdaey.Api.Identity;
+using Bdaey.Api.Platform;
 using Bdaey.Api.Tenancy;
 using Microsoft.EntityFrameworkCore;
 
@@ -38,10 +39,22 @@ builder.Services.AddScoped<AppDbContext>(services =>
 // the login rate limiter and the forwarded-header rules the limiter depends on.
 builder.Services.AddBdaeyIdentity(builder.Configuration, builder.Environment);
 
+// The platform administration: its own host, its own session scheme, its own
+// connection string and the tables no tenant role can touch.
+builder.Services.AddBdaeyPlatform(builder.Configuration, builder.Environment);
+
 // One shape for an unhandled exception: a 500 with no internal detail. An unreachable
 // database is the exception that gets the pipeline's empty 503 instead.
 builder.Services.AddExceptionHandler<TenantDatabaseUnavailableExceptionHandler>();
 builder.Services.AddProblemDetails();
+
+// A maintenance command runs instead of the web host: no listener, no seed, no
+// migration. `platform create-admin` is how the first administrator exists at all.
+var commandExit = await PlatformCli.TryRunAsync(args, builder.Configuration, Console.In, Console.Out);
+if (commandExit is not null)
+{
+    return commandExit.Value;
+}
 
 var app = builder.Build();
 
@@ -54,6 +67,13 @@ await MigrationsRunner.ApplyAsync(app.Services);
 
 // Then development data, if BDAEY_SEED_DEV=1 and this is Development.
 await DevSeedRunner.ApplyAsync(app.Services);
+
+if (app.Services.GetRequiredService<SecretsKey>().UsedDevelopmentDefault)
+{
+    app.Logger.LogWarning(
+        "BDAEY_SECRETS_KEY is not set; the documented development default is in use. " +
+        "Set it before this application runs anywhere but a developer machine.");
+}
 
 if (app.Services.GetRequiredService<CsrfKey>().UsedDevelopmentDefault)
 {
@@ -85,6 +105,10 @@ if (TrustedProxies.IsConfigured(app.Configuration))
 app.UseExceptionHandler();
 app.UseRouting();
 app.UseRateLimiter();
+
+// The host split comes first: a platform request never resolves a tenant, and a tenant
+// request never reaches a platform endpoint. Both wrong combinations are a 404.
+app.UseMiddleware<PlatformMiddleware>();
 app.UseMiddleware<TenantMiddleware>();
 app.UseAuthentication();
 app.UseMiddleware<PasswordChangeGateMiddleware>();
@@ -101,8 +125,10 @@ app.MapGet("/", () => "Hello from bdaey API").AllowAnonymous();
 app.MapTenancyEndpoints();
 app.MapIdentityEndpoints();
 app.MapUserEndpoints();
+app.MapPlatformEndpoints();
 
 app.Run();
+return 0;
 
 // Exposed so WebApplicationFactory<Program> can start the app in tests.
 public partial class Program;

@@ -12,12 +12,21 @@ namespace Bdaey.Api.Identity;
 /// </summary>
 public static class CsrfTokens
 {
-    private const string Prefix = "csrf:";
+    /// <summary>The tenant prefix. The platform has its own, so a token cannot cross.</summary>
+    public const string DefaultPrefix = "csrf:";
 
-    public static string Compute(byte[] key, string sessionToken)
+    public static string Compute(byte[] key, string sessionToken) =>
+        Compute(key, sessionToken, DefaultPrefix);
+
+    /// <summary>
+    /// The same derivation with an explicit prefix. The platform uses a different one,
+    /// so a CSRF token minted for a tenant session is worthless on a platform session
+    /// even when the two cookies happen to hold the same string.
+    /// </summary>
+    public static string Compute(byte[] key, string sessionToken, string prefix)
     {
         using var hmac = new HMACSHA256(key);
-        return Base64UrlEncode(hmac.ComputeHash(Encoding.UTF8.GetBytes(Prefix + sessionToken)));
+        return Base64UrlEncode(hmac.ComputeHash(Encoding.UTF8.GetBytes(prefix + sessionToken)));
     }
 
     /// <summary>
