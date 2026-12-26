@@ -8,9 +8,10 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bdaey_dev}
       POSTGRES_DB: ${POSTGRES_DB:-bdaey}
     ports:
+      # Bound to loopback only: these are dev services, never exposed on the LAN.
       # Host ports stay above 15000: Windows/WinNAT reserves blocks inside the
       # dynamic range (1024-15000) and binding to them fails with EACCES.
-      - "${POSTGRES_PORT:-15432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-15432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -30,28 +31,28 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB:-bdaey};Username=${POSTGRES_USER:-bdaey};Password=${POSTGRES_PASSWORD:-bdaey_dev}
     ports:
-      - "${API_PORT:-18080}:8080"
+      - "127.0.0.1:${API_PORT:-18080}:8080"
 
   web:
     build:
       context: ./apps/web
     restart: unless-stopped
     ports:
-      - "${WEB_PORT:-18000}:3000"
+      - "127.0.0.1:${WEB_PORT:-18000}:3000"
 
   dashboard:
     build:
       context: ./apps/dashboard
     restart: unless-stopped
     ports:
-      - "${DASHBOARD_PORT:-18001}:80"
+      - "127.0.0.1:${DASHBOARD_PORT:-18001}:80"
 
   platform:
     build:
       context: ./apps/platform
     restart: unless-stopped
     ports:
-      - "${PLATFORM_PORT:-18002}:80"
+      - "127.0.0.1:${PLATFORM_PORT:-18002}:80"
 
 volumes:
   pgdata:
