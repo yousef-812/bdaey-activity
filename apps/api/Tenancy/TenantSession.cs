@@ -8,7 +8,8 @@ namespace Bdaey.Api.Tenancy;
 /// The connection runs as the app user; the transaction carries the tenant:
 /// <c>select set_config('app.tenant_id', @id, true)</c> is local to it, so the
 /// value disappears on COMMIT/ROLLBACK and can never leak to the next request
-/// that reuses this pooled connection.
+/// that reuses this pooled connection. That is the whole reset: there is nothing
+/// to clear afterwards, on this connection or any other.
 /// </summary>
 public sealed class TenantSession : ITenantContext, IAsyncDisposable
 {
@@ -38,19 +39,16 @@ public sealed class TenantSession : ITenantContext, IAsyncDisposable
         Host = host;
     }
 
+    /// <summary>
+    /// Commits the request's transaction. The caller supplies its own bounded
+    /// token: the commit is the point of no return, so it must not be cancelled
+    /// by the client and must not wait forever on a stuck database.
+    /// </summary>
     internal async Task CommitAsync(CancellationToken cancellationToken)
     {
         if (_transaction is not null)
         {
             await _transaction.CommitAsync(cancellationToken);
-            // Reset tenant_id so it doesn't leak through connection pool
-            try
-            {
-                await using var resetCmd = _connection.CreateCommand();
-                resetCmd.CommandText = "SELECT set_config('app.tenant_id', NULL, true)";
-                await resetCmd.ExecuteNonQueryAsync();
-            }
-            catch { /* best-effort */ }
         }
     }
 
@@ -73,29 +71,14 @@ public sealed class TenantSession : ITenantContext, IAsyncDisposable
     {
         if (_transaction is not null)
         {
-            // Reset the tenant_id setting so it cannot leak to the next request
-            // through the connection pool. This is essential for test isolation.
-            try
-            {
-                await using var resetCmd = _connection.CreateCommand();
-                resetCmd.CommandText = "SELECT set_config('app.tenant_id', NULL, true)";
-                await resetCmd.ExecuteNonQueryAsync();
-            }
-            catch { /* best-effort */ }
+            // Disposing rolls back anything that was not committed, which also ends
+            // the transaction that held the tenant setting.
             await _transaction.DisposeAsync();
             _transaction = null;
         }
 
         if (_connection is not null)
         {
-            // Best-effort reset before returning to pool
-            try
-            {
-                await using var resetCmd = _connection.CreateCommand();
-                resetCmd.CommandText = "SELECT set_config('app.tenant_id', NULL, true)";
-                await resetCmd.ExecuteNonQueryAsync();
-            }
-            catch { /* best-effort */ }
             await _connection.DisposeAsync();
             _connection = null;
         }

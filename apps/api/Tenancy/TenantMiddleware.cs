@@ -15,8 +15,8 @@ namespace Bdaey.Api.Tenancy;
 /// - The tenant id is set once, per transaction:
 ///   `select set_config('app.tenant_id', @id, true)` — local to the request's
 ///   transaction, so it dies with COMMIT/ROLLBACK and cannot leak through the
-///   connection pool to the next request.  We explicitly reset the session‑level
-///   setting after commit so that pooled connections do not carry over the old value.
+///   connection pool to the next request: the setting is transaction-local, so
+///   COMMIT/ROLLBACK is the reset — no explicit reset is needed or done.
 /// - The response is buffered until the transaction has committed, so the client
 ///   never receives a 2xx for work that was not stored: a failed commit discards
 ///   the buffered response and answers 503 with no internal detail.
@@ -192,17 +192,9 @@ public sealed class TenantMiddleware
             await bufferedBody.DisposeAsync();
         }
 
-        // *** CRITICAL: reset the session‑level setting so pooled connections
-        // do not carry the old tenant_id forward.  This must be executed on the
-        // same connection that had the value set, otherwise the pool may retain
-        // the setting in a different session.
-        try
-        {
-            await using var resetCmd = connection.CreateCommand();
-            resetCmd.CommandText = "SELECT set_config('app.tenant_id', NULL, true)";
-            await resetCmd.ExecuteNonQueryAsync();
-        }
-        catch { /* best-effort */ }
+        // Nothing to reset here: set_config(..., true) was local to the transaction
+        // that just committed, so this pooled connection cannot carry the old
+        // tenant id into the next request.
     }
 
     private static bool IsAnonymous(PathString path) =>

@@ -3,9 +3,12 @@ using Microsoft.EntityFrameworkCore;
 namespace Bdaey.Api.Tenancy;
 
 /// <summary>
-/// One database, one context. Tenant tables carry TenantId and are protected by
-/// row level security (enabled in the migration, not here): the app database user
-/// is never the table owner and has no BYPASSRLS, so RLS is the isolation boundary.
+/// One database, one context. tenant_settings carries TenantId and is protected by
+/// row level security, enabled and forced in the InitialTenancy migration together
+/// with the policy tenant_settings_isolation on app.tenant_id. tenants and domains
+/// have no row level security: bdaey_app holds SELECT only on them, which is what
+/// resolving a host to a tenant needs and nothing more. The app user is never the
+/// table owner and has no BYPASSRLS, so the policy is the isolation boundary.
 /// </summary>
 public class AppDbContext : DbContext
 {

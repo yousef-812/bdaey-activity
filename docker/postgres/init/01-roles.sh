@@ -8,8 +8,9 @@
 #                (ConnectionStrings:App). Row level security is what isolates
 #                tenants, and it only holds because this user cannot bypass it.
 #
-# Table grants are NOT here yet: they will be added by the EF migration (the
-# next step), so they also apply to databases not created by this script.
+# Table grants are not in this script: they are in the EF migration
+# (apps/api/Migrations/*_InitialTenancy.cs), so they also apply to databases this
+# script never touched. This file only creates the roles.
 # Keep tests/Api.Tests/Tenancy/TenancyFixture.cs in sync with this file.
 set -euo pipefail
 
@@ -25,5 +26,5 @@ CREATE ROLE bdaey_app
   LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOREPLICATION
   PASSWORD '${BDAEY_APP_PASSWORD}';
 
-GRANT CREATE, USAGE ON SCHEMA public TO bdaey_owner;
+GRANT CREATE, USAGE ON schema public TO bdaey_owner;
 SQL

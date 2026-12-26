@@ -30,6 +30,10 @@ builder.Services.AddScoped<AppDbContext>(services =>
 var app = builder.Build();
 
 // Schema first: runs with the migrations connection string (table owner).
+// The api migrates itself at startup, which is only safe while it runs as a
+// single replica: two replicas starting together would race the same migration
+// and one of them would fail. Before the api scales out, this call has to move
+// into its own one-shot migrate job that runs before the replicas start.
 await MigrationsRunner.ApplyAsync(app.Services);
 
 // Then development data, if BDAEY_SEED_DEV=1 and this is Development.
