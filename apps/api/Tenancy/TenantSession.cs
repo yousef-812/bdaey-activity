@@ -4,12 +4,19 @@ using Npgsql;
 namespace Bdaey.Api.Tenancy;
 
 /// <summary>
-/// One connection and one transaction per request, owned by the request scope.
-/// The connection runs as the app user; the transaction carries the tenant:
-/// <c>select set_config('app.tenant_id', @id, true)</c> is local to it, so the
-/// value disappears on COMMIT/ROLLBACK and can never leak to the next request
-/// that reuses this pooled connection. That is the whole reset: there is nothing
-/// to clear afterwards, on this connection or any other.
+/// What the request knows about its tenant, owned by the request scope.
+///
+/// A safe request (GET, HEAD, OPTIONS) is only resolved: the tenant id and host are
+/// known and nothing is held. Its reads each run in a short transaction of their own
+/// (<see cref="TenantDb"/>) that finishes before the response is serialized.
+///
+/// Every other request is attached: one connection and one transaction for the whole
+/// request, so its writes commit as a unit and before the client sees the response.
+/// The connection runs as the app user and the transaction carries the tenant:
+/// <c>select set_config('app.tenant_id', @id, true)</c> is local to it, so the value
+/// disappears on COMMIT/ROLLBACK and can never leak to the next request that reuses
+/// this pooled connection. That is the whole reset: there is nothing to clear
+/// afterwards, on this connection or any other.
 /// </summary>
 public sealed class TenantSession : ITenantContext, IAsyncDisposable
 {
@@ -20,7 +27,14 @@ public sealed class TenantSession : ITenantContext, IAsyncDisposable
 
     public string Host { get; private set; } = string.Empty;
 
-    public bool IsAttached => _connection is not null;
+    /// <summary>
+    /// The tenant is known. True for a read request too, which has no transaction: use
+    /// <see cref="HasTransaction"/> to ask about the write path.
+    /// </summary>
+    public bool IsResolved { get; private set; }
+
+    /// <summary>The request's own write transaction is attached.</summary>
+    public bool HasTransaction => _transaction is not null;
 
     /// <summary>
     /// Explicit opt-in to commit a response the pipeline would otherwise roll back:
@@ -34,17 +48,35 @@ public sealed class TenantSession : ITenantContext, IAsyncDisposable
 
     internal DbTransaction? Transaction => _transaction;
 
+    /// <summary>
+    /// The read path: the tenant, and nothing else. No connection is kept, so a read
+    /// request cannot hold a pooled connection while it works.
+    /// </summary>
+    internal void Resolve(Guid tenantId, string host)
+    {
+        if (IsResolved)
+        {
+            throw new InvalidOperationException("Tenant session is already resolved.");
+        }
+
+        TenantId = tenantId;
+        Host = host;
+        IsResolved = true;
+    }
+
+    /// <summary>The write path: the tenant and the request's own transaction.</summary>
     internal void Attach(NpgsqlConnection connection, DbTransaction transaction, Guid tenantId, string host)
     {
-        if (_connection is not null)
+        if (IsResolved)
         {
-            throw new InvalidOperationException("Tenant session is already attached.");
+            throw new InvalidOperationException("Tenant session is already resolved.");
         }
 
         _connection = connection;
         _transaction = transaction;
         TenantId = tenantId;
         Host = host;
+        IsResolved = true;
     }
 
     /// <summary>

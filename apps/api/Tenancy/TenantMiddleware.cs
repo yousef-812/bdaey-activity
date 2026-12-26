@@ -27,6 +27,10 @@ namespace Bdaey.Api.Tenancy;
 /// - A 2xx commits. A 4xx rolls back, unless the request opted in through
 ///   <see cref="TenantSession.CommitOnClientError"/>, which only the failed-login
 ///   counter does: that write has to survive the 401 it belongs to.
+/// - GET, HEAD and OPTIONS resolve the tenant and stop there: the lookup connection
+///   is disposed, no transaction is started and the body is not buffered. Their reads
+///   run in short READ ONLY transactions of their own (<see cref="TenantDb"/>) that
+///   commit before the response is written.
 /// </summary>
 public sealed class TenantMiddleware
 {
@@ -143,6 +147,20 @@ public sealed class TenantMiddleware
                 context, StatusCodes.Status403Forbidden,
                 $"Tenant '{resolution.TenantId}' for host '{host}' has status " +
                 $"'{resolution.Status}'; only '{ActiveStatus}' tenants are served.");
+            return;
+        }
+
+        // Safe methods stop here. The tenant is known, so the lookup connection is no
+        // longer needed: dispose it, record the tenant, and let the request do its
+        // reads in short transactions of its own (TenantDb). No transaction, no
+        // connection and no buffered body are held for the length of a read; the
+        // commit-before-response guarantee only matters for writes, which take the
+        // path below.
+        if (IsSafeMethod(context.Request.Method))
+        {
+            await connection.DisposeAsync();
+            session.Resolve(resolution.TenantId, host);
+            await _next(context);
             return;
         }
 
@@ -268,6 +286,13 @@ public sealed class TenantMiddleware
         // that just committed, so this pooled connection cannot carry the old
         // tenant id into the next request.
     }
+
+    /// <summary>
+    /// The methods that cannot change anything, so they never need the request's
+    /// transaction or its buffered response.
+    /// </summary>
+    private static bool IsSafeMethod(string method) =>
+        HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method);
 
     private static bool IsAnonymous(PathString path) =>
         AnonymousPaths.Any(candidate => string.Equals(candidate, path, StringComparison.Ordinal));

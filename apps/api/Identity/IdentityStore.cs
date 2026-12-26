@@ -24,8 +24,13 @@ public sealed class IdentityStore
     public static readonly TimeSpan LastSeenInterval = TimeSpan.FromMinutes(5);
 
     private readonly TenantSession _session;
+    private readonly TenantDb _db;
 
-    public IdentityStore(TenantSession session) => _session = session;
+    public IdentityStore(TenantSession session, TenantDb db)
+    {
+        _session = session;
+        _db = db;
+    }
 
     /// <summary>
     /// Reserves one login attempt before the password is hashed, and returns what the
@@ -154,45 +159,51 @@ public sealed class IdentityStore
     /// tenant (twice: the query and row level security), the token hash, the absolute
     /// expiry, and the user still being active.
     /// </summary>
-    public async Task<SessionUser?> FindSessionAsync(byte[] tokenHash, CancellationToken cancellationToken)
-    {
-        var (connection, transaction) = Open();
+    public Task<SessionUser?> FindSessionAsync(byte[] tokenHash, CancellationToken cancellationToken) =>
+        // A read, so it runs in its own READ ONLY transaction and commits before the
+        // request goes any further: nothing is held while the endpoint works.
+        _db.InTenantAsync(
+            async (connection, transaction, ct) =>
+            {
+                await using var command = connection.CreateCommand();
+                command.Transaction = transaction;
+                command.CommandText = """
+                    select u.id, u.email, u.role, s.last_seen_at
+                    from sessions s
+                    join users u on u.tenant_id = s.tenant_id and u.id = s.user_id
+                    where s.tenant_id = @tenantId
+                      and s.token_hash = @tokenHash
+                      and s.expires_at > now()
+                      and u.is_active
+                    """;
+                command.Parameters.AddWithValue("@tenantId", _session.TenantId);
+                command.Parameters.AddWithValue("@tokenHash", tokenHash);
 
-        await using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = """
-            select u.id, u.email, u.role
-            from sessions s
-            join users u on u.tenant_id = s.tenant_id and u.id = s.user_id
-            where s.tenant_id = @tenantId
-              and s.token_hash = @tokenHash
-              and s.expires_at > now()
-              and u.is_active
-            """;
-        command.Parameters.AddWithValue("@tenantId", _session.TenantId);
-        command.Parameters.AddWithValue("@tokenHash", tokenHash);
+                await using var reader = await command.ExecuteReaderAsync(ct);
+                if (!await reader.ReadAsync(ct))
+                {
+                    return null;
+                }
 
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        if (!await reader.ReadAsync(cancellationToken))
-        {
-            return null;
-        }
-
-        return new SessionUser(reader.GetGuid(0), reader.GetString(1), reader.GetString(2));
-    }
+                return new SessionUser(
+                    reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetDateTime(3));
+            },
+            cancellationToken);
 
     /// <summary>
     /// Refreshes last_seen_at, but only when it is already older than the interval:
     /// the condition lives in the UPDATE, so a burst of requests costs one write, not
     /// one write each.
     /// </summary>
-    public async Task TouchSessionAsync(byte[] tokenHash, TimeSpan interval, CancellationToken cancellationToken)
-    {
-        var (connection, transaction) = Open();
-
-        await using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = """
+    public Task TouchSessionAsync(byte[] tokenHash, TimeSpan interval, CancellationToken cancellationToken) =>
+        // Its own short write transaction, committed immediately: bookkeeping that must
+        // neither join the request's transaction nor extend a read transaction.
+        _db.InTenantWriteAsync(
+            async (connection, transaction, ct) =>
+            {
+                await using var command = connection.CreateCommand();
+                command.Transaction = transaction;
+                command.CommandText = """
             update sessions s
             set last_seen_at = now()
             from (
@@ -209,11 +220,13 @@ public sealed class IdentityStore
             where s.tenant_id = due.tenant_id
               and s.token_hash = due.token_hash
             """;
-        command.Parameters.AddWithValue("@tenantId", _session.TenantId);
-        command.Parameters.AddWithValue("@tokenHash", tokenHash);
-        command.Parameters.AddWithValue("@interval", interval);
-        await command.ExecuteNonQueryAsync(cancellationToken);
-    }
+                command.Parameters.AddWithValue("@tenantId", _session.TenantId);
+                command.Parameters.AddWithValue("@tokenHash", tokenHash);
+                command.Parameters.AddWithValue("@interval", interval);
+                await command.ExecuteNonQueryAsync(ct);
+                return 0;
+            },
+            cancellationToken);
 
     /// <summary>
     /// Deletes this user's expired rows at login. Bounded to one user, so the table
@@ -273,5 +286,9 @@ public sealed class IdentityStore
 /// <summary>What a reserved login attempt is allowed to verify.</summary>
 public sealed record LoginAttempt(Guid UserId, string PasswordHash, string Role, int FailedLoginCount);
 
-/// <summary>The user a session belongs to, as the authentication handler needs it.</summary>
-public sealed record SessionUser(Guid UserId, string Email, string Role);
+/// <summary>
+/// The user a session belongs to, as the authentication handler needs it. LastSeenAt
+/// comes back with the lookup so the handler can skip the bookkeeping write when the
+/// value is already fresh, instead of writing on every request.
+/// </summary>
+public sealed record SessionUser(Guid UserId, string Email, string Role, DateTime LastSeenAt);

@@ -55,6 +55,11 @@ A module never writes to another module's tables. It calls that module's public 
 - Platform admin requires 2FA. Passwords are hashed with the ASP.NET Core Identity hasher.
 - No secrets in the repo. Keep `.env.example` with empty values only.
 - Rate limit login, order creation and public endpoints.
+- Business writes run in the request's own transaction, committed before the response is
+  sent. TenantDb.InTenantWriteAsync is bookkeeping only (session last_seen_at): it is
+  reachable from a GET, where CSRF does not apply, so it never changes what a user owns.
+- Reads resolve the tenant and hold nothing: each query runs in its own short READ ONLY
+  transaction. List endpoints are paged, with a default and a maximum.
 - Audit log for money, stock, permissions, subscriptions and agent commands.
 
 ## Money and stock
