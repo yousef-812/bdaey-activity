@@ -84,4 +84,4 @@ Tests pass (isolation, money, stock are mandatory), checked on a phone screen, m
 and I understand what changed.
 
 ## Current phase
-Phase 0: monorepo skeleton, local Docker setup, CI. No features yet.
+Phase 1: Tenancy foundation - multi-tenant PostgreSQL with EF Core + Npgsql, row level security, two database users (owner for migrations, app user for requests), tenants/domains/tenant_settings tables, host-based tenant resolution, and per-request tenant context scoping.

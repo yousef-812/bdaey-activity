@@ -1,0 +1,82 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+
+namespace Bdaey.Api.Tenancy;
+
+/// <summary>
+/// Tenant-scoped probe endpoints. They exist so tenant isolation can be tested
+/// end to end; real module endpoints follow the same pattern: the tenant always
+/// comes from <see cref="ITenantContext"/>, never from the request payload.
+/// </summary>
+public static class TenancyEndpoints
+{
+    /// <summary>
+    /// Maps the tenant probe endpoints. <c>/me</c> is always available. The
+    /// <c>/settings</c> endpoints are temporary probes used to exercise tenant
+    /// isolation and are only mapped when <paramref name="enableSettingsEndpoints"/>
+    /// is true (test/development), until the real Identity module replaces them.
+    /// </summary>
+    public static IEndpointRouteBuilder MapTenancyEndpoints(
+        this IEndpointRouteBuilder endpoints,
+        bool enableSettingsEndpoints)
+    {
+        var group = endpoints.MapGroup("/api/tenancy");
+
+        group.MapGet("/me", (ITenantContext tenant) =>
+            Results.Ok(new { tenantId = tenant.TenantId, host = tenant.Host }));
+
+        if (!enableSettingsEndpoints)
+        {
+            return endpoints;
+        }
+
+        group.MapGet("/settings", async (
+            ITenantContext tenant,
+            AppDbContext db,
+            CancellationToken cancellationToken) =>
+        {
+            // RLS already restricts the rows; filtering on the resolved tenant
+            // as well keeps the endpoint safe even if a table loses its policy.
+            var settings = await db.TenantSettings
+                .AsNoTracking()
+                .Where(setting => setting.TenantId == tenant.TenantId)
+                .OrderBy(setting => setting.Key)
+                .ToListAsync(cancellationToken);
+
+            return Results.Ok(settings.Select(ToDto));
+        });
+
+        group.MapPost("/settings", async (
+            SettingInput input,
+            ITenantContext tenant,
+            AppDbContext db,
+            CancellationToken cancellationToken) =>
+        {
+            if (string.IsNullOrWhiteSpace(input.Key))
+            {
+                return Results.BadRequest(new { error = "key is required" });
+            }
+
+            var setting = new TenantSetting
+            {
+                TenantId = tenant.TenantId, // from the host, never from the body
+                Key = input.Key,
+                Value = input.Value.GetRawText(),
+            };
+
+            db.TenantSettings.Add(setting);
+            await db.SaveChangesAsync(cancellationToken);
+
+            return Results.Created($"/api/tenancy/settings", ToDto(setting));
+        });
+
+        return endpoints;
+    }
+
+    private static SettingDto ToDto(TenantSetting setting) =>
+        new(setting.Key, JsonSerializer.Deserialize<JsonElement>(setting.Value));
+
+    private sealed record SettingInput(string Key, JsonElement Value);
+
+    private sealed record SettingDto(string Key, JsonElement Value);
+}

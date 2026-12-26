@@ -1,0 +1,6 @@
+# Shell scripts run inside Linux containers (docker-entrypoint-initdb.d);
+# they must keep LF endings or the container's bash will fail on \r.
+*.sh text eol=lf
+
+# Standard .NET text normalization.
+* text=auto
