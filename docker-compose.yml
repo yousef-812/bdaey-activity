@@ -7,6 +7,9 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-bdaey}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bdaey_dev}
       POSTGRES_DB: ${POSTGRES_DB:-bdaey}
+      # Roles created by docker/postgres/init/01-roles.sh on first start.
+      BDAEY_OWNER_PASSWORD: ${BDAEY_OWNER_PASSWORD:-bdaey_owner_dev}
+      BDAEY_APP_PASSWORD: ${BDAEY_APP_PASSWORD:-bdaey_app_dev}
     ports:
       # Bound to loopback only: these are dev services, never exposed on the LAN.
       # Host ports stay above 15000: Windows/WinNAT reserves blocks inside the
@@ -14,6 +17,7 @@ services:
       - "127.0.0.1:${POSTGRES_PORT:-15432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-bdaey} -d $${POSTGRES_DB:-bdaey}"]
       interval: 5s
@@ -29,7 +33,9 @@ services:
         condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB:-bdaey};Username=${POSTGRES_USER:-bdaey};Password=${POSTGRES_PASSWORD:-bdaey_dev}
+      # Owner runs migrations at startup; the app user serves every request.
+      ConnectionStrings__Migrations: Host=postgres;Port=5432;Database=${POSTGRES_DB:-bdaey};Username=bdaey_owner;Password=${BADEY_OWNER_PASSWORD:-bdaey_owner_dev}
+      ConnectionStrings__App: Host=postgres;Port=5432;Database=${POSTGRES_DB:-bdaey};Username=bdaey_app;Password=${BADEY_APP_PASSWORD:-bdaey_app_dev}
     ports:
       - "127.0.0.1:${API_PORT:-18080}:8080"
 
