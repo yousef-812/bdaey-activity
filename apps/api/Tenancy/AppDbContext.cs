@@ -43,7 +43,7 @@ public class AppDbContext : DbContext
                 .WithMany()
                 .HasForeignKey(d => d.TenantId)
                 .OnDelete(DeleteBehavior.Cascade);
-            e.HasIndex(d => d.TenantId);
+            e.HasIndex(d => d.TenantId).HasDatabaseName("ix_domains_tenant_id");
         });
 
         modelBuilder.Entity<TenantSetting>(e =>

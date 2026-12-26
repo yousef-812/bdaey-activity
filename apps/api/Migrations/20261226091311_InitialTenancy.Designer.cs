@@ -75,7 +75,8 @@ namespace Bdaey.Api.Migrations
 
                     b.HasKey("Host");
 
-                    b.HasIndex("TenantId");
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_domains_tenant_id");
 
                     b.ToTable("domains", (string)null);
                 });
