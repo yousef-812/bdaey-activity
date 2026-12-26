@@ -3,8 +3,10 @@ using Microsoft.EntityFrameworkCore;
 namespace Bdaey.Api.Tenancy;
 
 /// <summary>
-/// Development seed: the Acme and Globex tenants with their localhost domains,
-/// so a request with <c>Host: acme.localhost</c> resolves without a manual insert.
+/// Development seed: the Acme, Globex and Suspended Co tenants with their
+/// localhost domains, so a request with <c>Host: acme.localhost</c> resolves
+/// without a manual insert, and <c>Host: suspended.localhost</c> shows the 403
+/// a non-active tenant gets.
 /// It is deliberately not a migration: it runs only in the Development
 /// environment and only when <c>BDAEY_SEED_DEV=1</c>, and it is idempotent, so
 /// restarting the API never adds rows.
@@ -18,6 +20,9 @@ public static class DevSeedRunner
     public static readonly Guid AcmeId = Guid.Parse("11111111-1111-1111-1111-111111111111");
 
     public static readonly Guid GlobexId = Guid.Parse("22222222-2222-2222-2222-222222222222");
+
+    /// <summary>Seeded with status suspended: every request to it is refused with 403.</summary>
+    public static readonly Guid SuspendedId = Guid.Parse("33333333-3333-3333-3333-333333333333");
 
     private static readonly (Guid TenantId, string Key, string Value)[] Settings =
     [
@@ -89,7 +94,7 @@ public static class DevSeedRunner
         }
 
         logger.LogInformation(
-            "Development seed applied: Acme and Globex tenants, their localhost domains and settings.");
+            "Development seed applied: Acme, Globex and Suspended Co tenants, their localhost domains and settings.");
     }
 
     private static string ReadSeedSql()

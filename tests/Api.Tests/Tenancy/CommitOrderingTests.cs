@@ -1,5 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
+using Bdaey.Api.Tenancy;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Xunit;
 
@@ -80,6 +87,128 @@ public sealed class CommitOrderingTests : IClassFixture<TenancyApiFactory>
 
         // The row went down with the transaction that could not commit.
         Assert.Equal(0, await CountSettingAsync(TenancyFixture.TenantA, key));
+    }
+
+    [Fact]
+    public async Task Duplicate_Settings_Key_Returns_Empty_Conflict_And_Preserves_Original()
+    {
+        const string key = "commit_ordering_duplicate";
+        try
+        {
+            using var client = _factory.CreateClient();
+            client.SetHostHeader(TenancyFixture.HostA);
+            using var created = await client.PostAsJsonAsync(
+                "/api/tenancy/settings", new { key, value = "original" });
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+            using var duplicate = await client.PostAsJsonAsync(
+                "/api/tenancy/settings", new { key, value = "replacement" });
+            Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+            Assert.Empty(await duplicate.Content.ReadAsByteArrayAsync());
+
+            using var read = await client.GetAsync("/api/tenancy/settings");
+            Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+            var settings = await read.Content.ReadFromJsonAsync<SettingProbe[]>();
+            Assert.NotNull(settings);
+            Assert.Equal("original", Assert.Single(settings, setting => setting.Key == key).Value.GetString());
+        }
+        finally
+        {
+            await DeleteSettingAsync(TenancyFixture.TenantA, key);
+        }
+    }
+
+    [Fact]
+    public async Task Npgsql_Commit_Of_A_Failed_Transaction_Returns_But_Rolls_Back()
+    {
+        const string key = "driver_silent_rollback";
+        await using var conn = new NpgsqlConnection(_fixture.AppConnectionString);
+        await conn.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        await SetTenantContextAsync(conn, tx, TenancyFixture.TenantA);
+
+        try
+        {
+            await InsertProbeThenCatchSqlErrorAsync(conn, tx, TenancyFixture.TenantA, key);
+
+            // PostgreSQL completes COMMIT with a ROLLBACK tag. Npgsql 10's
+            // CommitAsync can return normally even though no data was stored.
+            await tx.CommitAsync();
+            Assert.Equal(0, await CountSettingAsync(TenancyFixture.TenantA, key));
+        }
+        finally
+        {
+            await conn.CloseAsync();
+            await DeleteSettingAsync(TenancyFixture.TenantA, key);
+        }
+    }
+
+    [Fact]
+    public async Task Caught_Sql_Error_Cannot_Release_A_Buffered_201()
+    {
+        const string key = "middleware_aborted_transaction";
+        var endpointReached = false;
+        using var factory = _factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            services.AddSingleton<IStartupFilter>(new AbortProbeStartupFilter(async context =>
+            {
+                var tenant = context.RequestServices.GetRequiredService<ITenantContext>();
+                var db = context.RequestServices.GetRequiredService<AppDbContext>();
+                await InsertProbeThenCatchSqlErrorAsync(
+                    (NpgsqlConnection)db.Database.GetDbConnection(),
+                    (NpgsqlTransaction)db.Database.CurrentTransaction!.GetDbTransaction(), tenant.TenantId, key);
+                endpointReached = true;
+                context.Response.StatusCode = StatusCodes.Status201Created;
+                await context.Response.WriteAsync("This success body must be discarded.");
+            }))));
+        using var client = factory.CreateClient();
+        client.SetHostHeader(TenancyFixture.HostA);
+
+        try
+        {
+            using var response = await client.PostAsync("/test/aborted-transaction", null);
+            Assert.True(endpointReached);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+            Assert.Empty(await response.Content.ReadAsByteArrayAsync());
+            Assert.Equal(0, await CountSettingAsync(TenancyFixture.TenantA, key));
+        }
+        finally
+        {
+            await DeleteSettingAsync(TenancyFixture.TenantA, key);
+        }
+    }
+
+    private static async Task InsertProbeThenCatchSqlErrorAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, Guid tenantId, string key)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            insert into tenant_settings (tenant_id, "key", "value") values (@tid, @key, 'null'::jsonb)
+            """;
+        cmd.Parameters.AddWithValue("@tid", tenantId);
+        cmd.Parameters.AddWithValue("@key", key);
+        Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
+
+        await using var failureCmd = conn.CreateCommand();
+        failureCmd.Transaction = tx;
+        failureCmd.CommandText = "select 1 / 0";
+        var failure = await Assert.ThrowsAsync<PostgresException>(() => failureCmd.ExecuteScalarAsync());
+        Assert.Equal(PostgresErrorCodes.DivisionByZero, failure.SqlState);
+    }
+
+    private sealed record SettingProbe(string Key, System.Text.Json.JsonElement Value);
+
+    private sealed class AbortProbeStartupFilter(RequestDelegate probe) : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Map("/test/aborted-transaction", branch =>
+            {
+                branch.UseMiddleware<TenantMiddleware>();
+                branch.Run(probe);
+            });
+            next(app);
+        };
     }
 
     /// <summary>

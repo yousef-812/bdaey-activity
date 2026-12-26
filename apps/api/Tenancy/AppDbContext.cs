@@ -27,7 +27,8 @@ public class AppDbContext : DbContext
     {
         modelBuilder.Entity<Tenant>(e =>
         {
-            e.ToTable("tenants");
+            e.ToTable("tenants", table => table.HasCheckConstraint(
+                "CK_tenants_status", "status IN ('active', 'suspended')"));
             e.HasKey(t => t.Id);
             e.Property(t => t.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
             e.Property(t => t.Name).HasColumnName("name").HasMaxLength(200).IsRequired();

@@ -11,7 +11,6 @@
 # Table grants are not in this script: they are in the EF migration
 # (apps/api/Migrations/*_InitialTenancy.cs), so they also apply to databases this
 # script never touched. This file only creates the roles.
-# Keep tests/Api.Tests/Tenancy/TenancyFixture.cs in sync with this file.
 set -euo pipefail
 
 : "${BDAEY_OWNER_PASSWORD:?BDAEY_OWNER_PASSWORD is required}"
