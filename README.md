@@ -31,11 +31,15 @@ docker compose up --build
 
 | Service | URL |
 | --- | --- |
-| postgres | localhost:5432 |
-| api | http://localhost:8080/health |
-| web | http://localhost:3000 |
-| dashboard | http://localhost:3001 |
-| platform | http://localhost:3002 |
+| postgres | localhost:15432 |
+| api | http://localhost:18080/health |
+| web | http://localhost:18000 |
+| dashboard | http://localhost:18001 |
+| platform | http://localhost:18002 |
+
+Host ports default to values **above 15000** on purpose: Windows reserves port
+blocks inside its dynamic range (1024-15000), and binding to one fails with
+`EACCES`. Override any of them in `.env` (`WEB_PORT`, `API_PORT`, ...).
 
 Copy `.env.example` to `.env` and fill it in. Never commit `.env`.
 
