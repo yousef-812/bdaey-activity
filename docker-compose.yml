@@ -34,8 +34,8 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       # Owner runs migrations at startup; the app user serves every request.
-      ConnectionStrings__Migrations: Host=postgres;Port=5432;Database=${POSTGRES_DB:-bdaey};Username=bdaey_owner;Password=${BADEY_OWNER_PASSWORD:-bdaey_owner_dev}
-      ConnectionStrings__App: Host=postgres;Port=5432;Database=${POSTGRES_DB:-bdaey};Username=bdaey_app;Password=${BADEY_APP_PASSWORD:-bdaey_app_dev}
+      ConnectionStrings__Migrations: Host=postgres;Port=5432;Database=${POSTGRES_DB:-bdaey};Username=bdaey_owner;Password=${BDAEY_OWNER_PASSWORD:-bdaey_owner_dev}
+      ConnectionStrings__App: Host=postgres;Port=5432;Database=${POSTGRES_DB:-bdaey};Username=bdaey_app;Password=${BDAEY_APP_PASSWORD:-bdaey_app_dev}
     ports:
       - "127.0.0.1:${API_PORT:-18080}:8080"
 
