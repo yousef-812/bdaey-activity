@@ -1,4 +1,3 @@
-using System.Data.Common;
 using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -30,8 +29,9 @@ public sealed class TenantIsolationTests : IClassFixture<TenancyApiFactory>
     /// <summary>
     /// Proves the full isolation contract as bdaey_app: with the caller's tenant
     /// context set, the other tenant's rows are invisible (read), un-updatable
-    /// (update) and un-insertable (insert). Run against a real PostgreSQL with
-    /// FORCE row level security, using the non-superuser app account.
+    /// (update), un-deletable (delete) and un-insertable (insert). Run against a
+    /// real PostgreSQL with FORCE row level security, using the non-superuser app
+    /// account.
     /// </summary>
     private async Task AssertCrossTenantIsolation(
         Guid ownTenantId,
@@ -48,13 +48,7 @@ public sealed class TenantIsolationTests : IClassFixture<TenancyApiFactory>
         Assert.Equal(0, await CountAsync(conn, tx, "select count(*) from tenant_settings"));
 
         // Establish the caller's tenant context exactly as TenantMiddleware does.
-        await using (var setCtx = conn.CreateCommand())
-        {
-            setCtx.Transaction = tx;
-            setCtx.CommandText = "select set_config('app.tenant_id', @tid, true)";
-            setCtx.Parameters.AddWithValue("@tid", ownTenantId.ToString());
-            await setCtx.ExecuteNonQueryAsync();
-        }
+        await SetTenantContextAsync(conn, tx, ownTenantId);
 
         // READ: own rows are visible; the other tenant's rows are not.
         Assert.Equal(1, await CountAsync(
@@ -93,21 +87,87 @@ public sealed class TenantIsolationTests : IClassFixture<TenancyApiFactory>
 
         // The failed statement aborts the transaction; roll back so nothing persists.
         await tx.RollbackAsync();
+
+        // DELETE, committed: the row that survives has to be proven against
+        // stored state, not against a write that is still pending.
+        try
+        {
+            await using (var deleteConn = new NpgsqlConnection(_fixture.AppConnectionString))
+            {
+                await deleteConn.OpenAsync();
+                await using var deleteTx = await deleteConn.BeginTransactionAsync();
+                await SetTenantContextAsync(deleteConn, deleteTx, ownTenantId);
+
+                // A delete aimed at the other tenant's rows: USING filters them
+                // out, so the statement succeeds and removes nothing.
+                await using (var deleteOther = deleteConn.CreateCommand())
+                {
+                    deleteOther.Transaction = deleteTx;
+                    deleteOther.CommandText = "delete from tenant_settings where tenant_id = @t";
+                    deleteOther.Parameters.AddWithValue("@t", otherTenantId);
+                    Assert.Equal(0, await deleteOther.ExecuteNonQueryAsync());
+                }
+
+                // An unqualified delete can only reach the caller's own rows:
+                // exactly one row goes, although the table holds one per tenant.
+                int deleted;
+                await using (var deleteAll = deleteConn.CreateCommand())
+                {
+                    deleteAll.Transaction = deleteTx;
+                    deleteAll.CommandText = "delete from tenant_settings";
+                    deleted = await deleteAll.ExecuteNonQueryAsync();
+                }
+
+                Assert.Equal(1, deleted);
+                Assert.Equal(
+                    0, await CountAsync(deleteConn, deleteTx, "select count(*) from tenant_settings"));
+
+                await deleteTx.CommitAsync();
+            }
+
+            // Read back as the other tenant: its row is still there, unchanged.
+            await using (var otherConn = new NpgsqlConnection(_fixture.AppConnectionString))
+            {
+                await otherConn.OpenAsync();
+                await using var otherTx = await otherConn.BeginTransactionAsync();
+                await SetTenantContextAsync(otherConn, otherTx, otherTenantId);
+
+                Assert.Equal(1, await CountAsync(
+                    otherConn, otherTx,
+                    "select count(*) from tenant_settings where tenant_id = @t", otherTenantId));
+
+                var otherValue = await ScalarTextAsync(
+                    otherConn, otherTx,
+                    "select value::text from tenant_settings where tenant_id = @t", otherTenantId);
+                Assert.Contains(otherCurrency, otherValue);
+                Assert.DoesNotContain("hacked", otherValue, StringComparison.Ordinal);
+
+                await otherTx.RollbackAsync();
+            }
+        }
+        finally
+        {
+            // Put back the row this test deleted, so the shared fixture is unchanged
+            // for every other test in the collection.
+            await RestoreSettingAsync(ownTenantId, "currency", $"[\"{ownCurrency}\"]");
+        }
     }
 
     [Fact]
     public async Task TenantA_Cannot_Read_TenantBs_Settings()
     {
-        // Scoped to Tenant A: Tenant B's settings must be unreadable, un-updatable
-        // and un-insertable. A only ever sees its own currency (EGP), never B's (USD).
+        // Scoped to Tenant A: Tenant B's settings must be unreadable, un-updatable,
+        // un-deletable and un-insertable. A only ever sees its own currency (EGP),
+        // never B's (USD).
         await AssertCrossTenantIsolation(TenancyFixture.TenantA, TenancyFixture.TenantB, "EGP", "USD");
     }
 
     [Fact]
     public async Task TenantB_Cannot_Read_TenantAs_Settings()
     {
-        // Scoped to Tenant B: Tenant A's settings must be unreadable, un-updatable
-        // and un-insertable. B only ever sees its own currency (USD), never A's (EGP).
+        // Scoped to Tenant B: Tenant A's settings must be unreadable, un-updatable,
+        // un-deletable and un-insertable. B only ever sees its own currency (USD),
+        // never A's (EGP).
         await AssertCrossTenantIsolation(TenancyFixture.TenantB, TenancyFixture.TenantA, "USD", "EGP");
     }
 
@@ -192,6 +252,40 @@ public sealed class TenantIsolationTests : IClassFixture<TenancyApiFactory>
         Assert.Equal(HttpStatusCode.OK, health.StatusCode);
         var root = await client.GetAsync("/");
         Assert.Equal(HttpStatusCode.OK, root.StatusCode);
+    }
+
+    private static async Task SetTenantContextAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, Guid tenantId)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "select set_config('app.tenant_id', @tid, true)";
+        cmd.Parameters.AddWithValue("@tid", tenantId.ToString());
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>
+    /// Re-inserts one tenant setting through the app user, with the tenant context
+    /// set, so the shared fixture is left exactly as it was found.
+    /// </summary>
+    private async Task RestoreSettingAsync(Guid tenantId, string key, string json)
+    {
+        await using var conn = new NpgsqlConnection(_fixture.AppConnectionString);
+        await conn.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        await SetTenantContextAsync(conn, tx, tenantId);
+
+        await using var insert = conn.CreateCommand();
+        insert.Transaction = tx;
+        insert.CommandText =
+            "insert into tenant_settings (tenant_id, key, value) values (@t, @k, cast(@v as jsonb)) " +
+            "on conflict (tenant_id, key) do nothing";
+        insert.Parameters.AddWithValue("@t", tenantId);
+        insert.Parameters.AddWithValue("@k", key);
+        insert.Parameters.AddWithValue("@v", json);
+        await insert.ExecuteNonQueryAsync();
+
+        await tx.CommitAsync();
     }
 
     private static async Task<int> CountAsync(

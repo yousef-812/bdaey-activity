@@ -100,6 +100,7 @@ jobs:
           }
           check acme.localhost 200
           check globex.localhost 200
+          check suspended.localhost 403
           check unknown-tenant.localhost 404
           exit "$failed"
 

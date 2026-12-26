@@ -24,4 +24,12 @@
     <ProjectReference Include="..\..\apps\api\Bdaey.Api.csproj" />
   </ItemGroup>
 
+  <!-- The real role script, copied next to the test binaries so the fixture runs
+       it inside the container instead of keeping a second copy of the SQL. -->
+  <ItemGroup>
+    <Content Include="..\..\docker\postgres\init\01-roles.sh"
+             Link="docker\postgres\init\01-roles.sh"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

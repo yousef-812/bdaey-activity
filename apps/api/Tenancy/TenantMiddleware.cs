@@ -6,12 +6,16 @@ namespace Bdaey.Api.Tenancy;
 /// Resolves the tenant from the Host header and scopes the whole request to it.
 ///
 /// Rules (CLAUDE.md "Tenant isolation", 1-3 and 6):
-/// - Exact host match against the `domains` table: lower-cased, port removed,
-///   no wildcards, no default tenant and no fallback.
+/// - Exact host match against the `domains` table joined to its tenant:
+///   lower-cased, port removed, no wildcards, no default tenant and no fallback.
 /// - An unknown domain (host looked up, no row) is the only 404. Every other
 ///   failure (missing host/config, database error) is a 503 and is logged
 ///   server-side; the client never receives internal details. No default
 ///   tenant, no fallback database.
+/// - A known domain whose tenant is not active is refused with 403 before any
+///   transaction starts, so a blocked tenant costs no connection work beyond the
+///   lookup. The response is the status code only; the tenant id and status are
+///   logged server-side.
 /// - The tenant id is set once, per transaction:
 ///   `select set_config('app.tenant_id', @id, true)` — local to the request's
 ///   transaction, so it dies with COMMIT/ROLLBACK and cannot leak through the
@@ -23,6 +27,17 @@ namespace Bdaey.Api.Tenancy;
 /// </summary>
 public sealed class TenantMiddleware
 {
+    /// <summary>
+    /// The tenant status model. Today a tenant is either <see cref="Active"/> or
+    /// <see cref="Suspended"/>:
+    /// - active: served normally.
+    /// - suspended: refused with 403 here, before the transaction opens.
+    /// `read_only` arrives with subscriptions: it means the tenant is served
+    /// read-only (writes are refused where they are authorized), not blocked, so
+    /// it is deliberately not handled as a rejection in this middleware.
+    /// </summary>
+    private const string ActiveStatus = "active";
+
     /// <summary>
     /// Platform-level endpoints that run without a tenant. Anonymous endpoints
     /// are listed here explicitly and reviewed; everything else requires a tenant.
@@ -80,13 +95,13 @@ public sealed class TenantMiddleware
         }
 
         NpgsqlConnection? connection = null;
-        Guid tenantId;
+        TenantResolution resolution;
         try
         {
             connection = new NpgsqlConnection(appConnectionString);
             await connection.OpenAsync(context.RequestAborted);
 
-            tenantId = await ResolveTenantAsync(connection, host, context.RequestAborted);
+            resolution = await ResolveTenantAsync(connection, host, context.RequestAborted);
         }
         catch (TenantNotFoundException)
         {
@@ -116,6 +131,21 @@ public sealed class TenantMiddleware
             return;
         }
 
+        // Status gate: the host resolves, but the tenant is not active. Refuse
+        // before BeginTransactionAsync, so a blocked tenant costs no transaction.
+        // The client gets the status code and an empty body; the tenant id and
+        // its status stay in the server log.
+        if (!string.Equals(resolution.Status, ActiveStatus, StringComparison.Ordinal))
+        {
+            await connection.DisposeAsync();
+
+            await RejectAsync(
+                context, StatusCodes.Status403Forbidden,
+                $"Tenant '{resolution.TenantId}' for host '{host}' has status " +
+                $"'{resolution.Status}'; only '{ActiveStatus}' tenants are served.");
+            return;
+        }
+
         var transaction = await connection.BeginTransactionAsync(context.RequestAborted);
         try
         {
@@ -126,7 +156,7 @@ public sealed class TenantMiddleware
                 command.CommandText = "select set_config('app.tenant_id', @tenantId, true)";
                 // set_config expects text parameters; passing Guid directly causes
                 // "function set_config(unknown, uuid, boolean) does not exist" error.
-                command.Parameters.AddWithValue("@tenantId", tenantId.ToString());
+                command.Parameters.AddWithValue("@tenantId", resolution.TenantId.ToString());
                 await command.ExecuteNonQueryAsync(context.RequestAborted);
             }
         }
@@ -142,7 +172,7 @@ public sealed class TenantMiddleware
 
         // The session takes ownership of connection + transaction; the request
         // scope disposes them after the response, returning them to the pool.
-        session.Attach(connection, transaction, tenantId, host);
+        session.Attach(connection, transaction, resolution.TenantId, host);
 
         // From here the response body is buffered: the pipeline writes into memory,
         // the transaction commits, and only then does anything reach the client.
@@ -200,19 +230,29 @@ public sealed class TenantMiddleware
     private static bool IsAnonymous(PathString path) =>
         AnonymousPaths.Any(candidate => string.Equals(candidate, path, StringComparison.Ordinal));
 
-    private static async Task<Guid> ResolveTenantAsync(
+    /// <summary>
+    /// Resolves the host to its tenant in one round trip: the id and the status
+    /// the gate needs. An unknown host throws <see cref="TenantNotFoundException"/>,
+    /// which is the only 404.
+    /// </summary>
+    private static async Task<TenantResolution> ResolveTenantAsync(
         NpgsqlConnection connection,
         string host,
         CancellationToken cancellationToken)
     {
         await using var command = connection.CreateCommand();
-        command.CommandText = "select tenant_id from domains where host = $1";
+        command.CommandText = """
+            select t.id, t.status
+            from domains d
+            join tenants t on t.id = d.tenant_id
+            where d.host = $1
+            """;
         command.Parameters.AddWithValue(host);
 
-        var result = await command.ExecuteScalarAsync(cancellationToken);
-        if (result is Guid tenantId)
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (await reader.ReadAsync(cancellationToken))
         {
-            return tenantId;
+            return new TenantResolution(reader.GetGuid(0), reader.GetString(1));
         }
 
         throw new TenantNotFoundException(host);
@@ -271,6 +311,9 @@ public sealed class TenantMiddleware
         context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
         // Status code only: the failure detail stays in the log.
     }
+
+    /// <summary>What the host resolved to: the tenant and the status the gate checks.</summary>
+    private readonly record struct TenantResolution(Guid TenantId, string Status);
 
     private sealed class TenantNotFoundException(string host)
         : Exception($"No tenant is registered for host '{host}'.");
