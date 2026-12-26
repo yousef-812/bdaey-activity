@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Bdaey.Api.Tests.Identity;
 using Bdaey.Api.Tenancy;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -20,6 +21,9 @@ namespace Bdaey.Api.Tests.Tenancy;
 /// The failure is forced with a deferred constraint trigger on tenant_settings:
 /// the INSERT succeeds inside the request's transaction and the trigger raises
 /// when that transaction commits — exactly the window the middleware protects.
+///
+/// These endpoints need a session now, so each test logs in first and sends the
+/// CSRF token the login returned.
 /// </summary>
 [Collection(TenancyCollection.Name)]
 public sealed class CommitOrderingTests : IClassFixture<TenancyApiFactory>
@@ -39,10 +43,9 @@ public sealed class CommitOrderingTests : IClassFixture<TenancyApiFactory>
         const string key = "commit_ordering_ok";
         try
         {
-            var client = _factory.CreateClient();
-            client.DefaultRequestHeaders.Host = TenancyFixture.HostA;
+            var client = await SignedInClientAsync();
 
-            var response = await client.PostAsJsonAsync(
+            var response = await client.PostJsonAsync(
                 "/api/tenancy/settings", new { key, value = new[] { "EGP" } });
 
             Assert.Equal(HttpStatusCode.Created, response.StatusCode);
@@ -64,10 +67,9 @@ public sealed class CommitOrderingTests : IClassFixture<TenancyApiFactory>
         await InstallDeferredFailureTriggerAsync();
         try
         {
-            var client = _factory.CreateClient();
-            client.DefaultRequestHeaders.Host = TenancyFixture.HostA;
+            var client = await SignedInClientAsync();
 
-            var response = await client.PostAsJsonAsync(
+            var response = await client.PostJsonAsync(
                 "/api/tenancy/settings", new { key, value = new[] { "EGP" } });
 
             Assert.False(
@@ -95,13 +97,12 @@ public sealed class CommitOrderingTests : IClassFixture<TenancyApiFactory>
         const string key = "commit_ordering_duplicate";
         try
         {
-            using var client = _factory.CreateClient();
-            client.SetHostHeader(TenancyFixture.HostA);
-            using var created = await client.PostAsJsonAsync(
+            var client = await SignedInClientAsync();
+            using var created = await client.PostJsonAsync(
                 "/api/tenancy/settings", new { key, value = "original" });
             Assert.Equal(HttpStatusCode.Created, created.StatusCode);
 
-            using var duplicate = await client.PostAsJsonAsync(
+            using var duplicate = await client.PostJsonAsync(
                 "/api/tenancy/settings", new { key, value = "replacement" });
             Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
             Assert.Empty(await duplicate.Content.ReadAsByteArrayAsync());
@@ -175,6 +176,18 @@ public sealed class CommitOrderingTests : IClassFixture<TenancyApiFactory>
         {
             await DeleteSettingAsync(TenancyFixture.TenantA, key);
         }
+    }
+
+    /// <summary>
+    /// A client for the Acme host with a real session: the settings endpoints are
+    /// authenticated now, and the CSRF token comes from the login response.
+    /// </summary>
+    private async Task<AuthTestClient> SignedInClientAsync()
+    {
+        var client = AuthTestClient.Create(_factory, TenancyFixture.HostA);
+        var login = await client.LoginAsync(TenancyFixture.AcmeOwnerEmail, TenancyFixture.Password);
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        return client;
     }
 
     private static async Task InsertProbeThenCatchSqlErrorAsync(

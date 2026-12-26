@@ -1,3 +1,4 @@
+using Bdaey.Api.Identity;
 using Bdaey.Api.Tenancy;
 using Microsoft.EntityFrameworkCore;
 
@@ -27,6 +28,13 @@ builder.Services.AddScoped<AppDbContext>(services =>
     return context;
 });
 
+// Identity: password hashing, session authentication, deny-by-default authorization,
+// the login rate limiter and the forwarded-header rules the limiter depends on.
+builder.Services.AddBdaeyIdentity(builder.Configuration, builder.Environment);
+
+// One shape for an unhandled exception: a 500 with no internal detail.
+builder.Services.AddProblemDetails();
+
 var app = builder.Build();
 
 // Schema first: runs with the migrations connection string (table owner).
@@ -39,17 +47,50 @@ await MigrationsRunner.ApplyAsync(app.Services);
 // Then development data, if BDAEY_SEED_DEV=1 and this is Development.
 await DevSeedRunner.ApplyAsync(app.Services);
 
-// Rejects anything that is not an explicit anonymous path and has no tenant.
+if (app.Services.GetRequiredService<CsrfKey>().UsedDevelopmentDefault)
+{
+    app.Logger.LogWarning(
+        "BDAEY_CSRF_KEY is not set; the documented development default is in use. " +
+        "Set it before this application runs anywhere but a developer machine.");
+}
+
+// The order below is part of the security contract, not a style choice:
+//   1. forwarded headers, so the rate limiter sees the real client IP and scheme
+//      when, and only when, a configured proxy set them;
+//   2. one place that turns an unhandled exception into a 500 without leaking it;
+//   3. routing, so the rate limiter can be attached per endpoint;
+//   4. the login rate limiter, before any tenant work and before any user lookup;
+//   5. the tenant, resolved from the Host and scoped to the whole request;
+//   6. authentication, deliberately after the tenant: a session is only ever
+//      resolved inside the tenant transaction, so a cookie from another tenant
+//      finds nothing;
+//   7. CSRF and Origin, which need the authenticated session;
+//   8. authorization last, so nothing runs before the request is authorized.
+// Forwarded headers only when a proxy is configured: with none, the headers are never
+// read, so no client can choose its own address (which the login limiter partitions
+// on) or its own scheme (which the Origin check compares).
+if (TrustedProxies.IsConfigured(app.Configuration))
+{
+    app.UseForwardedHeaders();
+}
+
+app.UseExceptionHandler();
+app.UseRouting();
+app.UseRateLimiter();
 app.UseMiddleware<TenantMiddleware>();
+app.UseAuthentication();
+app.UseMiddleware<CsrfProtectionMiddleware>();
+app.UseAuthorization();
 
-// Platform-level anonymous endpoints (explicitly listed in TenantMiddleware):
-app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+// Anonymous on purpose, and this is the whole list: the health probe, the root
+// greeting, the tenancy host probe CI depends on, and login itself (mapped with its
+// own AllowAnonymous in IdentityEndpoints). Everything else needs a session.
+app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 
-app.MapGet("/", () => "Hello from bdaey API");
+app.MapGet("/", () => "Hello from bdaey API").AllowAnonymous();
 
-// Tenant-scoped endpoints. The /settings probe endpoints are test/development
-// only until the real Identity module lands; they are not mapped in Production.
-app.MapTenancyEndpoints(app.Environment.IsDevelopment());
+app.MapTenancyEndpoints();
+app.MapIdentityEndpoints();
 
 app.Run();
 

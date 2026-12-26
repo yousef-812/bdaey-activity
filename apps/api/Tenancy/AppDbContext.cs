@@ -1,14 +1,16 @@
+using Bdaey.Api.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace Bdaey.Api.Tenancy;
 
 /// <summary>
-/// One database, one context. tenant_settings carries TenantId and is protected by
-/// row level security, enabled and forced in the InitialTenancy migration together
-/// with the policy tenant_settings_isolation on app.tenant_id. tenants and domains
-/// have no row level security: bdaey_app holds SELECT only on them, which is what
-/// resolving a host to a tenant needs and nothing more. The app user is never the
-/// table owner and has no BYPASSRLS, so the policy is the isolation boundary.
+/// One database, one context. tenant_settings, users and sessions carry TenantId and
+/// are protected by row level security, enabled and forced in their migrations
+/// together with a policy on app.tenant_id (tenant_settings_isolation, users_isolation,
+/// sessions_isolation). tenants and domains have no row level security: bdaey_app holds
+/// SELECT only on them, which is what resolving a host to a tenant needs and nothing
+/// more. The app user is never the table owner and has no BYPASSRLS, so the policy is
+/// the isolation boundary.
 /// </summary>
 public class AppDbContext : DbContext
 {
@@ -22,6 +24,10 @@ public class AppDbContext : DbContext
     public DbSet<TenantDomain> Domains => Set<TenantDomain>();
 
     public DbSet<TenantSetting> TenantSettings => Set<TenantSetting>();
+
+    public DbSet<User> Users => Set<User>();
+
+    public DbSet<Session> Sessions => Set<Session>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -61,6 +67,57 @@ public class AppDbContext : DbContext
                 .WithMany()
                 .HasForeignKey(s => s.TenantId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<User>(e =>
+        {
+            e.ToTable("users", table =>
+            {
+                table.HasCheckConstraint("CK_users_email_lowercase", "email = lower(btrim(email))");
+                table.HasCheckConstraint("CK_users_role", "role IN ('owner', 'staff')");
+                table.HasCheckConstraint("CK_users_failed_login_count", "failed_login_count >= 0");
+            });
+            e.HasKey(u => new { u.TenantId, u.Id });
+            e.Property(u => u.TenantId).HasColumnName("tenant_id");
+            e.Property(u => u.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(u => u.Email).HasColumnName("email").HasMaxLength(254).IsRequired();
+            e.Property(u => u.PasswordHash).HasColumnName("password_hash").IsRequired();
+            e.Property(u => u.Role).HasColumnName("role").HasMaxLength(20).IsRequired();
+            e.Property(u => u.IsActive).HasColumnName("is_active").HasDefaultValue(true);
+            e.Property(u => u.FailedLoginCount).HasColumnName("failed_login_count").HasDefaultValue(0);
+            e.Property(u => u.LockedUntil).HasColumnName("locked_until");
+            e.Property(u => u.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.HasOne<Tenant>()
+                .WithMany()
+                .HasForeignKey(u => u.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(u => new { u.TenantId, u.Email })
+                .IsUnique()
+                .HasDatabaseName("ux_users_tenant_id_email");
+        });
+
+        modelBuilder.Entity<Session>(e =>
+        {
+            e.ToTable("sessions", table =>
+            {
+                table.HasCheckConstraint("CK_sessions_token_hash_length", "octet_length(token_hash) = 32");
+                table.HasCheckConstraint("CK_sessions_expires_after_created", "expires_at > created_at");
+            });
+            e.HasKey(s => new { s.TenantId, s.TokenHash });
+            e.Property(s => s.TenantId).HasColumnName("tenant_id");
+            e.Property(s => s.TokenHash).HasColumnName("token_hash").HasColumnType("bytea").IsRequired();
+            e.Property(s => s.UserId).HasColumnName("user_id");
+            e.Property(s => s.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.Property(s => s.LastSeenAt).HasColumnName("last_seen_at").HasDefaultValueSql("now()");
+            e.Property(s => s.ExpiresAt).HasColumnName("expires_at");
+            // Composite key on purpose: a session row can only ever point at a user of
+            // its own tenant, so a cross-tenant binding is rejected by the database.
+            e.HasOne<User>()
+                .WithMany()
+                .HasForeignKey(s => new { s.TenantId, s.UserId })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(s => new { s.TenantId, s.UserId })
+                .HasDatabaseName("ix_sessions_tenant_id_user_id");
         });
     }
 }

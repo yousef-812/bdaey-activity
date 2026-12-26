@@ -1,19 +1,25 @@
+using Bdaey.Api.Identity;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace Bdaey.Api.Tenancy;
 
 /// <summary>
-/// Development seed: the Acme, Globex and Suspended Co tenants with their
-/// localhost domains, so a request with <c>Host: acme.localhost</c> resolves
-/// without a manual insert, and <c>Host: suspended.localhost</c> shows the 403
-/// a non-active tenant gets.
-/// It is deliberately not a migration: it runs only in the Development
-/// environment and only when <c>BDAEY_SEED_DEV=1</c>, and it is idempotent, so
-/// restarting the API never adds rows.
+/// Development seed: the Acme, Globex and Suspended Co tenants with their localhost
+/// domains, so a request with <c>Host: acme.localhost</c> resolves without a manual
+/// insert, and <c>Host: suspended.localhost</c> shows the 403 a non-active tenant
+/// gets; plus one owner user per tenant, so login can be exercised locally.
+/// It is deliberately not a migration: it runs only in the Development environment
+/// and only when <c>BDAEY_SEED_DEV=1</c>, and it is idempotent, so restarting the API
+/// never adds rows.
+/// The password comes from <c>BDAEY_SEED_DEV_PASSWORD</c> and is hashed here, at seed
+/// time: no password and no hash is ever committed, and an empty value seeds no users
+/// at all rather than a blank password.
 /// </summary>
 public static class DevSeedRunner
 {
     private const string FlagName = "BDAEY_SEED_DEV";
+    private const string PasswordSettingName = "BDAEY_SEED_DEV_PASSWORD";
     private const string SeedResourceName = "Bdaey.Api.Tenancy.DevSeed.sql";
 
     /// <summary>Fixed ids: the same tenants every time this runs.</summary>
@@ -30,17 +36,33 @@ public static class DevSeedRunner
         (GlobexId, "currency", """["USD"]"""),
     ];
 
+    /// <summary>One owner per tenant, with fixed ids so a reseed updates nothing twice.</summary>
+    private static readonly (Guid TenantId, Guid UserId, string Email)[] Owners =
+    [
+        (AcmeId, Guid.Parse("a0000000-0000-0000-0000-000000000001"), "owner@acme.localhost"),
+        (GlobexId, Guid.Parse("b0000000-0000-0000-0000-000000000002"), "owner@globex.localhost"),
+        (SuspendedId, Guid.Parse("c0000000-0000-0000-0000-000000000003"), "owner@suspended.localhost"),
+    ];
+
     public static async Task ApplyAsync(IServiceProvider services, CancellationToken cancellationToken = default)
     {
         var configuration = services.GetRequiredService<IConfiguration>();
         var environment = services.GetRequiredService<IHostEnvironment>();
         var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("DevSeedRunner");
 
+        // Refuse to run anywhere but Development. This writes development passwords,
+        // so a staging or production database must never be touched even when the flag
+        // is set by mistake.
         if (!environment.IsDevelopment())
         {
-            logger.LogDebug(
-                "Not seeding development data: the environment is {Environment}.",
-                environment.EnvironmentName);
+            if (configuration[FlagName] == "1")
+            {
+                logger.LogWarning(
+                    "Refusing to run the development seed: the environment is {Environment}. " +
+                    "It only ever runs in Development.",
+                    environment.EnvironmentName);
+            }
+
             return;
         }
 
@@ -93,8 +115,74 @@ public static class DevSeedRunner
             await transaction.CommitAsync(cancellationToken);
         }
 
+        await SeedOwnersAsync(services, configuration, logger, cancellationToken);
+
         logger.LogInformation(
             "Development seed applied: Acme, Globex and Suspended Co tenants, their localhost domains and settings.");
+    }
+
+    /// <summary>
+    /// One owner per tenant. The hash is computed here, from
+    /// BDAEY_SEED_DEV_PASSWORD, so no password and no hash is ever stored in the
+    /// repository. An empty password seeds no users: a blank password is not a
+    /// development convenience, it is a hole.
+    /// </summary>
+    private static async Task SeedOwnersAsync(
+        IServiceProvider services,
+        IConfiguration configuration,
+        ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        var password = configuration[PasswordSettingName];
+        if (string.IsNullOrEmpty(password))
+        {
+            logger.LogWarning(
+                "Not seeding development users: {Setting} is empty.",
+                PasswordSettingName);
+            return;
+        }
+
+        var hasher = services.GetRequiredService<IPasswordHasher<User>>();
+        var connectionString = configuration.GetConnectionString("Migrations");
+        if (string.IsNullOrEmpty(connectionString))
+        {
+            return;
+        }
+
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseNpgsql(connectionString)
+            .Options;
+
+        await using var context = new AppDbContext(options);
+
+        foreach (var (tenantId, userId, email) in Owners)
+        {
+            var passwordHash = hasher.HashPassword(
+                new User { Id = userId, Email = email, PasswordHash = string.Empty, Role = "owner" },
+                password);
+
+            // users is under FORCE row level security too, so the tenant context has
+            // to be set inside the same transaction as the insert.
+            await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+
+            await context.Database.ExecuteSqlInterpolatedAsync(
+                $"select set_config('app.tenant_id', {tenantId.ToString()}, true)",
+                cancellationToken);
+
+            await context.Database.ExecuteSqlInterpolatedAsync(
+                $"""
+                insert into users (tenant_id, id, email, password_hash, role)
+                values ({tenantId}, {userId}, {email}, {passwordHash}, 'owner')
+                on conflict do nothing
+                """,
+                cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
+        }
+
+        logger.LogInformation(
+            "Development users seeded: one owner per tenant, password from {Setting}.",
+            PasswordSettingName);
     }
 
     private static string ReadSeedSql()
