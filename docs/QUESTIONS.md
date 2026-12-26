@@ -84,3 +84,16 @@ Anything that needs the owner's word is listed as an open question.
   cannot be used to learn whether a token ever existed.
 - **The password rules moved into one place** (`PasswordPolicy`): 10 to 128 characters,
   and never the account's own email address. Every path that sets a password uses it.
+
+### 3.4 grants: one narrow deviation
+
+- **`bdaey_platform` also gets `UPDATE (used_at)` on `password_reset_tokens`.** The spec
+  gives the platform `INSERT` only, but "a new token voids older ones" cannot be done by
+  insert alone: issuing a link has to stamp the older ones, and `used_at` is the stamp.
+  The grant stays on that single column, so the platform still cannot rewrite a token's
+  hash, owner or expiry, and it still cannot delete a row.
+- **The platform also gets `SELECT` on `password_reset_tokens`**, which the spec did not
+  list. It is not optional: the voiding UPDATE has a WHERE clause, and PostgreSQL requires
+  SELECT on the columns it reads, so without it the stamp fails with "permission denied
+  for table". What the platform can read is a SHA-256 hash it cannot invert, and only for
+  a tenant whose context it has already set.

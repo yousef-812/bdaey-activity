@@ -96,7 +96,16 @@ namespace Bdaey.Api.Migrations
                 DO $$
                 BEGIN
                   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'bdaey_platform') THEN
-                    EXECUTE 'GRANT INSERT ON password_reset_tokens TO bdaey_platform';
+                    -- Issuing a link also voids the older ones, and that is an UPDATE
+                    -- whose WHERE clause has to read the rows first: without SELECT the
+                    -- stamp cannot find anything to stamp. The write stays on used_at
+                    -- alone, so the platform still cannot rewrite a hash, an owner or an
+                    -- expiry, and it still cannot delete a row. Two statements on
+                    -- purpose: a column list in a GRANT applies to every privilege in it,
+                    -- so "GRANT INSERT, UPDATE (used_at)" would grant INSERT on used_at
+                    -- alone and no row could be inserted.
+                    EXECUTE 'GRANT SELECT, INSERT ON password_reset_tokens TO bdaey_platform';
+                    EXECUTE 'GRANT UPDATE (used_at) ON password_reset_tokens TO bdaey_platform';
                   END IF;
                 END
                 $$;

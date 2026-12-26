@@ -71,6 +71,7 @@ public static class PlatformEndpoints
         group.MapPost("/tenants/{id:guid}/domains", AddDomainAsync);
         group.MapDelete("/tenants/{id:guid}/domains/{host}", RemoveDomainAsync);
         group.MapPost("/tenants/{id:guid}/owner", AddOwnerAsync);
+        group.MapPost("/tenants/{id:guid}/users/{userId:guid}/reset-link", CreateResetLinkAsync);
 
         return endpoints;
     }
@@ -566,6 +567,30 @@ public static class PlatformEndpoints
             PlatformWriteOutcome.Conflict => Results.Conflict(new { error = result.Message }),
             _ => Results.BadRequest(new { error = result.Message }),
         };
+    }
+
+    private static async Task<IResult> CreateResetLinkAsync(
+        Guid id,
+        Guid userId,
+        HttpContext context,
+        PlatformTenantStore store,
+        CancellationToken cancellationToken)
+    {
+        var adminId = CurrentAdminId(context);
+        if (adminId is null)
+        {
+            return Results.Unauthorized();
+        }
+
+        var result = await store.CreateResetLinkAsync(id, userId, adminId.Value, cancellationToken);
+        if (result is null)
+        {
+            return Results.NotFound();
+        }
+
+        // The link is returned once, to the administrator who asked for it. There is no
+        // email provider in this build, so handing it over is the delivery.
+        return Results.Ok(new { link = result.Value.Link, expiresAt = result.Value.ExpiresAt });
     }
 
     private sealed record CreateTenantRequest(string? Name, string? Status, string? Host, string? OwnerEmail);

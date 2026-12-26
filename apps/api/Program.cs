@@ -13,6 +13,11 @@ builder.Services.AddScoped<ITenantContext>(services => services.GetRequiredServi
 // Reads: one short READ ONLY transaction per unit of work, committed before anything
 // is serialized. This is what keeps a GET from holding a connection for its duration.
 builder.Services.AddScoped<TenantDb>();
+
+// The daily cleanup of expired sessions and reset tokens. It runs as the schema owner
+// and says so loudly when that connection is not configured.
+builder.Services.AddSingleton<ExpiredDataPurger>();
+builder.Services.AddHostedService(services => services.GetRequiredService<ExpiredDataPurger>());
 builder.Services.AddScoped<AppDbContext>(services =>
 {
     var session = services.GetRequiredService<TenantSession>();
