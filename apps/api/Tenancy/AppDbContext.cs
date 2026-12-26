@@ -32,6 +32,8 @@ public class AppDbContext : DbContext
 
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
+    public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
+
     // The platform administration's tables. They belong to no tenant, they carry no
     // tenant id and they have no row level security: what protects them is the grant,
     // because bdaey_app has no privilege on any of them. They are mapped here only so
@@ -121,6 +123,10 @@ public class AppDbContext : DbContext
                 table.HasCheckConstraint("CK_sessions_expires_after_created", "expires_at > created_at");
             });
             e.HasKey(s => new { s.TenantId, s.TokenHash });
+            e.Property(s => s.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(s => s.Ip).HasColumnName("ip").HasColumnType("inet");
+            e.Property(s => s.UserAgent).HasColumnName("user_agent").HasMaxLength(300);
+            e.HasIndex(s => new { s.TenantId, s.Id }).IsUnique().HasDatabaseName("ux_sessions_tenant_id_id");
             e.Property(s => s.TenantId).HasColumnName("tenant_id");
             e.Property(s => s.TokenHash).HasColumnName("token_hash").HasColumnType("bytea").IsRequired();
             e.Property(s => s.UserId).HasColumnName("user_id");
@@ -160,6 +166,36 @@ public class AppDbContext : DbContext
             e.HasIndex(a => new { a.TenantId, a.CreatedAt })
                 .IsDescending(false, true)
                 .HasDatabaseName("ix_audit_logs_tenant_id_created_at");
+        });
+
+        modelBuilder.Entity<PasswordResetToken>(e =>
+        {
+            e.ToTable("password_reset_tokens", table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_password_reset_tokens_token_hash_length", "octet_length(token_hash) = 32");
+                table.HasCheckConstraint(
+                    "CK_password_reset_tokens_expires_after_created", "expires_at > created_at");
+            });
+            e.HasKey(t => new { t.TenantId, t.Id });
+            e.Property(t => t.TenantId).HasColumnName("tenant_id");
+            e.Property(t => t.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(t => t.UserId).HasColumnName("user_id");
+            e.Property(t => t.TokenHash).HasColumnName("token_hash").HasColumnType("bytea").IsRequired();
+            e.Property(t => t.CreatedByPlatform).HasColumnName("created_by_platform").HasDefaultValue(false);
+            e.Property(t => t.ExpiresAt).HasColumnName("expires_at");
+            e.Property(t => t.UsedAt).HasColumnName("used_at");
+            e.Property(t => t.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            // Composite, so a token row can only ever point at a user of its own tenant.
+            e.HasOne<User>()
+                .WithMany()
+                .HasForeignKey(t => new { t.TenantId, t.UserId })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(t => new { t.TenantId, t.TokenHash })
+                .IsUnique()
+                .HasDatabaseName("ux_password_reset_tokens_tenant_id_token_hash");
+            e.HasIndex(t => new { t.TenantId, t.UserId })
+                .HasDatabaseName("ix_password_reset_tokens_tenant_id_user_id");
         });
 
         modelBuilder.Entity<PlatformAdmin>(e =>

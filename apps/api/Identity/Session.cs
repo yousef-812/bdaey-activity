@@ -17,6 +17,12 @@ public class Session
 {
     public Guid TenantId { get; set; }
 
+    /// <summary>
+    /// The session's own id, so a person can see and revoke one session without ever
+    /// holding its token. Unique per tenant; the primary key stays (tenant_id, token_hash).
+    /// </summary>
+    public Guid Id { get; set; }
+
     /// <summary>SHA-256 of the cookie token: exactly 32 bytes.</summary>
     public required byte[] TokenHash { get; set; }
 
@@ -27,4 +33,10 @@ public class Session
     public DateTime LastSeenAt { get; set; }
 
     public DateTime ExpiresAt { get; set; }
+
+    /// <summary>The address the session was created from, for the session list.</summary>
+    public System.Net.IPAddress? Ip { get; set; }
+
+    /// <summary>The user agent it was created with, truncated to what the column holds.</summary>
+    public string? UserAgent { get; set; }
 }
