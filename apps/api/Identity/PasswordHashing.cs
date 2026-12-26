@@ -17,7 +17,7 @@ public static class PasswordHashing
     {
         Email = "timing@invalid",
         PasswordHash = string.Empty,
-        Role = "staff",
+        Role = Roles.Cashier,
     };
 
     private static readonly Lazy<string> TimingHash =

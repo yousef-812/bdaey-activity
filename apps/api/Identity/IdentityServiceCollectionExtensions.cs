@@ -29,6 +29,7 @@ public static class IdentityServiceCollectionExtensions
         services.AddSingleton<IPasswordHasher<User>>(_ => new PasswordHasher<User>());
         services.AddSingleton(CsrfKey.Resolve(configuration, environment));
         services.AddScoped<IdentityStore>();
+        services.AddScoped<UserAdminStore>();
 
         services.AddAuthentication(SessionAuthenticationDefaults.Scheme)
             .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(
@@ -37,11 +38,26 @@ public static class IdentityServiceCollectionExtensions
 
         // Deny by default: every endpoint requires a session unless it says
         // AllowAnonymous, and that list is short and reviewed in Program.cs.
+        // The permission map is the only source of authority: an endpoint names a
+        // permission, the handler asks the fixed role map, and a role nobody granted it
+        // gets 403. An account that must change its password is stopped earlier, by
+        // PasswordChangeGateMiddleware.
+        services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
+
         services.AddAuthorizationBuilder()
             .SetFallbackPolicy(new AuthorizationPolicyBuilder()
                 .AddAuthenticationSchemes(SessionAuthenticationDefaults.Scheme)
                 .RequireAuthenticatedUser()
-                .Build());
+                .Build())
+            .AddPolicy(Permissions.UsersRead, policy => policy
+                .RequireAuthenticatedUser()
+                .AddRequirements(new PermissionRequirement(Permissions.UsersRead)))
+            .AddPolicy(Permissions.UsersWrite, policy => policy
+                .RequireAuthenticatedUser()
+                .AddRequirements(new PermissionRequirement(Permissions.UsersWrite)))
+            .AddPolicy(Permissions.AuditRead, policy => policy
+                .RequireAuthenticatedUser()
+                .AddRequirements(new PermissionRequirement(Permissions.AuditRead)));
 
         services.Configure<ForwardedHeadersOptions>(options =>
         {

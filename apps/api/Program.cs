@@ -72,7 +72,7 @@ if (app.Services.GetRequiredService<CsrfKey>().UsedDevelopmentDefault)
 //   6. authentication, deliberately after the tenant: a session is only ever
 //      resolved inside the tenant transaction, so a cookie from another tenant
 //      finds nothing;
-//   7. CSRF and Origin, which need the authenticated session;
+//   7. the password-change gate, then CSRF and Origin, which both need the session;
 //   8. authorization last, so nothing runs before the request is authorized.
 // Forwarded headers only when a proxy is configured: with none, the headers are never
 // read, so no client can choose its own address (which the login limiter partitions
@@ -87,6 +87,7 @@ app.UseRouting();
 app.UseRateLimiter();
 app.UseMiddleware<TenantMiddleware>();
 app.UseAuthentication();
+app.UseMiddleware<PasswordChangeGateMiddleware>();
 app.UseMiddleware<CsrfProtectionMiddleware>();
 app.UseAuthorization();
 
@@ -99,6 +100,7 @@ app.MapGet("/", () => "Hello from bdaey API").AllowAnonymous();
 
 app.MapTenancyEndpoints();
 app.MapIdentityEndpoints();
+app.MapUserEndpoints();
 
 app.Run();
 

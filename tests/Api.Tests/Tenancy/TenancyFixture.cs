@@ -27,6 +27,12 @@ public sealed class TenancyFixture : IAsyncLifetime
     /// <summary>Host of a tenant whose status is not active: every request is refused.</summary>
     public const string HostSuspended = "suspended.test";
 
+    /// <summary>
+    /// A tenant with exactly one owner, for the rules that protect the last one. Its own
+    /// tenant, so a test that demotes or deactivates an owner cannot disturb Acme.
+    /// </summary>
+    public const string HostSolo = "solo.test";
+
     /// <summary>The password of every seeded user. Hashed by the fixture, never stored raw.</summary>
     public const string Password = "bdaey test password";
 
@@ -36,6 +42,7 @@ public sealed class TenancyFixture : IAsyncLifetime
     public static readonly Guid TenantA = Guid.Parse("11111111-1111-1111-1111-111111111111");
     public static readonly Guid TenantB = Guid.Parse("22222222-2222-2222-2222-222222222222");
     public static readonly Guid TenantSuspended = Guid.Parse("33333333-3333-3333-3333-333333333333");
+    public static readonly Guid TenantSolo = Guid.Parse("44444444-4444-4444-4444-444444444444");
 
     // Seeded users, one per scenario, so a test can lock, deactivate or delete its own
     // user without disturbing another test.
@@ -45,7 +52,11 @@ public sealed class TenancyFixture : IAsyncLifetime
     public static readonly Guid AcmeParallelId = Guid.Parse("a0000000-0000-0000-0000-0000000000a4");
     public static readonly Guid AcmeRateLimitId = Guid.Parse("a0000000-0000-0000-0000-0000000000a5");
     public static readonly Guid AcmeDeactivateId = Guid.Parse("a0000000-0000-0000-0000-0000000000a6");
+    public static readonly Guid AcmeCashierId = Guid.Parse("a0000000-0000-0000-0000-0000000000a7");
+    public static readonly Guid AcmeOrdersId = Guid.Parse("a0000000-0000-0000-0000-0000000000a8");
     public static readonly Guid GlobexOwnerId = Guid.Parse("b0000000-0000-0000-0000-0000000000b1");
+    public static readonly Guid SoloOwnerId = Guid.Parse("c0000000-0000-0000-0000-0000000000c1");
+    public static readonly Guid SoloCashierId = Guid.Parse("c0000000-0000-0000-0000-0000000000c2");
 
     public const string AcmeOwnerEmail = "owner@acme.test";
     public const string AcmeInactiveEmail = "inactive@acme.test";
@@ -53,7 +64,11 @@ public sealed class TenancyFixture : IAsyncLifetime
     public const string AcmeParallelEmail = "parallel@acme.test";
     public const string AcmeRateLimitEmail = "ratelimit@acme.test";
     public const string AcmeDeactivateEmail = "deactivate@acme.test";
+    public const string AcmeCashierEmail = "cashier@acme.test";
+    public const string AcmeOrdersEmail = "orders@acme.test";
     public const string GlobexOwnerEmail = "owner@globex.test";
+    public const string SoloOwnerEmail = "owner@solo.test";
+    public const string SoloCashierEmail = "cashier@solo.test";
 
     /// <summary>A host with no tenant row at all.</summary>
     public const string HostUnknown = "unknown.test";
@@ -75,12 +90,14 @@ public sealed class TenancyFixture : IAsyncLifetime
         INSERT INTO tenants (id, name, status) VALUES
           ('11111111-1111-1111-1111-111111111111', 'Acme', 'active'),
           ('22222222-2222-2222-2222-222222222222', 'Globex', 'active'),
-          ('33333333-3333-3333-3333-333333333333', 'Suspended Co', 'suspended');
+          ('33333333-3333-3333-3333-333333333333', 'Suspended Co', 'suspended'),
+          ('44444444-4444-4444-4444-444444444444', 'Solo Co', 'active');
 
         INSERT INTO domains (host, tenant_id) VALUES
           ('acme.test', '11111111-1111-1111-1111-111111111111'),
           ('globex.test', '22222222-2222-2222-2222-222222222222'),
-          ('suspended.test', '33333333-3333-3333-3333-333333333333');
+          ('suspended.test', '33333333-3333-3333-3333-333333333333'),
+          ('solo.test', '44444444-4444-4444-4444-444444444444');
         """;
 
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder()
@@ -147,12 +164,16 @@ public sealed class TenancyFixture : IAsyncLifetime
 
         // ---- 4. Users: one per login scenario, all with the same known password ----
         await SeedUserAsync(TenantA, AcmeOwnerId, AcmeOwnerEmail, "owner", isActive: true);
-        await SeedUserAsync(TenantA, AcmeInactiveId, AcmeInactiveEmail, "staff", isActive: false);
-        await SeedUserAsync(TenantA, AcmeLockoutId, AcmeLockoutEmail, "staff", isActive: true);
-        await SeedUserAsync(TenantA, AcmeParallelId, AcmeParallelEmail, "staff", isActive: true);
-        await SeedUserAsync(TenantA, AcmeRateLimitId, AcmeRateLimitEmail, "staff", isActive: true);
-        await SeedUserAsync(TenantA, AcmeDeactivateId, AcmeDeactivateEmail, "staff", isActive: true);
+        await SeedUserAsync(TenantA, AcmeInactiveId, AcmeInactiveEmail, "cashier", isActive: false);
+        await SeedUserAsync(TenantA, AcmeLockoutId, AcmeLockoutEmail, "cashier", isActive: true);
+        await SeedUserAsync(TenantA, AcmeParallelId, AcmeParallelEmail, "cashier", isActive: true);
+        await SeedUserAsync(TenantA, AcmeRateLimitId, AcmeRateLimitEmail, "cashier", isActive: true);
+        await SeedUserAsync(TenantA, AcmeDeactivateId, AcmeDeactivateEmail, "cashier", isActive: true);
+        await SeedUserAsync(TenantA, AcmeCashierId, AcmeCashierEmail, "cashier", isActive: true);
+        await SeedUserAsync(TenantA, AcmeOrdersId, AcmeOrdersEmail, "orders", isActive: true);
         await SeedUserAsync(TenantB, GlobexOwnerId, GlobexOwnerEmail, "owner", isActive: true);
+        await SeedUserAsync(TenantSolo, SoloOwnerId, SoloOwnerEmail, "owner", isActive: true);
+        await SeedUserAsync(TenantSolo, SoloCashierId, SoloCashierEmail, "cashier", isActive: true);
     }
 
     /// <summary>
@@ -162,6 +183,8 @@ public sealed class TenancyFixture : IAsyncLifetime
     private async Task SeedUserAsync(
         Guid tenantId, Guid userId, string email, string role, bool isActive)
     {
+        // A display name only where a test reads one back; the column is nullable on
+        // purpose, and the API has to cope with accounts that predate it.
         var hasher = new PasswordHasher<User>();
         var passwordHash = hasher.HashPassword(
             new User { Id = userId, Email = email, PasswordHash = string.Empty, Role = role },
@@ -183,12 +206,13 @@ public sealed class TenancyFixture : IAsyncLifetime
         {
             insert.Transaction = tx;
             insert.CommandText = """
-                insert into users (tenant_id, id, email, password_hash, role, is_active)
-                values (@tid, @id, @email, @hash, @role, @active)
+                insert into users (tenant_id, id, email, display_name, password_hash, role, is_active)
+                values (@tid, @id, @email, @display, @hash, @role, @active)
                 """;
             insert.Parameters.AddWithValue("@tid", tenantId);
             insert.Parameters.AddWithValue("@id", userId);
             insert.Parameters.AddWithValue("@email", email);
+            insert.Parameters.AddWithValue("@display", email.Split('@')[0]);
             insert.Parameters.AddWithValue("@hash", passwordHash);
             insert.Parameters.AddWithValue("@role", role);
             insert.Parameters.AddWithValue("@active", isActive);
