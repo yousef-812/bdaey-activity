@@ -41,3 +41,28 @@ Anything that needs the owner's word is listed as an open question.
 - **No tenant deletion and no way for a platform admin to open a tenant session** in this
   station. The admin acts on the platform database only; impersonation is not part of the
   product as specified, and adding it silently would be the largest possible escalation.
+
+### More 3.3 decisions, made while building it
+
+- **The platform grants are guarded on the role existing.** The migration grants to
+  `bdaey_platform` only if the role is there, so a database whose operator never set a
+  platform password can still migrate. A deployment that does have a platform host fails
+  loudly at runtime (permission denied) rather than at migration time; the alternative
+  would break every local environment that has no platform role.
+- **`POST /api/platform/auth/totp/confirm` completes the session.** The confirming code
+  proves possession, so the session is rotated to `mfa_passed = true` there rather than
+  making the administrator wait for the next 30-second step. The code is consumed, so it
+  cannot then be used to sign in.
+- **The recovery codes are generated at confirmation**, shown once in that response. There
+  is no "regenerate" endpoint in this station; a lost set is a new enrollment.
+- **The lockout is checked before the TOTP code is read**, and a wrong code counts toward
+  the same five failures as a wrong password. Without that, the second factor would be the
+  cheapest thing to brute-force.
+- **A client host must have at least two labels, DNS-legal labels, and may not start with
+  a reserved label** (`www`, `admin`, `api`, `demo`, `store`, `app`, `mail`, `support`) or
+  equal the platform host. The rules are strict because a host is the tenant's identity.
+- **A provisioned owner's temporary password comes from the same generator the tenant
+  admin endpoints use** (20 characters, no lookalikes), and `must_change_password` is set,
+  so the platform never knows a working password for a tenant account.
+- **No tenant deletion, and no way for a platform administrator to open a tenant session**:
+  suspension is the offline switch, and impersonation is not in the product.

@@ -27,6 +27,7 @@ public static class PlatformServiceCollectionExtensions
         services.AddScoped<PlatformRequestSession>();
         services.AddScoped<PlatformDb>();
         services.AddScoped<PlatformStore>();
+        services.AddScoped<PlatformTenantStore>();
 
         services.TryAddSingleton<IHttpContextAccessor, HttpContextAccessor>();
         services.AddSingleton<IAuthorizationHandler, PlatformMfaAuthorizationHandler>();

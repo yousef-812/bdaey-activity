@@ -37,6 +37,41 @@ internal static class PlatformAdminSeeder
     /// <summary>A fresh address, so a test never collides with another.</summary>
     public static string UniqueEmail(string prefix) => $"{prefix}-{Guid.NewGuid():N}@bdaey.test";
 
+    /// <summary>
+    /// A signed-in administrator with the second factor confirmed: the state every
+    /// platform endpoint except login and the TOTP steps requires.
+    /// </summary>
+    public static async Task<PlatformTestClient> SignedInAsync(
+        TenancyFixture fixture, TenancyApiFactory factory, string? prefix = null)
+    {
+        var email = UniqueEmail(prefix ?? "admin");
+        await CreateAsync(fixture, email);
+
+        var client = PlatformTestClient.Create(factory);
+        var login = await client.LoginAsync(email, Password);
+        if (login.StatusCode != System.Net.HttpStatusCode.OK)
+        {
+            throw new InvalidOperationException($"The platform login failed: {login.StatusCode}");
+        }
+
+        var setup = await client.PostJsonAsync(PlatformEndpoints.TotpSetupPath);
+        if (setup.StatusCode != System.Net.HttpStatusCode.OK)
+        {
+            throw new InvalidOperationException($"The TOTP setup failed: {setup.StatusCode}");
+        }
+
+        var secret = (await PlatformTestClient.BodyAsync(setup)).GetProperty("secret").GetString()!;
+        var code = Totp.Compute(secret, Totp.StepAt(DateTimeOffset.UtcNow));
+        var confirm = await client.PostJsonAsync(PlatformEndpoints.TotpConfirmPath, new { code });
+        if (confirm.StatusCode != System.Net.HttpStatusCode.OK)
+        {
+            throw new InvalidOperationException($"The TOTP confirmation failed: {confirm.StatusCode}");
+        }
+
+        await client.CaptureAsync(confirm);
+        return client;
+    }
+
     /// <summary>Reads a column of one administrator, for assertions about stored state.</summary>
     public static async Task<T> ReadAsync<T>(TenancyFixture fixture, Guid adminId, string column)
     {

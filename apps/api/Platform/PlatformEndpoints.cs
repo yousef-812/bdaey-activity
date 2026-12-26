@@ -48,6 +48,16 @@ public static class PlatformEndpoints
         group.MapGet("/auth/me", Me);
         group.MapGet("/audit", ListAuditAsync);
 
+        // Tenant provisioning. Everything here is in the group, so it requires the second
+        // factor like the rest of the platform API.
+        group.MapGet("/tenants", ListTenantsAsync);
+        group.MapPost("/tenants", CreateTenantAsync);
+        group.MapGet("/tenants/{id:guid}", GetTenantAsync);
+        group.MapPatch("/tenants/{id:guid}", UpdateTenantAsync);
+        group.MapPost("/tenants/{id:guid}/domains", AddDomainAsync);
+        group.MapDelete("/tenants/{id:guid}/domains/{host}", RemoveDomainAsync);
+        group.MapPost("/tenants/{id:guid}/owner", AddOwnerAsync);
+
         return endpoints;
     }
 
@@ -391,6 +401,155 @@ public static class PlatformEndpoints
 
         return Results.Ok(rows);
     }
+
+    private static async Task<IResult> ListTenantsAsync(
+        PlatformTenantStore store, int? limit, int? offset, CancellationToken cancellationToken)
+    {
+        var pageSize = Math.Clamp(limit ?? 50, 1, 200);
+        var skip = Math.Max(offset ?? 0, 0);
+        return Results.Ok(await store.ListAsync(pageSize, skip, cancellationToken));
+    }
+
+    private static async Task<IResult> GetTenantAsync(
+        Guid id, PlatformTenantStore store, CancellationToken cancellationToken)
+    {
+        var tenant = await store.GetAsync(id, cancellationToken);
+        return tenant is null ? Results.NotFound() : Results.Ok(tenant);
+    }
+
+    private static async Task<IResult> CreateTenantAsync(
+        HttpContext context,
+        PlatformTenantStore store,
+        CreateTenantRequest request,
+        CancellationToken cancellationToken)
+    {
+        var adminId = CurrentAdminId(context);
+        if (adminId is null)
+        {
+            return Results.Unauthorized();
+        }
+
+        var result = await store.CreateAsync(
+            request.Name, request.Status, request.Host, request.OwnerEmail, adminId.Value, cancellationToken);
+
+        return result.Outcome switch
+        {
+            // The temporary password is returned once, to the administrator who created
+            // the account. It is never stored in a readable form and never audited.
+            PlatformWriteOutcome.Ok => Results.Created($"/api/platform/tenants/{result.Tenant!.Id}", new
+            {
+                tenant = result.Tenant,
+                owner = new { id = result.UserId, temporaryPassword = result.TemporaryPassword, mustChangePassword = true },
+            }),
+            PlatformWriteOutcome.Conflict => Results.Conflict(new { error = result.Message }),
+            PlatformWriteOutcome.NotFound => Results.NotFound(),
+            _ => Results.BadRequest(new { error = result.Message }),
+        };
+    }
+
+    private static async Task<IResult> UpdateTenantAsync(
+        Guid id,
+        HttpContext context,
+        PlatformTenantStore store,
+        UpdateTenantRequest request,
+        CancellationToken cancellationToken)
+    {
+        var adminId = CurrentAdminId(context);
+        if (adminId is null)
+        {
+            return Results.Unauthorized();
+        }
+
+        var result = await store.UpdateAsync(id, request.Name, request.Status, adminId.Value, cancellationToken);
+        return result.Outcome switch
+        {
+            PlatformWriteOutcome.Ok => Results.Ok(result.Tenant),
+            PlatformWriteOutcome.NotFound => Results.NotFound(),
+            PlatformWriteOutcome.Conflict => Results.Conflict(new { error = result.Message }),
+            _ => Results.BadRequest(new { error = result.Message }),
+        };
+    }
+
+    private static async Task<IResult> AddDomainAsync(
+        Guid id,
+        HttpContext context,
+        PlatformTenantStore store,
+        AddDomainRequest request,
+        CancellationToken cancellationToken)
+    {
+        var adminId = CurrentAdminId(context);
+        if (adminId is null)
+        {
+            return Results.Unauthorized();
+        }
+
+        var result = await store.AddDomainAsync(id, request.Host, adminId.Value, cancellationToken);
+        return result.Outcome switch
+        {
+            PlatformWriteOutcome.Ok => Results.Ok(result.Tenant),
+            PlatformWriteOutcome.NotFound => Results.NotFound(),
+            PlatformWriteOutcome.Conflict => Results.Conflict(new { error = result.Message }),
+            _ => Results.BadRequest(new { error = result.Message }),
+        };
+    }
+
+    private static async Task<IResult> RemoveDomainAsync(
+        Guid id,
+        string host,
+        HttpContext context,
+        PlatformTenantStore store,
+        CancellationToken cancellationToken)
+    {
+        var adminId = CurrentAdminId(context);
+        if (adminId is null)
+        {
+            return Results.Unauthorized();
+        }
+
+        var result = await store.RemoveDomainAsync(id, host, adminId.Value, cancellationToken);
+        return result.Outcome switch
+        {
+            PlatformWriteOutcome.Ok => Results.Ok(result.Tenant),
+            PlatformWriteOutcome.NotFound => Results.NotFound(),
+            PlatformWriteOutcome.Conflict => Results.Conflict(new { error = result.Message }),
+            _ => Results.BadRequest(new { error = result.Message }),
+        };
+    }
+
+    private static async Task<IResult> AddOwnerAsync(
+        Guid id,
+        HttpContext context,
+        PlatformTenantStore store,
+        AddOwnerRequest request,
+        CancellationToken cancellationToken)
+    {
+        var adminId = CurrentAdminId(context);
+        if (adminId is null)
+        {
+            return Results.Unauthorized();
+        }
+
+        var result = await store.AddOwnerAsync(id, request.Email, adminId.Value, cancellationToken);
+        return result.Outcome switch
+        {
+            PlatformWriteOutcome.Ok => Results.Ok(new
+            {
+                tenant = result.Tenant,
+                owner = new { id = result.UserId, temporaryPassword = result.TemporaryPassword, mustChangePassword = true },
+            }),
+            PlatformWriteOutcome.NotFound => Results.NotFound(),
+            PlatformWriteOutcome.Conflict => Results.Conflict(new { error = result.Message }),
+            _ => Results.BadRequest(new { error = result.Message }),
+        };
+    }
+
+    private sealed record CreateTenantRequest(string? Name, string? Status, string? Host, string? OwnerEmail);
+
+    private sealed record UpdateTenantRequest(string? Name, string? Status);
+
+    private sealed record AddDomainRequest(string? Host);
+
+    private sealed record AddOwnerRequest(string? Email);
 
     /// <summary>The response every successful second-factor step returns.</summary>
     private static async Task<IResult> CompleteMfaAsync(
