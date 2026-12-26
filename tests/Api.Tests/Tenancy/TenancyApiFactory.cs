@@ -20,9 +20,12 @@ public sealed class TenancyApiFactory : WebApplicationFactory<Program>
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        // Run as the test/development environment so the temporary /settings
-        // probe endpoints (gated on IsDevelopment) are mapped during tests.
+        // Development, so the app runs with the same defaults a developer gets.
         builder.UseEnvironment(Environments.Development);
+
+        // An explicit CSRF key, the way a deployment sets it, rather than the
+        // development default.
+        builder.UseSetting("BDAEY_CSRF_KEY", "test-csrf-key");
 
         // The development seed never runs in tests: the fixture seeds its own
         // two tenants, and the isolation assertions depend on that exact data.

@@ -46,6 +46,27 @@ the LAN while developing.
 
 Copy `.env.example` to `.env` and fill it in. Never commit `.env`.
 
+## Authentication (phase 1, Identity module)
+
+`POST /api/auth/login` with `{"email": "...", "password": "..."}` sets the
+`__Host-bdaey_session` cookie and returns the user plus a `csrfToken`. Send that
+token back in `X-CSRF-Token` on every `POST`, `PUT`, `PATCH` and `DELETE`.
+`GET /api/auth/me` returns the same user and the same token; `POST /api/auth/logout`
+ends the session.
+
+- Every endpoint needs a session except `/`, `/health`, `/api/tenancy/me` and the
+  login endpoint itself.
+- The cookie is `Secure`, so **Development runs over HTTPS** as well: use the
+  `https` launch profile (`dotnet dev-certs https --trust` once), or put the API
+  behind a TLS proxy. Secure is never relaxed, not even locally.
+- A session lasts 14 days, absolutely. Five consecutive failed logins lock the
+  account for 15 minutes, and login is rate limited to 20 requests per 5 minutes
+  per host and client IP.
+- The development seed creates one owner per tenant (`owner@acme.localhost`,
+  `owner@globex.localhost`, `owner@suspended.localhost`) with the password from
+  `BDAEY_SEED_DEV_PASSWORD` (compose default `bdaey_dev_password`). No password and
+  no hash is ever committed.
+
 ## Tests
 
 ```bash

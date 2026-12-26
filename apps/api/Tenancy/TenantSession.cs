@@ -22,6 +22,14 @@ public sealed class TenantSession : ITenantContext, IAsyncDisposable
 
     public bool IsAttached => _connection is not null;
 
+    /// <summary>
+    /// Explicit opt-in to commit a response the pipeline would otherwise roll back:
+    /// a 4xx that still wrote something which has to survive. The failed-login
+    /// counter behind a 401 is the only case today, and login sets it for that
+    /// write alone; every other 4xx keeps rolling back.
+    /// </summary>
+    public bool CommitOnClientError { get; set; }
+
     internal NpgsqlConnection? Connection => _connection;
 
     internal DbTransaction? Transaction => _transaction;

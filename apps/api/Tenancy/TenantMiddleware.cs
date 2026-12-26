@@ -24,6 +24,9 @@ namespace Bdaey.Api.Tenancy;
 /// - The response is buffered until the transaction has committed, so the client
 ///   never receives a 2xx for work that was not stored: a failed commit discards
 ///   the buffered response and answers 503 with no internal detail.
+/// - A 2xx commits. A 4xx rolls back, unless the request opted in through
+///   <see cref="TenantSession.CommitOnClientError"/>, which only the failed-login
+///   counter does: that write has to survive the 401 it belongs to.
 /// </summary>
 public sealed class TenantMiddleware
 {
@@ -217,7 +220,14 @@ public sealed class TenantMiddleware
             using var commitTimeout = new CancellationTokenSource(CommitTimeout);
             try
             {
-                if (context.Response.StatusCode is >= 200 and < 300)
+                // A 2xx commits; so does a 4xx that opted in, because the failed-login
+                // counter has to survive the 401 it belongs to. Everything else —
+                // every other 4xx and every 5xx — rolls back: nothing a client error
+                // asked for should be stored.
+                var shouldCommit = context.Response.StatusCode is >= 200 and < 300
+                    || (session.CommitOnClientError && context.Response.StatusCode is >= 400 and < 500);
+
+                if (shouldCommit)
                 {
                     // PostgreSQL answers COMMIT in an aborted transaction with
                     // ROLLBACK, which Npgsql can accept without throwing. A query
@@ -226,10 +236,13 @@ public sealed class TenantMiddleware
                     probe.Transaction = transaction;
                     probe.CommandText = "select 1";
                     await probe.ExecuteScalarAsync(commitTimeout.Token);
-                }
 
-                // TODO(3.1): The failed-login counter will need an explicit opt-in to commit on a 4xx.
-                await session.CommitAsync(commitTimeout.Token);
+                    await session.CommitAsync(commitTimeout.Token);
+                }
+                else
+                {
+                    await session.RollbackAsync();
+                }
             }
             catch (Exception exception)
             {

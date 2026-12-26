@@ -1,4 +1,6 @@
+using Bdaey.Api.Identity;
 using Bdaey.Api.Tenancy;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Testcontainers.PostgreSql;
@@ -12,7 +14,9 @@ namespace Bdaey.Api.Tests.Tenancy;
 ///   container, so the roles the tests exercise are the roles production creates.
 /// - Applies the real EF migrations as bdaey_owner, so the migration is the only
 ///   source of the schema: tables, the domains index, RLS, the policy and the grants.
-/// - Seeds Acme, Globex and Suspended Co tenants, their domains and their settings.
+/// - Seeds Acme, Globex and Suspended Co tenants, their domains, their settings and
+///   one user per login scenario, all with the same known password hashed here with
+///   the real Identity hasher.
 /// Everything the tests exercise runs as bdaey_app.
 /// </summary>
 public sealed class TenancyFixture : IAsyncLifetime
@@ -23,9 +27,36 @@ public sealed class TenancyFixture : IAsyncLifetime
     /// <summary>Host of a tenant whose status is not active: every request is refused.</summary>
     public const string HostSuspended = "suspended.test";
 
+    /// <summary>The password of every seeded user. Hashed by the fixture, never stored raw.</summary>
+    public const string Password = "bdaey test password";
+
+    /// <summary>A password no seeded user has.</summary>
+    public const string WrongPassword = "not the password";
+
     public static readonly Guid TenantA = Guid.Parse("11111111-1111-1111-1111-111111111111");
     public static readonly Guid TenantB = Guid.Parse("22222222-2222-2222-2222-222222222222");
     public static readonly Guid TenantSuspended = Guid.Parse("33333333-3333-3333-3333-333333333333");
+
+    // Seeded users, one per scenario, so a test can lock, deactivate or delete its own
+    // user without disturbing another test.
+    public static readonly Guid AcmeOwnerId = Guid.Parse("a0000000-0000-0000-0000-0000000000a1");
+    public static readonly Guid AcmeInactiveId = Guid.Parse("a0000000-0000-0000-0000-0000000000a2");
+    public static readonly Guid AcmeLockoutId = Guid.Parse("a0000000-0000-0000-0000-0000000000a3");
+    public static readonly Guid AcmeParallelId = Guid.Parse("a0000000-0000-0000-0000-0000000000a4");
+    public static readonly Guid AcmeRateLimitId = Guid.Parse("a0000000-0000-0000-0000-0000000000a5");
+    public static readonly Guid AcmeDeactivateId = Guid.Parse("a0000000-0000-0000-0000-0000000000a6");
+    public static readonly Guid GlobexOwnerId = Guid.Parse("b0000000-0000-0000-0000-0000000000b1");
+
+    public const string AcmeOwnerEmail = "owner@acme.test";
+    public const string AcmeInactiveEmail = "inactive@acme.test";
+    public const string AcmeLockoutEmail = "lockout@acme.test";
+    public const string AcmeParallelEmail = "parallel@acme.test";
+    public const string AcmeRateLimitEmail = "ratelimit@acme.test";
+    public const string AcmeDeactivateEmail = "deactivate@acme.test";
+    public const string GlobexOwnerEmail = "owner@globex.test";
+
+    /// <summary>A host with no tenant row at all.</summary>
+    public const string HostUnknown = "unknown.test";
 
     private const string Database = "bdaey";
     private const string AdminPassword = "postgres";
@@ -113,6 +144,58 @@ public sealed class TenancyFixture : IAsyncLifetime
         // context inside the same transaction as the insert.
         await SeedSettingAsync(TenantA, "currency", """["EGP"]""");
         await SeedSettingAsync(TenantB, "currency", """["USD"]""");
+
+        // ---- 4. Users: one per login scenario, all with the same known password ----
+        await SeedUserAsync(TenantA, AcmeOwnerId, AcmeOwnerEmail, "owner", isActive: true);
+        await SeedUserAsync(TenantA, AcmeInactiveId, AcmeInactiveEmail, "staff", isActive: false);
+        await SeedUserAsync(TenantA, AcmeLockoutId, AcmeLockoutEmail, "staff", isActive: true);
+        await SeedUserAsync(TenantA, AcmeParallelId, AcmeParallelEmail, "staff", isActive: true);
+        await SeedUserAsync(TenantA, AcmeRateLimitId, AcmeRateLimitEmail, "staff", isActive: true);
+        await SeedUserAsync(TenantA, AcmeDeactivateId, AcmeDeactivateEmail, "staff", isActive: true);
+        await SeedUserAsync(TenantB, GlobexOwnerId, GlobexOwnerEmail, "owner", isActive: true);
+    }
+
+    /// <summary>
+    /// Inserts one user with the real Identity hasher. users is under FORCE row level
+    /// security, so the tenant context is set inside the same transaction as the insert.
+    /// </summary>
+    private async Task SeedUserAsync(
+        Guid tenantId, Guid userId, string email, string role, bool isActive)
+    {
+        var hasher = new PasswordHasher<User>();
+        var passwordHash = hasher.HashPassword(
+            new User { Id = userId, Email = email, PasswordHash = string.Empty, Role = role },
+            Password);
+
+        await using var conn = new NpgsqlConnection(OwnerConnectionString);
+        await conn.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+
+        await using (var setContext = conn.CreateCommand())
+        {
+            setContext.Transaction = tx;
+            setContext.CommandText = "select set_config('app.tenant_id', @tid, true)";
+            setContext.Parameters.AddWithValue("@tid", tenantId.ToString());
+            await setContext.ExecuteNonQueryAsync();
+        }
+
+        await using (var insert = conn.CreateCommand())
+        {
+            insert.Transaction = tx;
+            insert.CommandText = """
+                insert into users (tenant_id, id, email, password_hash, role, is_active)
+                values (@tid, @id, @email, @hash, @role, @active)
+                """;
+            insert.Parameters.AddWithValue("@tid", tenantId);
+            insert.Parameters.AddWithValue("@id", userId);
+            insert.Parameters.AddWithValue("@email", email);
+            insert.Parameters.AddWithValue("@hash", passwordHash);
+            insert.Parameters.AddWithValue("@role", role);
+            insert.Parameters.AddWithValue("@active", isActive);
+            await insert.ExecuteNonQueryAsync();
+        }
+
+        await tx.CommitAsync();
     }
 
     /// <summary>

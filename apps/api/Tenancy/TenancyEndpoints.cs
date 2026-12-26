@@ -12,24 +12,20 @@ namespace Bdaey.Api.Tenancy;
 public static class TenancyEndpoints
 {
     /// <summary>
-    /// Maps the tenant probe endpoints. <c>/me</c> is always available. The
-    /// <c>/settings</c> endpoints are temporary probes used to exercise tenant
-    /// isolation and are only mapped when <paramref name="enableSettingsEndpoints"/>
-    /// is true (test/development), until the real Identity module replaces them.
+    /// Maps the tenant probe endpoints. <c>/me</c> is anonymous: it reports which
+    /// tenant the Host resolved to and nothing else, and CI depends on it to prove
+    /// tenant routing. The <c>/settings</c> endpoints are tenant data and need a
+    /// session like every other endpoint (the fallback authorization policy is what
+    /// enforces that); they are temporary probes until real module endpoints replace
+    /// them, and they are mapped in every environment now that a session gates them.
     /// </summary>
-    public static IEndpointRouteBuilder MapTenancyEndpoints(
-        this IEndpointRouteBuilder endpoints,
-        bool enableSettingsEndpoints)
+    public static IEndpointRouteBuilder MapTenancyEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/api/tenancy");
 
         group.MapGet("/me", (ITenantContext tenant) =>
-            Results.Ok(new { tenantId = tenant.TenantId, host = tenant.Host }));
-
-        if (!enableSettingsEndpoints)
-        {
-            return endpoints;
-        }
+                Results.Ok(new { tenantId = tenant.TenantId, host = tenant.Host }))
+            .AllowAnonymous();
 
         group.MapGet("/settings", async (
             ITenantContext tenant,

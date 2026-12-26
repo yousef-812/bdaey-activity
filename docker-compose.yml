@@ -36,6 +36,16 @@ services:
       # Development seed: 1 creates the Acme, Globex and Suspended Co tenants at
       # startup (Development only, idempotent). 0 leaves the database empty.
       BDAEY_SEED_DEV: ${BDAEY_SEED_DEV:-1}
+      # Password for the one owner user the seed creates per tenant
+      # (owner@acme.localhost and friends). Development default only; the API seeds
+      # no users when this is empty.
+      BDAEY_SEED_DEV_PASSWORD: ${BDAEY_SEED_DEV_PASSWORD:-bdaey_dev_password}
+      # Key the CSRF tokens are derived from. Empty means the documented development
+      # default; outside Development an empty value stops the API at startup.
+      BDAEY_CSRF_KEY: ${BDAEY_CSRF_KEY:-}
+      # Proxies allowed to set X-Forwarded-For and X-Forwarded-Proto. Empty means
+      # none is trusted and both headers are ignored. Staging must set it.
+      BDAEY_KNOWN_PROXIES: ${BDAEY_KNOWN_PROXIES:-}
       # Owner runs migrations at startup; the app user serves every request.
       ConnectionStrings__Migrations: Host=postgres;Port=5432;Database=${POSTGRES_DB:-bdaey};Username=bdaey_owner;Password=${BDAEY_OWNER_PASSWORD:-bdaey_owner_dev}
       ConnectionStrings__App: Host=postgres;Port=5432;Database=${POSTGRES_DB:-bdaey};Username=bdaey_app;Password=${BDAEY_APP_PASSWORD:-bdaey_app_dev}
