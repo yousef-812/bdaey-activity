@@ -17,6 +17,9 @@ namespace Bdaey.Api.Tenancy;
 ///   transaction, so it dies with COMMIT/ROLLBACK and cannot leak through the
 ///   connection pool to the next request.  We explicitly reset the session‑level
 ///   setting after commit so that pooled connections do not carry over the old value.
+/// - The response is buffered until the transaction has committed, so the client
+///   never receives a 2xx for work that was not stored: a failed commit discards
+///   the buffered response and answers 503 with no internal detail.
 /// </summary>
 public sealed class TenantMiddleware
 {
@@ -25,6 +28,13 @@ public sealed class TenantMiddleware
     /// are listed here explicitly and reviewed; everything else requires a tenant.
     /// </summary>
     private static readonly string[] AnonymousPaths = ["/", "/health"];
+
+    /// <summary>
+    /// Upper bound for the commit itself. The commit is the point of no return,
+    /// so it must not wait forever on a stuck database, and it must not be
+    /// cancellable by the client.
+    /// </summary>
+    private static readonly TimeSpan CommitTimeout = TimeSpan.FromSeconds(30);
 
     private readonly RequestDelegate _next;
     private readonly IConfiguration _configuration;
@@ -134,17 +144,53 @@ public sealed class TenantMiddleware
         // scope disposes them after the response, returning them to the pool.
         session.Attach(connection, transaction, tenantId, host);
 
+        // From here the response body is buffered: the pipeline writes into memory,
+        // the transaction commits, and only then does anything reach the client.
+        // That ordering is the contract — a 2xx must never describe work that was
+        // not stored.
+        var originalBody = context.Response.Body;
+        var bufferedBody = new MemoryStream();
+        context.Response.Body = bufferedBody;
+
         try
         {
-            await _next(context);
-        }
-        catch
-        {
-            await session.RollbackAsync();
-            throw;
-        }
+            try
+            {
+                await _next(context);
+            }
+            catch
+            {
+                await session.RollbackAsync();
+                throw;
+            }
 
-        await session.CommitAsync(context.RequestAborted);
+            // The commit runs on its own bounded token: a client disconnect must
+            // not cancel a transaction whose outcome is already decided, and a
+            // cancelled commit must not be mistaken for a successful one.
+            using var commitTimeout = new CancellationTokenSource(CommitTimeout);
+            try
+            {
+                await session.CommitAsync(commitTimeout.Token);
+            }
+            catch (Exception exception)
+            {
+                // Nothing was stored, so nothing may be sent: drop the buffered
+                // response and answer 503 without any internal detail.
+                await session.RollbackAsync();
+                RejectCommitFailure(context, host, exception);
+                return;
+            }
+
+            // Committed: the buffered response is now safe to release.
+            context.Response.Body = originalBody;
+            bufferedBody.Position = 0;
+            await bufferedBody.CopyToAsync(originalBody, context.RequestAborted);
+        }
+        finally
+        {
+            context.Response.Body = originalBody;
+            await bufferedBody.DisposeAsync();
+        }
 
         // *** CRITICAL: reset the session‑level setting so pooled connections
         // do not carry the old tenant_id forward.  This must be executed on the
@@ -208,6 +254,30 @@ public sealed class TenantMiddleware
             context.Response.StatusCode = statusCode;
             // Deliberately no body: status code only, never internal details.
         }
+    }
+
+    /// <summary>
+    /// The commit failed, so the work was not stored: the buffered response is
+    /// dropped. If the response has not started (it cannot have: it is still
+    /// buffered) the client gets a 503 with no body; otherwise the connection is
+    /// aborted rather than letting a 2xx through.
+    /// </summary>
+    private void RejectCommitFailure(HttpContext context, string host, Exception exception)
+    {
+        _logger.LogError(
+            exception,
+            "Committing the tenant transaction failed for host '{Host}'; the response was discarded.",
+            host);
+
+        if (context.Response.HasStarted)
+        {
+            context.Abort();
+            return;
+        }
+
+        context.Response.Clear();
+        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+        // Status code only: the failure detail stays in the log.
     }
 
     private sealed class TenantNotFoundException(string host)
