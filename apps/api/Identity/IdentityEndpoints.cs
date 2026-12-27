@@ -296,10 +296,24 @@ public static class IdentityEndpoints
     /// token are one answer, so the endpoint cannot be used to test guesses.
     /// </summary>
     private static async Task<IResult> ResetAsync(
+        HttpContext context,
         RecoveryStore store,
         ResetRequest request,
         CancellationToken cancellationToken)
     {
+        // The route is used from a mail client by someone who may already be signed in, so
+        // it cannot require a CSRF token. It carries the checks login carries instead: a
+        // JSON body only, and an Origin, when one is sent, that is this very host.
+        if (!IsJsonContentType(context.Request.ContentType))
+        {
+            return Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+        }
+
+        if (!RequestOrigin.Matches(context.Request))
+        {
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
+
         if (string.IsNullOrWhiteSpace(request.Token))
         {
             return InvalidToken();

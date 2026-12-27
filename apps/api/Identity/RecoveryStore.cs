@@ -307,22 +307,47 @@ public sealed class RecoveryStore
                 return await command.ExecuteNonQueryAsync(ct);
             },
             cancellationToken);
-
-    /// <summary>Clears a lockout, which is the one thing an owner can do about it.</summary>
-    public Task<bool> UnlockAsync(Guid userId, CancellationToken cancellationToken) =>
+    /// <summary>
+    /// Clears a lockout, which is the one thing an owner can do about it. The audit row is
+    /// written in the same transaction as the clear, so an unlocked account always has a
+    /// name and a time against it.
+    /// </summary>
+    public Task<bool> UnlockAsync(Guid userId, Guid actorUserId, CancellationToken cancellationToken) =>
         _db.InTenantAsync(
             async (connection, transaction, ct) =>
             {
-                await using var command = connection.CreateCommand();
-                command.Transaction = transaction;
-                command.CommandText = """
-                    update users
-                    set failed_login_count = 0, locked_until = null
-                    where tenant_id = @tenantId and id = @id
-                    """;
-                command.Parameters.AddWithValue("@tenantId", _session.TenantId);
-                command.Parameters.AddWithValue("@id", userId);
-                return await command.ExecuteNonQueryAsync(ct) == 1;
+                await using (var command = connection.CreateCommand())
+                {
+                    command.Transaction = transaction;
+                    command.CommandText = """
+                        update users
+                        set failed_login_count = 0, locked_until = null
+                        where tenant_id = @tenantId and id = @id
+                        """;
+                    command.Parameters.AddWithValue("@tenantId", _session.TenantId);
+                    command.Parameters.AddWithValue("@id", userId);
+                    if (await command.ExecuteNonQueryAsync(ct) != 1)
+                    {
+                        return false;
+                    }
+                }
+
+                await using (var audit = connection.CreateCommand())
+                {
+                    audit.Transaction = transaction;
+                    audit.CommandText = """
+                        insert into audit_logs (tenant_id, actor_user_id, action, target_type, target_id, details)
+                        values (@tenantId, @actorUserId, @action, 'user', @targetId, cast(@details as jsonb))
+                        """;
+                    audit.Parameters.AddWithValue("@tenantId", _session.TenantId);
+                    audit.Parameters.AddWithValue("@actorUserId", actorUserId);
+                    audit.Parameters.AddWithValue("@action", AuditActions.UserUnlocked);
+                    audit.Parameters.AddWithValue("@targetId", userId);
+                    audit.Parameters.AddWithValue("@details", "{}");
+                    await audit.ExecuteNonQueryAsync(ct);
+                }
+
+                return true;
             },
             cancellationToken);
 

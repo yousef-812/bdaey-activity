@@ -165,9 +165,12 @@ public static class UserEndpoints
     }
 
     private static async Task<IResult> UnlockAsync(
-        Guid id, RecoveryStore store, CancellationToken cancellationToken)
+        Guid id, HttpContext context, RecoveryStore store, CancellationToken cancellationToken)
     {
-        return await store.UnlockAsync(id, cancellationToken) ? Results.NoContent() : Results.NotFound();
+        var actor = Guid.Parse(context.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        return await store.UnlockAsync(id, actor, cancellationToken)
+            ? Results.NoContent()
+            : Results.NotFound();
     }
 
     private static async Task<IResult> ListAuditAsync(
