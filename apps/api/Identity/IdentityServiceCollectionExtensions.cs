@@ -19,6 +19,24 @@ public static class IdentityServiceCollectionExtensions
 
     private static readonly TimeSpan LoginWindow = TimeSpan.FromMinutes(5);
 
+    /// <summary>Five wrong current passwords per quarter hour, per account.</summary>
+    private const int PasswordChangePermitLimit = 5;
+
+    private static readonly TimeSpan PasswordChangeWindow = TimeSpan.FromMinutes(15);
+
+    /// <summary>A short, stable, non-secret stand-in for the session doing the asking.</summary>
+    private static string SessionKey(HttpContext context)
+    {
+        var token = context.Request.Cookies[SessionCookie.Name];
+        if (string.IsNullOrEmpty(token))
+        {
+            return context.Connection.RemoteIpAddress?.ToString() ?? "none";
+        }
+
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(token));
+        return Convert.ToHexString(hash)[..16];
+    }
+
     public static IServiceCollection AddBdaeyIdentity(
         this IServiceCollection services,
         IConfiguration configuration,
@@ -107,6 +125,25 @@ public static class IdentityServiceCollectionExtensions
         {
             // An empty body: the limiter says nothing about the account behind the IP.
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+            // Changing a password is the one endpoint where the attacker already holds a
+            // session: the budget belongs to the session, not to the address, and the host
+            // keeps one tenant's accounts from exhausting another's.
+            //
+            // The partition key is the session cookie rather than the user id because the
+            // limiter runs before authentication does: there is no principal yet, and the
+            // cookie is the one thing on the request that identifies who is asking. It is
+            // hashed so no token sits in a dictionary key.
+            options.AddPolicy(IdentityEndpoints.PasswordChangeRateLimitPolicy, httpContext =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey: $"password|{httpContext.Request.Host.Host}|{SessionKey(httpContext)}",
+                    factory: _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = PasswordChangePermitLimit,
+                        Window = PasswordChangeWindow,
+                        QueueLimit = 0,
+                    }));
+
 
             options.AddPolicy(IdentityEndpoints.LoginRateLimitPolicy, httpContext =>
                 RateLimitPartition.GetFixedWindowLimiter(

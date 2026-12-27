@@ -78,6 +78,14 @@ public static class UserEndpoints
             return Results.BadRequest(new { error = $"password must be at least {MinPasswordLength} characters" });
         }
 
+        if (request.Password.Length > IdentityEndpoints.MaxPasswordLength)
+        {
+            // The same ceiling login applies to a body: a password longer than this would be
+            // stored and then refused at the login endpoint, which locks the person out.
+            return Results.BadRequest(
+                new { error = $"password must be at most {IdentityEndpoints.MaxPasswordLength} characters" });
+        }
+
         var displayName = Trimmed(request.DisplayName);
         if (displayName is { Length: > MaxDisplayNameLength })
         {

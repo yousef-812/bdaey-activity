@@ -324,6 +324,7 @@ public sealed class UserAdminStore
         Guid userId,
         string currentPassword,
         string newPassword,
+        string? currentSessionToken,
         CancellationToken cancellationToken) =>
         _db.InTenantAsync(
             async (connection, transaction, ct) =>
@@ -346,9 +347,23 @@ public sealed class UserAdminStore
                 if (_hasher.VerifyHashedPassword(user, storedHash, currentPassword)
                     == PasswordVerificationResult.Failed)
                 {
-                    // No change, so no audit row: the trail records changes, not attempts.
+                    // A failed attempt is recorded, and the row has to outlive the 400 that
+                    // follows it: a stolen session guessing the current password leaves a
+                    // trail the owner can count, instead of vanishing with the rollback.
+                    _session.CommitOnClientError = true;
+                    await InsertAuditAsync(
+                        connection, transaction, userId, AuditActions.PasswordChangeFailed, userId,
+                        new { email = current.Email }, ct);
+
                     return new UserWriteResult(
                         UserWriteOutcome.Rejected, Message: "the current password is not correct");
+                }
+
+                if (string.Equals(currentPassword, newPassword, StringComparison.Ordinal))
+                {
+                    return new UserWriteResult(
+                        UserWriteOutcome.Rejected,
+                        Message: "the new password must be different from the current one");
                 }
 
                 var passwordHash = _hasher.HashPassword(user, newPassword);
@@ -371,6 +386,11 @@ public sealed class UserAdminStore
                 update.Parameters.AddWithValue("@id", userId);
                 update.Parameters.AddWithValue("@passwordHash", passwordHash);
                 await update.ExecuteNonQueryAsync(ct);
+
+                // Every other session dies with the old password. A cookie stolen before the
+                // change is worthless afterwards; the session that made the change is the one
+                // the person is sitting in front of, and it stays.
+                await DeleteSessionsAsync(connection, transaction, userId, currentSessionToken, ct);
 
                 return new UserWriteResult(UserWriteOutcome.Ok, current);
             },
@@ -509,13 +529,33 @@ public sealed class UserAdminStore
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         Guid userId,
+        CancellationToken cancellationToken) =>
+        await DeleteSessionsAsync(connection, transaction, userId, keepToken: null, cancellationToken);
+
+    /// <summary>
+    /// Deletes a user's sessions, keeping the one that holds <paramref name="keepToken"/> when
+    /// there is one. The token is hashed the same way the session lookup hashes it, so the
+    /// comparison is against what the table actually stores.
+    /// </summary>
+    private async Task DeleteSessionsAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid userId,
+        string? keepToken,
         CancellationToken cancellationToken)
     {
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = "delete from sessions where tenant_id = @tenantId and user_id = @id";
+        command.CommandText = keepToken is null
+            ? "delete from sessions where tenant_id = @tenantId and user_id = @id"
+            : "delete from sessions where tenant_id = @tenantId and user_id = @id and token_hash <> @keep";
         command.Parameters.AddWithValue("@tenantId", _session.TenantId);
         command.Parameters.AddWithValue("@id", userId);
+        if (keepToken is not null)
+        {
+            command.Parameters.AddWithValue("@keep", SessionToken.Hash(keepToken));
+        }
+
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 

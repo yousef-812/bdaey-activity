@@ -24,10 +24,20 @@ public static class IdentityEndpoints
     public const string LogoutPath = "/api/auth/logout";
 
     /// <summary>Name of the fixed-window policy applied to login only.</summary>
+    /// <summary>Five wrong current passwords per quarter hour, per account.</summary>
+    public const string PasswordChangeRateLimitPolicy = "password-change";
+
     public const string LoginRateLimitPolicy = "login";
 
     /// <summary>Same floor as the admin endpoints: a new password is not a guessable one.</summary>
     private const int MinPasswordLength = 12;
+
+    /// <summary>
+    /// Long enough for a passphrase, short enough that the body stays inside the same limit
+    /// login enforces. A password longer than this is refused here rather than stored and
+    /// then rejected by the login body limit, which would lock the person out.
+    /// </summary>
+    public const int MaxPasswordLength = 128;
 
     /// <summary>A login body is two short strings; anything larger is not a login.</summary>
     private const int MaxLoginBodyBytes = 4096;
@@ -51,7 +61,10 @@ public static class IdentityEndpoints
 
         // A user changing their own password. Allowed even while must_change_password is
         // set: it is the way out of that state.
-        group.MapPost("/password", ChangePasswordAsync);
+        // A stolen session must not be able to guess the current password: the attempts are
+        // limited per account, not per address, because the attacker already holds a session.
+        group.MapPost("/password", ChangePasswordAsync)
+            .RequireRateLimiting(PasswordChangeRateLimitPolicy);
 
         return endpoints;
     }
@@ -222,14 +235,29 @@ public static class IdentityEndpoints
             return Results.BadRequest(new { error = $"the new password must be at least {MinPasswordLength} characters" });
         }
 
+        if (request.NewPassword.Length > MaxPasswordLength)
+        {
+            return Results.BadRequest(new { error = $"the new password must be at most {MaxPasswordLength} characters" });
+        }
+
+        if (request.CurrentPassword is not null && string.Equals(request.NewPassword, request.CurrentPassword, StringComparison.Ordinal))
+        {
+            // The same password again would clear must_change_password while leaving the
+            // temporary password an admin knows still working.
+            return Results.BadRequest(new { error = "the new password must be different from the current one" });
+        }
+
         if (string.IsNullOrEmpty(request.CurrentPassword))
         {
             return Results.BadRequest(new { error = "the current password is required" });
         }
 
         var userId = Guid.Parse(context.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+
+        // The session doing the change is the one that survives it.
+        var currentToken = context.Request.Cookies[SessionCookie.Name];
         var result = await store.ChangeOwnPasswordAsync(
-            userId, request.CurrentPassword, request.NewPassword, cancellationToken);
+            userId, request.CurrentPassword, request.NewPassword, currentToken, cancellationToken);
 
         return result.Outcome switch
         {

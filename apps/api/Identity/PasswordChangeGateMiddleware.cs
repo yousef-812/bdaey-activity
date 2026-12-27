@@ -13,6 +13,11 @@ public sealed class PasswordChangeGateMiddleware
 {
     private static readonly string[] AllowedPaths =
     [
+        // Login is allowed through even while a session is in this state. The session cookie
+        // is still in the browser, so the request carries the must-change claim; without this
+        // entry a person on a temporary password could not sign in as anybody, including
+        // themselves with their new one.
+        IdentityEndpoints.LoginPath,
         IdentityEndpoints.MePath,
         IdentityEndpoints.PasswordPath,
         IdentityEndpoints.LogoutPath,

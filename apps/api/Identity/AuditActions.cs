@@ -13,6 +13,9 @@ public static class AuditActions
     public const string UserPasswordReset = "user.password_reset";
 
     public const string PasswordChanged = "auth.password_changed";
+
+    /// <summary>A wrong current password on the change-password endpoint. Kept, not rolled back.</summary>
+    public const string PasswordChangeFailed = "auth.password_change_failed";
 }
 
 /// <summary>What an audit row points at.</summary>
