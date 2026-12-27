@@ -43,6 +43,158 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  backup-restore:
+    name: backup and restore
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: bdaey
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_DB: bdaey
+      BDAEY_OWNER_PASSWORD: owner_test
+      BDAEY_APP_PASSWORD: app_test
+      BDAEY_PLATFORM_PASSWORD: platform_test
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Roles and schema
+        run: |
+          set -euo pipefail
+          bash docker/postgres/init/01-roles.sh
+          dotnet build apps/api/Bdaey.Api.csproj -c Release
+          PGDATABASE=bdaey ASPNETCORE_ENVIRONMENT=Development \
+            ConnectionStrings__Migrations="Host=localhost;Port=5432;Database=bdaey;Username=bdaey_owner;Password=owner_test" \
+            dotnet apps/api/bin/Release/net10.0/Bdaey.Api.dll migrate
+
+      - name: Backup
+        run: PGDATABASE=bdaey scripts/backup.sh "$RUNNER_TEMP/backup" | tee "$RUNNER_TEMP/backup-files"
+
+      - name: Restore into an empty database
+        run: |
+          set -euo pipefail
+          createdb bdaey_restored
+          PGDATABASE=bdaey_restored scripts/restore.sh "$(head -1 "$RUNNER_TEMP/backup-files")"
+
+      - name: The restored database matches
+        run: |
+          set -euo pipefail
+          compare() {
+            local label="$1" sql="$2" original restored
+            original=$(psql -X -t -A -d bdaey -c "$sql")
+            restored=$(psql -X -t -A -d bdaey_restored -c "$sql")
+            echo "$label: $original vs $restored"
+            if [ "$original" != "$restored" ]; then
+              echo "::error::$label differs after restore ($original vs $restored)"
+              exit 1
+            fi
+          }
+          compare "tables" "select count(*) from information_schema.tables where table_schema = 'public'"
+          compare "row level security" "select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relrowsecurity"
+          compare "policies" "select count(*) from pg_policies where schemaname = 'public'"
+          compare "grants" "select count(*) from information_schema.role_table_grants where grantee in ('bdaey_app', 'bdaey_platform')"
+          compare "migrations" "select count(*) from \"__EFMigrationsHistory\""
+
+      - name: Every table has its owner back
+        run: |
+          set -euo pipefail
+          owners() {
+            local database="$1" strays
+            strays=$(psql -X -t -A -d "$database" -c "select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind in ('r', 'p') and c.relowner <> (select oid from pg_roles where rolname = 'bdaey_owner')")
+            echo "$database: $strays table(s) not owned by bdaey_owner"
+            if [ "$strays" != "0" ]; then
+              echo "::error::$database has $strays table(s) owned by the wrong role"
+              exit 1
+            fi
+          }
+          owners bdaey
+          owners bdaey_restored
+
+      - name: The restored database can still be migrated
+        run: |
+          set -euo pipefail
+          PGDATABASE=bdaey_restored ASPNETCORE_ENVIRONMENT=Production \
+            ConnectionStrings__Migrations="Host=localhost;Port=5432;Database=bdaey_restored;Username=bdaey_owner;Password=owner_test" \
+            dotnet apps/api/bin/Release/net10.0/Bdaey.Api.dll migrate
+
+      - name: The restore refuses a database that is not empty
+        run: |
+          set -euo pipefail
+          if PGDATABASE=bdaey scripts/restore.sh "$(head -1 "$RUNNER_TEMP/backup-files")"; then
+            echo "::error::the restore accepted a database that already had tables"
+            exit 1
+          fi
+          echo "Refused, as it should."
+
+  prod-stack:
+    name: production compose starts
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Start the production stack with generated secrets
+        run: |
+          set -euo pipefail
+          mkdir -p docker/proxy/certs
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+            -keyout docker/proxy/certs/server.key -out docker/proxy/certs/server.crt \
+            -subj "/CN=example.com" >/dev/null 2>&1
+          cat > "$RUNNER_TEMP/prod.env" <<EOF
+          POSTGRES_USER=postgres
+          POSTGRES_PASSWORD=$(openssl rand -hex 24)
+          POSTGRES_DB=bdaey
+          BDAEY_OWNER_PASSWORD=$(openssl rand -hex 24)
+          BDAEY_APP_PASSWORD=$(openssl rand -hex 24)
+          BDAEY_PLATFORM_PASSWORD=$(openssl rand -hex 24)
+          BDAEY_CSRF_KEY=$(openssl rand -hex 32)
+          BDAEY_SECRETS_KEY=$(openssl rand -hex 32)
+          BDAEY_PLATFORM_HOST=admin.localhost
+          BDAEY_KNOWN_PROXIES=172.28.0.10
+          EOF
+          # The proxy is left out: it publishes 80 and 443, and this job runs beside the
+          # development stack job that uses the same ports. What matters here is that the
+          # migrate container runs and exits cleanly, the purge runs, and the api starts.
+          docker compose --env-file "$RUNNER_TEMP/prod.env" -f docker-compose.prod.yml \
+            up -d --build postgres migrate purge api web dashboard platform
+
+      - name: The migrate container ran, the purge ran once, and the api listens
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 60); do
+            docker compose --env-file "$RUNNER_TEMP/prod.env" -f docker-compose.prod.yml logs --no-color api 2>/dev/null | grep -q "Now listening on" && break
+            sleep 5
+          done
+          docker compose --env-file "$RUNNER_TEMP/prod.env" -f docker-compose.prod.yml logs --no-color migrate | tee "$RUNNER_TEMP/migrate.log"
+          grep -q "Migrations applied." "$RUNNER_TEMP/migrate.log"
+          docker compose --env-file "$RUNNER_TEMP/prod.env" -f docker-compose.prod.yml logs --no-color purge | tee "$RUNNER_TEMP/purge.log"
+          grep -q "Purged" "$RUNNER_TEMP/purge.log"
+          docker compose --env-file "$RUNNER_TEMP/prod.env" -f docker-compose.prod.yml logs --no-color api | tee "$RUNNER_TEMP/api.log"
+          grep -q "Now listening on" "$RUNNER_TEMP/api.log"
+
+      - name: Tear down
+        if: always()
+        run: docker compose --env-file "$RUNNER_TEMP/prod.env" -f docker-compose.prod.yml down -v
+
+
   docker:
     name: docker compose build
     runs-on: ubuntu-latest

@@ -9,9 +9,11 @@ namespace Bdaey.Api.Tenancy;
 /// </summary>
 public static class MigrationsRunner
 {
-    public static async Task ApplyAsync(IServiceProvider services, CancellationToken cancellationToken = default)
+    public static async Task ApplyAsync(
+        IServiceProvider services,
+        IConfiguration configuration,
+        CancellationToken cancellationToken = default)
     {
-        var configuration = services.GetRequiredService<IConfiguration>();
         var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("MigrationsRunner");
 
         var migrationsConnectionString = configuration.GetConnectionString("Migrations");

@@ -29,7 +29,7 @@ public static class PlatformHost
     /// Paths that answer on any host and need no tenant: the probe and the root.
     /// They are the same list TenantMiddleware treats as anonymous.
     /// </summary>
-    private static readonly string[] HostNeutralPaths = ["/", "/health"];
+    private static readonly string[] HostNeutralPaths = ["/", "/health", "/ready"];
 
     public static string Resolve(IConfiguration configuration, IHostEnvironment environment)
     {
