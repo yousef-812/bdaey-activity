@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.Json;
 using Bdaey.Api.Tests.Identity;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Bdaey.Api.Tests.Tenancy;
 using Xunit;
 
@@ -322,5 +324,41 @@ public sealed class StorefrontTests : StorefrontTestBase
     {
         var product = await ReadAsync(await owner.GetAsync($"/api/products/{productId}"));
         return product.GetProperty("slug").GetString()!;
+    }
+
+    [Fact]
+    public async Task The_Guest_Limit_On_Orders_Answers_429()
+    {
+        // One factory carrying the real limiter at a limit a test can reach: two writes per
+        // ten minutes, from one address. The endpoint's own answer to this body is a 400;
+        // what this asserts is that the third request never reaches the endpoint at all.
+        using var factory = Factory.WithWebHostBuilder(builder =>
+            builder.UseSetting("Storefront:OrderRateLimitPer10Minutes", "2"));
+
+        var guest = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+            AllowAutoRedirect = false,
+            HandleCookies = false,
+        });
+
+        var body = new
+        {
+            items = Array.Empty<object>(),
+            fulfilment = "delivery",
+            phone = UniquePhone(),
+            paymentMethod = "cod",
+        };
+
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var allowed = await guest.SendAsync(
+                GuestRequest(HttpMethod.Post, TenancyFixture.HostA, "/api/store/orders", body));
+            Assert.NotEqual(HttpStatusCode.TooManyRequests, allowed.StatusCode);
+        }
+
+        var limited = await guest.SendAsync(
+            GuestRequest(HttpMethod.Post, TenancyFixture.HostA, "/api/store/orders", body));
+        Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
     }
 }
