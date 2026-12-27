@@ -15,7 +15,7 @@ namespace Bdaey.Api.Tests.Identity;
 /// Cookies are not handled by the container either: the test decides exactly which
 /// cookie goes on which request, which is what the cross-host test needs.
 /// </summary>
-internal sealed class AuthTestClient
+public sealed class AuthTestClient
 {
     private readonly HttpClient _http;
 
