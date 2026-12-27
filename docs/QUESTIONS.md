@@ -211,17 +211,19 @@ Anything that needs the owner's word is listed as an open question.
   yet: a hold that expires stays counted as reserved until it is released or consumed. The
   expiry job belongs with the POS station, where the timeout has a meaning.
 
-### The platform frontend needs a shell before it gets pages
 
-The price-version screen the owner asked for - the current price, the scheduled version and its
-effective month together, and a create form that refuses a past month client-side as well as
-server-side - cannot be added to `apps/platform` as it stands: that app is `main.tsx`, an
-eight-line `App.tsx`, `index.css` and one test file. There is no router, no page shell, no
-data-fetching helper and no form component, so a screen would have to invent all four, and a
-design improvised at the end of a defect list is one the owner lives with afterwards.
+## Readiness probe covers the application database only (not done, by decision)
 
-What the shell needs at minimum, before any screen: a router with the platform's own paths, one
-layout component (host header, navigation, sign-out), one API helper that carries the platform
-session and the CSRF header the way the dashboard's does, and one form pattern for submit, field
-errors and the server's error body. That is a station of its own, planned with the owner, not a
-page added inside a defect branch.
+- **`/ready` does not check the platform database, and that is deliberate.** The probe
+  (`apps/api/ReadinessEndpoint.cs`) opens the `App` connection, runs `select 1` and reads
+  the latest applied migration as the application role. `/ready` is one of
+  `PlatformHost.HostNeutralPaths`, so on the admin host `PlatformMiddleware` passes it
+  through without resolving a platform connection: an admin host whose `Platform` connection
+  is broken still answers 200. What `/ready` was asked to report is the application database
+  and the applied migration, as the role the requests use. A platform-connection probe was
+  never part of it, and widening this one would test a connection nothing on that path
+  touches.
+- **The platform probe is added when the platform screens arrive, or when the admin host is
+  monitored**, as a readiness endpoint of its own on the platform host, beside the platform
+  UI shell. Until one of those exists there is nothing on the admin host whose health that
+  probe would tell an operator about.
