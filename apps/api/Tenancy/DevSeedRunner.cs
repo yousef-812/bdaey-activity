@@ -30,11 +30,28 @@ public static class DevSeedRunner
     /// <summary>Seeded with status suspended: every request to it is refused with 403.</summary>
     public static readonly Guid SuspendedId = Guid.Parse("33333333-3333-3333-3333-333333333333");
 
+    /// <summary>
+    /// The one currency the product sells in. A development shop is not an exception: the seed
+    /// writes settings nothing else validates, so this is where the rule is enforced for seeded
+    /// data, and a second currency here is a bug rather than a fixture.
+    /// </summary>
+    public const string ProductCurrency = "EGP";
+
     private static readonly (Guid TenantId, string Key, string Value)[] Settings =
     [
-        (AcmeId, "currency", """["EGP"]"""),
-        (GlobexId, "currency", """["USD"]"""),
+        (AcmeId, "currency", "[\"" + ProductCurrency + "\"]"),
+        (GlobexId, "currency", "[\"" + ProductCurrency + "\"]"),
     ];
+
+    /// <summary>
+    /// Null when every seeded setting is one the product supports, otherwise the first value it
+    /// does not. A test calls this, which is what stops a second currency creeping back in.
+    /// </summary>
+    public static string? UnsupportedSeededCurrency() =>
+        Settings
+            .Where(setting => setting.Key == "currency")
+            .Select(setting => setting.Value.Replace("\"", string.Empty).Trim('[', ']'))
+            .FirstOrDefault(value => !string.Equals(value, ProductCurrency, StringComparison.Ordinal));
 
     /// <summary>One owner per tenant, with fixed ids so a reseed updates nothing twice.</summary>
     private static readonly (Guid TenantId, Guid UserId, string Email)[] Owners =
@@ -98,6 +115,12 @@ public static class DevSeedRunner
         // tenant_settings is under FORCE row level security, so even this owner
         // connection may only write a row whose tenant_id matches app.tenant_id:
         // set the context inside the same transaction as the insert.
+        if (UnsupportedSeededCurrency() is { } unsupported)
+        {
+            throw new InvalidOperationException(
+                $"The development seed writes {unsupported}, and the product sells in {ProductCurrency} only.");
+        }
+
         foreach (var (tenantId, key, value) in Settings)
         {
             await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
