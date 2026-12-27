@@ -1,6 +1,7 @@
 using Bdaey.Api;
 using Bdaey.Api.Catalog;
 using Bdaey.Api.Inventory;
+using Bdaey.Api.Storefront;
 using Bdaey.Api.Identity;
 using Bdaey.Api.Platform;
 using Bdaey.Api.Tenancy;
@@ -68,6 +69,11 @@ builder.Services.AddScoped<ProductImporter>();
 
 // The inventory: the one writer of stock, and every document that moves it.
 builder.Services.AddScoped<InventoryService>();
+
+// The storefront: what a guest sees, and the orders the shop processes.
+builder.Services.AddScoped<StorefrontService>();
+builder.Services.AddScoped<OrderService>();
+builder.Services.AddScoped<OrderExpiryJob>();
 
 // Identity: password hashing, session authentication, deny-by-default authorization,
 // the login rate limiter and the forwarded-header rules the limiter depends on.
@@ -152,6 +158,7 @@ app.MapIdentityEndpoints();
 app.MapUserEndpoints();
 app.MapCatalogEndpoints();
 app.MapInventoryEndpoints();
+app.MapStorefrontEndpoints();
 app.MapPlatformEndpoints();
 
 app.Run();

@@ -40,9 +40,15 @@ public sealed class TenancyApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("BDAEY_PLATFORM_HOST", "admin.localhost");
         builder.UseSetting("BDAEY_SECRETS_KEY", "test-secrets-key-with-at-least-32-bytes-of-material");
 
+<<<<<<< HEAD
         // Every request in a test server comes from one address, so the platform's
         // second-factor budget would be exhausted by the suite itself. The limiter has its
         // own test, on its own factory with the real default.
         builder.UseSetting("Platform:TotpRateLimitPer5Minutes", "1000");
+
+        // Every request in a test server comes from one address, so the storefront's guest
+        // limit would be exhausted by the suite itself. The limiter has its own test, on its
+        // own factory with the real default.
+        builder.UseSetting("Storefront:OrderRateLimitPer10Minutes", "1000");
     }
 }

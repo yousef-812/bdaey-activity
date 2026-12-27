@@ -56,6 +56,22 @@ public static class AuditActions
     public const string TransferCancelled = "inventory.transfer_cancelled";
 
     public const string CountApplied = "inventory.count_applied";
+
+    public const string StoreProfileUpdated = "store.profile_updated";
+
+    public const string StoreSectionsUpdated = "store.sections_updated";
+
+    public const string ShippingZoneUpdated = "store.shipping_zone_updated";
+
+    public const string PhoneBlocked = "store.phone_blocked";
+
+    public const string PhoneUnblocked = "store.phone_unblocked";
+
+    public const string OrderPlaced = "order.placed";
+
+    public const string OrderStatusChanged = "order.status_changed";
+
+    public const string OrderExpired = "order.expired";
 }
 
 /// <summary>What an audit row points at.</summary>
@@ -68,6 +84,10 @@ public static class AuditTargets
     public const string Product = "product";
 
     public const string Branch = "branch";
+
+    public const string Store = "store";
+
+    public const string Order = "order";
 }
 
 /// <summary>Claim types this application adds to the authenticated principal.</summary>

@@ -29,6 +29,15 @@ public static class Permissions
 
     /// <summary>Writing stock off by hand. Owner only, and separate from managing it.</summary>
     public const string InventoryAdjust = Inventory.InventoryPermissions.Adjust;
+
+    /// <summary>See the orders waiting. Every role has it.</summary>
+    public const string OrdersRead = Storefront.StorefrontPermissions.OrdersRead;
+
+    /// <summary>Confirm, ship, deliver, return and cancel. The owner and the cashier.</summary>
+    public const string OrdersManage = Storefront.StorefrontPermissions.OrdersManage;
+
+    /// <summary>The shop's face, its delivery fees and its blocklist. Owner only.</summary>
+    public const string StoreManage = Storefront.StorefrontPermissions.StoreManage;
 }
 
 /// <summary>
@@ -49,9 +58,10 @@ public static class RolePermissions
                 Permissions.UsersRead, Permissions.UsersWrite, Permissions.AuditRead,
                 Permissions.CatalogRead, Permissions.CatalogManage, Permissions.CatalogCost,
                 Permissions.InventoryRead, Permissions.InventoryManage, Permissions.InventoryAdjust,
+                Permissions.OrdersRead, Permissions.OrdersManage, Permissions.StoreManage,
             ],
-            [Roles.Cashier] = [Permissions.CatalogRead, Permissions.InventoryRead],
-            [Roles.Orders] = [Permissions.CatalogRead, Permissions.InventoryRead],
+            [Roles.Cashier] = [Permissions.CatalogRead, Permissions.InventoryRead, Permissions.OrdersRead, Permissions.OrdersManage],
+            [Roles.Orders] = [Permissions.CatalogRead, Permissions.InventoryRead, Permissions.OrdersRead],
         };
 
     /// <summary>Every permission the role grants. Unknown roles grant nothing.</summary>
