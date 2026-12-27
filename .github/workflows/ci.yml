@@ -85,8 +85,34 @@ jobs:
             ConnectionStrings__Migrations="Host=localhost;Port=5432;Database=bdaey;Username=bdaey_owner;Password=owner_test" \
             dotnet apps/api/bin/Release/net10.0/Bdaey.Api.dll migrate
 
+      - name: Seed a shop, so the dump has rows under row level security to carry
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -d bdaey <<'SQL'
+          begin;
+          insert into tenants (id, name, status) values
+            ('99999999-9999-9999-9999-999999999999', 'Backup Co', 'active')
+            on conflict (id) do nothing;
+          select set_config('app.tenant_id', '99999999-9999-9999-9999-999999999999', true);
+          insert into tenant_settings (tenant_id, key, value)
+            values ('99999999-9999-9999-9999-999999999999', 'currency', '["EGP"]'::jsonb)
+            on conflict (tenant_id, key) do nothing;
+          commit;
+          SQL
+
+      - name: The backup refuses a role that cannot see rows
+        run: |
+          set -euo pipefail
+          if PGUSER=bdaey_owner PGPASSWORD=owner_test PGDATABASE=bdaey scripts/backup.sh "$RUNNER_TEMP/refused" >/dev/null 2>&1; then
+            echo "::error::the backup ran as bdaey_owner, which cannot see tenant rows"
+            exit 1
+          fi
+          echo "Refused, as it should."
+
       - name: Backup
-        run: PGDATABASE=bdaey scripts/backup.sh "$RUNNER_TEMP/backup" | tee "$RUNNER_TEMP/backup-files"
+        run: |
+          set -euo pipefail
+          PGUSER=bdaey_backup PGPASSWORD=backup_test PGDATABASE=bdaey scripts/backup.sh "$RUNNER_TEMP/backup" | tee "$RUNNER_TEMP/backup-files"
 
       - name: Restore into an empty database
         run: |
@@ -112,6 +138,13 @@ jobs:
           compare "policies" "select count(*) from pg_policies where schemaname = 'public'"
           compare "grants" "select count(*) from information_schema.role_table_grants where grantee in ('bdaey_app', 'bdaey_platform')"
           compare "migrations" "select count(*) from \"__EFMigrationsHistory\""
+          compare "tenants" "select count(*) from tenants"
+          compare "tenant_settings" "select count(*) from tenant_settings"
+          rows=$(psql -X -t -A -d bdaey_restored -c "select count(*) from tenant_settings")
+          if [ "${rows:-0}" -lt 1 ]; then
+            echo "::error::the restored database has no tenant rows: the dump did not carry them"
+            exit 1
+          fi
 
       - name: Every table has its owner back
         run: |

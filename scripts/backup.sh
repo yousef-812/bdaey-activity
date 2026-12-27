@@ -13,6 +13,17 @@ set -euo pipefail
 : "${PGUSER:?PGUSER is required}"
 : "${PGDATABASE:?PGDATABASE is required}"
 
+# FORCE row level security applies to the table owner too, so a dump taken as bdaey_owner
+# succeeds and silently carries no tenant rows: the backup looks fine and the restore is
+# empty. The dumping role must bypass row level security, which is what bdaey_backup is for
+# (01-roles.sh creates it, with SELECT and nothing else).
+if [ "$(psql --no-psqlrc --tuples-only --no-align --command \
+  'select rolsuper or rolbypassrls from pg_roles where rolname = current_user')" != "t" ]; then
+  echo "Refusing to back up as $PGUSER: this role cannot see rows under row level security." >&2
+  echo "Connect as bdaey_backup, which 01-roles.sh creates." >&2
+  exit 4
+fi
+
 directory="${1:-.}"
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$directory"
