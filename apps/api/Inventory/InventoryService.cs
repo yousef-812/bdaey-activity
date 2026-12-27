@@ -1058,6 +1058,283 @@ public sealed class InventoryService
             },
             cancellationToken);
 
+    /// <summary>
+    /// Holds several lines at once, for one document. All of them or none: the rows are
+    /// locked in variant id order first, and a line that cannot be held aborts the whole
+    /// call, which rolls back with the request's transaction.
+    /// </summary>
+    public Task<InventoryResult<List<Guid>>> ReserveManyAsync(
+        Guid branchId,
+        IReadOnlyList<(Guid VariantId, int Quantity)> lines,
+        string refType,
+        Guid refId,
+        CancellationToken cancellationToken,
+        bool respectSafetyReserve = false) =>
+        _db.InTenantAsync(
+            async (connection, transaction, ct) =>
+            {
+                if (lines.Count == 0)
+                {
+                    return InventoryResult<List<Guid>>.Rejected("there is nothing to hold");
+                }
+
+                if (await LoadBranchAsync(connection, transaction, branchId, ct) is null)
+                {
+                    return InventoryResult<List<Guid>>.NotFound("no such branch");
+                }
+
+                await LockAsync(connection, transaction, branchId, lines.Select(line => line.VariantId), ct);
+
+                var ids = new List<Guid>();
+                foreach (var line in lines)
+                {
+                    await using var hold = connection.CreateCommand();
+                    hold.Transaction = transaction;
+                    hold.CommandText = """
+                        update stock s
+                        set reserved = s.reserved + @quantity, updated_at = now()
+                        from branches b
+                        where s.tenant_id = @tenantId and s.branch_id = @branchId and s.variant_id = @variantId
+                          and b.tenant_id = s.tenant_id and b.id = s.branch_id
+                          and s.on_hand - s.reserved
+                              - (case when @respectSafetyReserve then b.safety_reserve else 0 end) >= @quantity
+                        returning s.reserved
+                        """;
+                    hold.Parameters.AddWithValue("@tenantId", _session.TenantId);
+                    hold.Parameters.AddWithValue("@branchId", branchId);
+                    hold.Parameters.AddWithValue("@variantId", line.VariantId);
+                    hold.Parameters.AddWithValue("@quantity", line.Quantity);
+                    hold.Parameters.AddWithValue("@respectSafetyReserve", respectSafetyReserve);
+                    if (await hold.ExecuteScalarAsync(ct) is null)
+                    {
+                        return InventoryResult<List<Guid>>.Insufficient(
+                            "there is not enough unreserved stock for one of the lines");
+                    }
+
+                    var id = Guid.NewGuid();
+                    await using var insert = connection.CreateCommand();
+                    insert.Transaction = transaction;
+                    insert.CommandText = """
+                        insert into reservations
+                            (tenant_id, id, branch_id, variant_id, quantity, ref_type, ref_id, status)
+                        values (@tenantId, @id, @branchId, @variantId, @quantity, @refType, @refId, 'held')
+                        """;
+                    insert.Parameters.AddWithValue("@tenantId", _session.TenantId);
+                    insert.Parameters.AddWithValue("@id", id);
+                    insert.Parameters.AddWithValue("@branchId", branchId);
+                    insert.Parameters.AddWithValue("@variantId", line.VariantId);
+                    insert.Parameters.AddWithValue("@quantity", line.Quantity);
+                    insert.Parameters.AddWithValue("@refType", refType);
+                    insert.Parameters.AddWithValue("@refId", refId);
+                    await insert.ExecuteNonQueryAsync(ct);
+                    ids.Add(id);
+                }
+
+                return InventoryResult<List<Guid>>.Ok(ids);
+            },
+            cancellationToken);
+
+    /// <summary>Turns every hold of one document into a sale. Each hold moves once.</summary>
+    public Task<InventoryResult<int>> ConsumeHoldsAsync(
+        string refType,
+        Guid refId,
+        Guid actorUserId,
+        CancellationToken cancellationToken) =>
+        _db.InTenantAsync(
+            async (connection, transaction, ct) =>
+            {
+                var holds = await LoadHoldsAsync(connection, transaction, refType, refId, ct);
+                var consumed = 0;
+                foreach (var hold in holds)
+                {
+                    await LockAsync(connection, transaction, hold.BranchId, [hold.VariantId], ct);
+
+                    await using (var move = connection.CreateCommand())
+                    {
+                        move.Transaction = transaction;
+                        move.CommandText = """
+                            update reservations set status = 'consumed'
+                            where tenant_id = @tenantId and id = @id and status = 'held'
+                            """;
+                        move.Parameters.AddWithValue("@tenantId", _session.TenantId);
+                        move.Parameters.AddWithValue("@id", hold.Id);
+                        if (await move.ExecuteNonQueryAsync(ct) == 0)
+                        {
+                            continue;
+                        }
+                    }
+
+                    await using (var take = connection.CreateCommand())
+                    {
+                        take.Transaction = transaction;
+                        take.CommandText = """
+                            update stock
+                            set on_hand = on_hand - @quantity, reserved = reserved - @quantity, updated_at = now()
+                            where tenant_id = @tenantId and branch_id = @branchId and variant_id = @variantId
+                              and reserved >= @quantity
+                            """;
+                        take.Parameters.AddWithValue("@tenantId", _session.TenantId);
+                        take.Parameters.AddWithValue("@branchId", hold.BranchId);
+                        take.Parameters.AddWithValue("@variantId", hold.VariantId);
+                        take.Parameters.AddWithValue("@quantity", hold.Quantity);
+                        await take.ExecuteNonQueryAsync(ct);
+                    }
+
+                    await WriteMovementAsync(
+                        connection, transaction, hold.BranchId, hold.VariantId, -hold.Quantity,
+                        MovementKinds.Sale, refType, refId, null, null, actorUserId, ct);
+                    consumed++;
+                }
+
+                return InventoryResult<int>.Ok(consumed);
+            },
+            cancellationToken);
+
+    /// <summary>Gives every hold of one document back. Each hold releases once.</summary>
+    public Task<InventoryResult<int>> ReleaseHoldsAsync(
+        string refType,
+        Guid refId,
+        Guid actorUserId,
+        CancellationToken cancellationToken) =>
+        _db.InTenantAsync(
+            async (connection, transaction, ct) => InventoryResult<int>.Ok(
+                await ReleaseHoldsCoreAsync(connection, transaction, _session.TenantId, refType, refId, ct)),
+            cancellationToken);
+
+    /// <summary>
+    /// Gives every hold of one document back, on whatever connection the caller holds. The
+    /// request path reaches it through the tenant session; the expiry job reaches it with the
+    /// owner connection and the tenant it is working on. One implementation, so a hold is
+    /// released the same way wherever the call comes from.
+    /// </summary>
+    internal static async Task<int> ReleaseHoldsCoreAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid tenantId,
+        string refType,
+        Guid refId,
+        CancellationToken cancellationToken)
+    {
+        var holds = new List<(Guid Id, Guid BranchId, Guid VariantId, int Quantity)>();
+        await using (var select = connection.CreateCommand())
+        {
+            select.Transaction = transaction;
+            select.CommandText = """
+                select id, branch_id, variant_id, quantity from reservations
+                where tenant_id = @tenantId and ref_type = @refType and ref_id = @refId and status = 'held'
+                order by variant_id
+                for update
+                """;
+            select.Parameters.AddWithValue("@tenantId", tenantId);
+            select.Parameters.AddWithValue("@refType", refType);
+            select.Parameters.AddWithValue("@refId", refId);
+
+            await using var reader = await select.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                holds.Add((reader.GetGuid(0), reader.GetGuid(1), reader.GetGuid(2), reader.GetInt32(3)));
+            }
+        }
+
+        var released = 0;
+        foreach (var hold in holds)
+        {
+            await using (var move = connection.CreateCommand())
+            {
+                move.Transaction = transaction;
+                move.CommandText = """
+                    update reservations set status = 'released'
+                    where tenant_id = @tenantId and id = @id and status = 'held'
+                    """;
+                move.Parameters.AddWithValue("@tenantId", tenantId);
+                move.Parameters.AddWithValue("@id", hold.Id);
+                if (await move.ExecuteNonQueryAsync(cancellationToken) == 0)
+                {
+                    continue;
+                }
+            }
+
+            await using (var give = connection.CreateCommand())
+            {
+                give.Transaction = transaction;
+                give.CommandText = """
+                    update stock set reserved = reserved - @quantity, updated_at = now()
+                    where tenant_id = @tenantId and branch_id = @branchId and variant_id = @variantId
+                      and reserved >= @quantity
+                    """;
+                give.Parameters.AddWithValue("@tenantId", tenantId);
+                give.Parameters.AddWithValue("@branchId", hold.BranchId);
+                give.Parameters.AddWithValue("@variantId", hold.VariantId);
+                give.Parameters.AddWithValue("@quantity", hold.Quantity);
+                await give.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            released++;
+        }
+
+        return released;
+    }
+
+    /// <summary>Adds stock back for a return that came back sellable.</summary>
+    public Task<InventoryResult<int>> ReturnStockAsync(
+        Guid branchId,
+        Guid variantId,
+        int quantity,
+        string refType,
+        Guid refId,
+        Guid actorUserId,
+        CancellationToken cancellationToken) =>
+        _db.InTenantAsync(
+            async (connection, transaction, ct) =>
+            {
+                if (quantity <= 0)
+                {
+                    return InventoryResult<int>.Rejected("quantity must be positive");
+                }
+
+                await LockAsync(connection, transaction, branchId, [variantId], ct);
+                await AddAsync(connection, transaction, branchId, variantId, quantity, ct);
+                await WriteMovementAsync(
+                    connection, transaction, branchId, variantId, quantity, MovementKinds.Return,
+                    refType, refId, null, null, actorUserId, ct);
+                return InventoryResult<int>.Ok(quantity);
+            },
+            cancellationToken);
+
+    private async Task<List<ReservationRecord>> LoadHoldsAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        string refType,
+        Guid refId,
+        CancellationToken cancellationToken)
+    {
+        var holds = new List<ReservationRecord>();
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            select id, branch_id, variant_id, quantity, status, ref_type, ref_id, expires_at
+            from reservations
+            where tenant_id = @tenantId and ref_type = @refType and ref_id = @refId and status = 'held'
+            order by variant_id
+            for update
+            """;
+        command.Parameters.AddWithValue("@tenantId", _session.TenantId);
+        command.Parameters.AddWithValue("@refType", refType);
+        command.Parameters.AddWithValue("@refId", refId);
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            holds.Add(new ReservationRecord(
+                reader.GetGuid(0), reader.GetGuid(1), reader.GetGuid(2), reader.GetInt32(3), reader.GetString(4),
+                reader.IsDBNull(5) ? null : reader.GetString(5),
+                reader.IsDBNull(6) ? null : reader.GetGuid(6),
+                reader.IsDBNull(7) ? null : reader.GetDateTime(7)));
+        }
+
+        return holds;
+    }
+
     // ---- reads ----
 
     public Task<List<BranchRecord>> ListBranchesAsync(CancellationToken cancellationToken) =>

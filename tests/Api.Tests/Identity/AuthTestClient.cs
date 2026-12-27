@@ -15,7 +15,7 @@ namespace Bdaey.Api.Tests.Identity;
 /// Cookies are not handled by the container either: the test decides exactly which
 /// cookie goes on which request, which is what the cross-host test needs.
 /// </summary>
-internal sealed class AuthTestClient
+public sealed class AuthTestClient
 {
     private readonly HttpClient _http;
 
@@ -85,6 +85,34 @@ internal sealed class AuthTestClient
         string? host = null)
     {
         var request = NewRequest(HttpMethod.Post, path, host);
+
+        if (body is not null)
+        {
+            request.Content = JsonContent.Create(body);
+        }
+
+        if (withCsrf && CsrfToken is not null)
+        {
+            request.Headers.Add(CsrfProtectionMiddleware.HeaderName, CsrfToken);
+        }
+
+        if (origin is not null)
+        {
+            request.Headers.Add("Origin", origin);
+        }
+
+        return await _http.SendAsync(request);
+    }
+
+    /// <summary>A JSON PUT carrying the CSRF token, the way settings are replaced.</summary>
+    public async Task<HttpResponseMessage> PutJsonAsync(
+        string path,
+        object? body = null,
+        bool withCsrf = true,
+        string? origin = null,
+        string? host = null)
+    {
+        var request = NewRequest(HttpMethod.Put, path, host);
 
         if (body is not null)
         {

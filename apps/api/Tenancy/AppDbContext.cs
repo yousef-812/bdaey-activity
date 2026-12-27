@@ -1,5 +1,6 @@
 using Bdaey.Api.Catalog;
 using Bdaey.Api.Inventory;
+using Bdaey.Api.Storefront;
 using Bdaey.Api.Identity;
 using Bdaey.Api.Platform;
 using Microsoft.EntityFrameworkCore;
@@ -75,6 +76,27 @@ public class AppDbContext : DbContext
     public DbSet<StockCount> StockCounts => Set<StockCount>();
 
     public DbSet<StockCountLine> StockCountLines => Set<StockCountLine>();
+
+    // The storefront and its orders.
+    public DbSet<StoreProfile> StoreProfiles => Set<StoreProfile>();
+
+    public DbSet<HomeSection> HomeSections => Set<HomeSection>();
+
+    public DbSet<HomeSectionItem> HomeSectionItems => Set<HomeSectionItem>();
+
+    public DbSet<ShippingZone> ShippingZones => Set<ShippingZone>();
+
+    public DbSet<Customer> Customers => Set<Customer>();
+
+    public DbSet<BlockedPhone> BlockedPhones => Set<BlockedPhone>();
+
+    public DbSet<Order> Orders => Set<Order>();
+
+    public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+
+    public DbSet<OrderEvent> OrderEvents => Set<OrderEvent>();
+
+    public DbSet<TenantCounter> TenantCounters => Set<TenantCounter>();
 
     // The platform administration's tables. They belong to no tenant, they carry no
     // tenant id and they have no row level security: what protects them is the grant,
@@ -647,6 +669,194 @@ public class AppDbContext : DbContext
                 .OnDelete(DeleteBehavior.NoAction);
             e.HasIndex(l => new { l.TenantId, l.CountId, l.VariantId }).IsUnique()
                 .HasDatabaseName("ux_stock_count_lines_tenant_id_count_id_variant_id");
+        });
+
+
+        // ---- storefront and orders ----
+        modelBuilder.Entity<StoreProfile>(e =>
+        {
+            e.ToTable("store_profile", table => table.HasCheckConstraint("CK_store_profile_name", "name <> ''"));
+            e.HasKey(p => p.TenantId);
+            e.Property(p => p.TenantId).HasColumnName("tenant_id");
+            e.Property(p => p.Name).HasColumnName("name").HasMaxLength(200).IsRequired();
+            e.Property(p => p.LogoKey).HasColumnName("logo_key").HasMaxLength(300);
+            e.Property(p => p.Colors).HasColumnName("colors").HasColumnType("jsonb").IsRequired();
+            e.Property(p => p.Whatsapp).HasColumnName("whatsapp").HasMaxLength(20);
+            e.Property(p => p.PaymentInstructions).HasColumnName("payment_instructions").HasColumnType("text");
+            e.Property(p => p.ReturnPolicy).HasColumnName("return_policy").HasColumnType("text");
+            e.Property(p => p.PickupEnabled).HasColumnName("pickup_enabled").HasDefaultValue(false);
+            e.Property(p => p.UpdatedAt).HasColumnName("updated_at").HasDefaultValueSql("now()");
+            e.HasOne<Tenant>().WithMany().HasForeignKey(p => p.TenantId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<HomeSection>(e =>
+        {
+            e.ToTable("home_sections", table =>
+            {
+                table.HasCheckConstraint("CK_home_sections_kind", "kind IN ('horizontal', 'grid')");
+                table.HasCheckConstraint("CK_home_sections_source", "source IN ('manual', 'best_sellers', 'category')");
+            });
+            e.HasKey(s => new { s.TenantId, s.Id });
+            e.Property(s => s.TenantId).HasColumnName("tenant_id");
+            e.Property(s => s.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(s => s.Kind).HasColumnName("kind").HasMaxLength(20).IsRequired();
+            e.Property(s => s.Source).HasColumnName("source").HasMaxLength(20).IsRequired();
+            e.Property(s => s.Title).HasColumnName("title").HasMaxLength(200);
+            e.Property(s => s.Sort).HasColumnName("sort").HasDefaultValue(0);
+            e.Property(s => s.Config).HasColumnName("config").HasColumnType("jsonb").IsRequired();
+            e.Property(s => s.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.HasOne<Tenant>().WithMany().HasForeignKey(s => s.TenantId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<HomeSectionItem>(e =>
+        {
+            e.ToTable("home_section_items");
+            e.HasKey(i => new { i.TenantId, i.SectionId, i.ProductId });
+            e.Property(i => i.TenantId).HasColumnName("tenant_id");
+            e.Property(i => i.SectionId).HasColumnName("section_id");
+            e.Property(i => i.ProductId).HasColumnName("product_id");
+            e.Property(i => i.Sort).HasColumnName("sort").HasDefaultValue(0);
+            e.HasOne<HomeSection>().WithMany()
+                .HasForeignKey(i => new { i.TenantId, i.SectionId })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Product>().WithMany()
+                .HasForeignKey(i => new { i.TenantId, i.ProductId })
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ShippingZone>(e =>
+        {
+            e.ToTable("shipping_zones", table => table.HasCheckConstraint("CK_shipping_zones_fee", "fee >= 0"));
+            e.HasKey(z => new { z.TenantId, z.Id });
+            e.Property(z => z.TenantId).HasColumnName("tenant_id");
+            e.Property(z => z.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(z => z.Governorate).HasColumnName("governorate").HasMaxLength(120).IsRequired();
+            e.Property(z => z.Fee).HasColumnName("fee").HasColumnType("numeric(12,2)");
+            e.Property(z => z.IsActive).HasColumnName("is_active").HasDefaultValue(true);
+            e.HasOne<Tenant>().WithMany().HasForeignKey(z => z.TenantId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(z => new { z.TenantId, z.Governorate }).IsUnique()
+                .HasDatabaseName("ux_shipping_zones_tenant_id_governorate");
+        });
+
+        modelBuilder.Entity<Customer>(e =>
+        {
+            e.ToTable("customers", table => table.HasCheckConstraint(
+                "CK_customers_phone", "phone ~ '^01[0125][0-9]{8}$'"));
+            e.HasKey(c => new { c.TenantId, c.Id });
+            e.Property(c => c.TenantId).HasColumnName("tenant_id");
+            e.Property(c => c.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(c => c.Phone).HasColumnName("phone").HasMaxLength(11).IsRequired();
+            e.Property(c => c.Name).HasColumnName("name").HasMaxLength(200);
+            e.Property(c => c.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.HasOne<Tenant>().WithMany().HasForeignKey(c => c.TenantId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(c => new { c.TenantId, c.Phone }).IsUnique().HasDatabaseName("ux_customers_tenant_id_phone");
+        });
+
+        modelBuilder.Entity<BlockedPhone>(e =>
+        {
+            e.ToTable("blocked_phones");
+            e.HasKey(b => new { b.TenantId, b.Phone });
+            e.Property(b => b.TenantId).HasColumnName("tenant_id");
+            e.Property(b => b.Phone).HasColumnName("phone").HasMaxLength(11).IsRequired();
+            e.Property(b => b.Reason).HasColumnName("reason").HasMaxLength(300);
+            e.Property(b => b.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.HasOne<Tenant>().WithMany().HasForeignKey(b => b.TenantId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Order>(e =>
+        {
+            e.ToTable("orders", table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_orders_status",
+                    "status IN ('pending', 'confirmed', 'shipped', 'delivered', 'returned', 'cancelled')");
+                table.HasCheckConstraint("CK_orders_fulfilment", "fulfilment IN ('delivery', 'pickup')");
+                table.HasCheckConstraint("CK_orders_payment_method", "payment_method IN ('cod', 'transfer')");
+                table.HasCheckConstraint("CK_orders_payment_status", "payment_status IN ('unpaid', 'paid', 'refunded')");
+                table.HasCheckConstraint(
+                    "CK_orders_money",
+                    "subtotal >= 0 and shipping_fee >= 0 and discount >= 0 and total >= 0");
+            });
+            e.HasKey(o => new { o.TenantId, o.Id });
+            e.Property(o => o.TenantId).HasColumnName("tenant_id");
+            e.Property(o => o.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(o => o.Number).HasColumnName("number").HasMaxLength(30).IsRequired();
+            e.Property(o => o.CustomerId).HasColumnName("customer_id");
+            e.Property(o => o.Status).HasColumnName("status").HasMaxLength(20).IsRequired();
+            e.Property(o => o.Fulfilment).HasColumnName("fulfilment").HasMaxLength(20).IsRequired();
+            e.Property(o => o.Address).HasColumnName("address").HasColumnType("jsonb");
+            e.Property(o => o.Subtotal).HasColumnName("subtotal").HasColumnType("numeric(12,2)");
+            e.Property(o => o.ShippingFee).HasColumnName("shipping_fee").HasColumnType("numeric(12,2)");
+            e.Property(o => o.Discount).HasColumnName("discount").HasColumnType("numeric(12,2)");
+            e.Property(o => o.Total).HasColumnName("total").HasColumnType("numeric(12,2)");
+            e.Property(o => o.PaymentMethod).HasColumnName("payment_method").HasMaxLength(20).IsRequired();
+            e.Property(o => o.PaymentStatus).HasColumnName("payment_status").HasMaxLength(20).IsRequired();
+            e.Property(o => o.TrackingHash).HasColumnName("tracking_hash").HasMaxLength(64).IsRequired();
+            e.Property(o => o.IdempotencyKey).HasColumnName("idempotency_key").HasMaxLength(100);
+            e.Property(o => o.ExpiresAt).HasColumnName("expires_at");
+            e.Property(o => o.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.Property(o => o.UpdatedAt).HasColumnName("updated_at").HasDefaultValueSql("now()");
+            e.HasOne<Tenant>().WithMany().HasForeignKey(o => o.TenantId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Customer>().WithMany()
+                .HasForeignKey(o => new { o.TenantId, o.CustomerId })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(o => new { o.TenantId, o.Number }).IsUnique().HasDatabaseName("ux_orders_tenant_id_number");
+            e.HasIndex(o => new { o.TenantId, o.IdempotencyKey }).IsUnique()
+                .HasFilter("idempotency_key is not null")
+                .HasDatabaseName("ux_orders_tenant_id_idempotency_key");
+            e.HasIndex(o => new { o.TenantId, o.Status, o.CreatedAt }).HasDatabaseName("ix_orders_tenant_id_status");
+            e.HasIndex(o => new { o.TenantId, o.CustomerId }).HasDatabaseName("ix_orders_tenant_id_customer_id");
+        });
+
+        modelBuilder.Entity<OrderItem>(e =>
+        {
+            e.ToTable("order_items", table =>
+            {
+                table.HasCheckConstraint("CK_order_items_quantity", "quantity > 0");
+                table.HasCheckConstraint("CK_order_items_unit_price", "unit_price >= 0");
+            });
+            e.HasKey(i => new { i.TenantId, i.Id });
+            e.Property(i => i.TenantId).HasColumnName("tenant_id");
+            e.Property(i => i.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(i => i.OrderId).HasColumnName("order_id");
+            e.Property(i => i.VariantId).HasColumnName("variant_id");
+            e.Property(i => i.NameSnapshot).HasColumnName("name_snapshot").HasMaxLength(400).IsRequired();
+            e.Property(i => i.UnitPrice).HasColumnName("unit_price").HasColumnType("numeric(12,2)");
+            e.Property(i => i.Quantity).HasColumnName("quantity");
+            e.HasOne<Order>().WithMany()
+                .HasForeignKey(i => new { i.TenantId, i.OrderId })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<ProductVariant>().WithMany()
+                .HasForeignKey(i => new { i.TenantId, i.VariantId })
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<OrderEvent>(e =>
+        {
+            e.ToTable("order_events");
+            e.HasKey(v => new { v.TenantId, v.Id });
+            e.Property(v => v.TenantId).HasColumnName("tenant_id");
+            e.Property(v => v.Id).HasColumnName("id").UseIdentityByDefaultColumn();
+            e.Property(v => v.OrderId).HasColumnName("order_id");
+            e.Property(v => v.Kind).HasColumnName("kind").HasMaxLength(30).IsRequired();
+            e.Property(v => v.Note).HasColumnName("note").HasColumnType("text");
+            e.Property(v => v.ActorUserId).HasColumnName("actor_user_id");
+            e.Property(v => v.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.HasOne<Order>().WithMany()
+                .HasForeignKey(v => new { v.TenantId, v.OrderId })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(v => new { v.TenantId, v.OrderId, v.CreatedAt })
+                .HasDatabaseName("ix_order_events_tenant_id_order_id");
+        });
+
+        modelBuilder.Entity<TenantCounter>(e =>
+        {
+            e.ToTable("tenant_counters", table => table.HasCheckConstraint("CK_tenant_counters_value", "value >= 0"));
+            e.HasKey(c => new { c.TenantId, c.Name });
+            e.Property(c => c.TenantId).HasColumnName("tenant_id");
+            e.Property(c => c.Name).HasColumnName("name").HasMaxLength(40).IsRequired();
+            e.Property(c => c.Value).HasColumnName("value").HasDefaultValue(0);
+            e.HasOne<Tenant>().WithMany().HasForeignKey(c => c.TenantId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<PlatformAdmin>(e =>

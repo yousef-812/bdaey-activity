@@ -99,7 +99,16 @@ public static class IdentityServiceCollectionExtensions
                 .AddRequirements(new PermissionRequirement(Permissions.InventoryManage)))
             .AddPolicy(Permissions.InventoryAdjust, policy => policy
                 .RequireAuthenticatedUser()
-                .AddRequirements(new PermissionRequirement(Permissions.InventoryAdjust)));
+                .AddRequirements(new PermissionRequirement(Permissions.InventoryAdjust)))
+            .AddPolicy(Permissions.OrdersRead, policy => policy
+                .RequireAuthenticatedUser()
+                .AddRequirements(new PermissionRequirement(Permissions.OrdersRead)))
+            .AddPolicy(Permissions.OrdersManage, policy => policy
+                .RequireAuthenticatedUser()
+                .AddRequirements(new PermissionRequirement(Permissions.OrdersManage)))
+            .AddPolicy(Permissions.StoreManage, policy => policy
+                .RequireAuthenticatedUser()
+                .AddRequirements(new PermissionRequirement(Permissions.StoreManage)));
 
         services.Configure<ForwardedHeadersOptions>(options =>
         {
@@ -149,6 +158,12 @@ public static class IdentityServiceCollectionExtensions
         // request in a test server comes from one address, and ten of them is a suite.
         var totpLimit = configuration.GetValue("Platform:TotpRateLimitPer5Minutes", 10);
 
+        // The storefront's guest limit is a setting so a test can raise it: every request in
+        // a test server comes from the same address, and ten of them is a whole suite.
+        var storeOrderLimit = configuration.GetValue("Storefront:OrderRateLimitPer10Minutes", 10);
+        var storeQuoteLimit = configuration.GetValue("Storefront:QuoteRateLimitPer10Minutes", 120);
+        var storeTrackLimit = configuration.GetValue("Storefront:TrackRateLimitPer10Minutes", 60);
+
         services.AddRateLimiter(options =>
         {
             // An empty body: the limiter says nothing about the account behind the IP.
@@ -193,6 +208,43 @@ public static class IdentityServiceCollectionExtensions
                         Window = ResetWindow,
                         QueueLimit = 0,
                     }));
+
+            // The storefront's guest writes: ten orders per ten minutes per address, per
+            // host. A guest has no account to partition on, so the address is what there is;
+            // the host is in the key so one shop's traffic cannot exhaust another's.
+            options.AddPolicy(Storefront.StorefrontEndpoints.OrderRateLimitPolicy, httpContext =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey: $"store|{httpContext.Request.Host.Host}|{httpContext.Connection.RemoteIpAddress}",
+                    factory: _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = storeOrderLimit,
+                        Window = TimeSpan.FromMinutes(10),
+                        QueueLimit = 0,
+                    }));
+
+            // A quote is what a cart page calls on every change and tracking is a read a guest
+            // may refresh, so neither may share the order budget: one guest changing their
+            // mind a few times, or a shared mobile address, would otherwise lock checkout.
+            options.AddPolicy(Storefront.StorefrontEndpoints.QuoteRateLimitPolicy, httpContext =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey: $"quote|{httpContext.Request.Host.Host}|{httpContext.Connection.RemoteIpAddress}",
+                    factory: _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = storeQuoteLimit,
+                        Window = TimeSpan.FromMinutes(10),
+                        QueueLimit = 0,
+                    }));
+
+            options.AddPolicy(Storefront.StorefrontEndpoints.TrackRateLimitPolicy, httpContext =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey: $"track|{httpContext.Request.Host.Host}|{httpContext.Connection.RemoteIpAddress}",
+                    factory: _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = storeTrackLimit,
+                        Window = TimeSpan.FromMinutes(10),
+                        QueueLimit = 0,
+                    }));
+
             options.AddPolicy(IdentityEndpoints.LoginRateLimitPolicy, httpContext =>
                 RateLimitPartition.GetFixedWindowLimiter(
                     // The partition key is the lower-cased request host plus the client

@@ -10,6 +10,7 @@ namespace Bdaey.Api.Tenancy;
 ///   dotnet Bdaey.Api.dll migrate   apply the committed migrations, and the development
 ///                                  seed when BDAEY_SEED_DEV=1 in Development
 ///   dotnet Bdaey.Api.dll purge     remove expired sessions and reset tokens, every tenant
+///   dotnet Bdaey.Api.dll expire-orders  cancel unpaid transfer orders whose hold ran out
 ///   dotnet Bdaey.Api.dll platform create-admin --email ...
 ///
 /// They exist so the web process never needs the schema owner's credentials. The
@@ -50,6 +51,11 @@ public static class MaintenanceCli
             return await PurgeAsync(configuration, output);
         }
 
+        if (string.Equals(args[0], "expire-orders", StringComparison.OrdinalIgnoreCase))
+        {
+            return await ExpireOrdersAsync(configuration, output);
+        }
+
         return null;
     }
 
@@ -82,6 +88,20 @@ public static class MaintenanceCli
         }
 
         await output.WriteLineAsync("Migrations applied.");
+        return 0;
+    }
+
+    private static async Task<int> ExpireOrdersAsync(IConfiguration configuration, TextWriter output)
+    {
+        if (string.IsNullOrEmpty(configuration.GetConnectionString("Migrations")))
+        {
+            await output.WriteLineAsync("Connection string 'Migrations' is not configured.");
+            return 2;
+        }
+
+        var job = new Storefront.OrderExpiryJob(configuration);
+        var cancelled = await job.RunAsync(CancellationToken.None);
+        await output.WriteLineAsync($"Cancelled {cancelled.Count} expired order(s).");
         return 0;
     }
 

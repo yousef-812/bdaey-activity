@@ -42,6 +42,21 @@ public sealed class CsrfProtectionMiddleware
             return;
         }
 
+        // An endpoint can say that its callers have no session to take a token from - the
+        // guest storefront is the only one. The token check is skipped for exactly those
+        // endpoints and the Origin check is not: a form on another site still cannot post.
+        if (context.GetEndpoint()?.Metadata.GetMetadata<Storefront.ICsrfExempt>() is not null)
+        {
+            if (!RequestOrigin.Matches(context.Request))
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                return;
+            }
+
+            await _next(context);
+            return;
+        }
+
         // Which cookie and which derivation this request uses is decided by the host,
         // the same way the authentication scheme is: a platform request is checked
         // against the platform cookie and the platform prefix, a tenant request against
