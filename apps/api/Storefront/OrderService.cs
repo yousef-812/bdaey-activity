@@ -102,6 +102,30 @@ public sealed class OrderService
                     return StoreResult<StoreOrderView>.Rejected("idempotencyKey is too long");
                 }
 
+                // A guest has no account to hold responsible for what they send, so what they
+                // send is capped here: a name, an address and a note are short things, and an
+                // order that stores a megabyte of them is one the shop has to render forever.
+                var name = CatalogRules.Trimmed(input.Name);
+                if (name is { Length: > StorefrontRules.MaxNameLength })
+                {
+                    return StoreResult<StoreOrderView>.Rejected(
+                        $"a name is at most {StorefrontRules.MaxNameLength} characters");
+                }
+
+                var note = CatalogRules.Trimmed(input.Note);
+                if (note is { Length: > StorefrontRules.MaxNoteLength })
+                {
+                    return StoreResult<StoreOrderView>.Rejected(
+                        $"a note is at most {StorefrontRules.MaxNoteLength} characters");
+                }
+
+                if (input.Address is { } address
+                    && address.GetRawText().Length > StorefrontRules.MaxAddressLength)
+                {
+                    return StoreResult<StoreOrderView>.Rejected(
+                        $"an address is at most {StorefrontRules.MaxAddressLength} characters");
+                }
+
                 // One phone at a time: the limit and the blocklist are both read here, so two
                 // parallel requests from one phone cannot both pass the check.
                 await LockPhoneAsync(connection, transaction, phone, ct);
@@ -171,7 +195,7 @@ public sealed class OrderService
                     return StoreResult<StoreOrderView>.Unavailable("the shop is not taking orders right now");
                 }
 
-                var customerId = await UpsertCustomerAsync(connection, transaction, phone, input.Name, ct);
+                var customerId = await UpsertCustomerAsync(connection, transaction, phone, name, ct);
 
                 var orderId = Guid.NewGuid();
                 var number = await NextNumberAsync(connection, transaction, ct);
@@ -225,13 +249,16 @@ public sealed class OrderService
                 }
 
                 // The hold goes on after the order exists, in the same transaction: if the
-                // shelf cannot cover it, nothing of this order survives the rollback.
+                // shelf cannot cover it, nothing of this order survives the rollback. The
+                // shop's safety reserve is part of what is not for sale, exactly as the quote
+                // told the guest, so the hold leaves it alone.
                 var hold = await _inventory.ReserveManyAsync(
                     branchId.Value,
                     priced.Lines.Select(line => (line.VariantId, line.Quantity)).ToList(),
                     "order",
                     orderId,
-                    ct);
+                    ct,
+                    respectSafetyReserve: true);
 
                 if (hold.Outcome != InventoryOutcome.Ok)
                 {
@@ -239,7 +266,7 @@ public sealed class OrderService
                         hold.Message ?? "there is not enough stock for this order");
                 }
 
-                await EventAsync(connection, transaction, orderId, "placed", CatalogRules.Trimmed(input.Note), null, ct);
+                await EventAsync(connection, transaction, orderId, "placed", note, null, ct);
                 await AuditAsync(connection, transaction, null, AuditActions.OrderPlaced, orderId,
                     new { number, total, items = priced.Lines.Count }, ct);
 
@@ -465,14 +492,21 @@ public sealed class OrderService
                         // Only stock that came back in a state worth selling goes back on the
                         // shelf; a damaged return is a write-off, and this station does not
                         // pretend to know which it is unless the shop says so.
-                        var branchId = await OnlineBranchAsync(connection, transaction, ct);
-                        if (branchId is not null)
+                        //
+                        // The branch is the one the order's stock came off, read from its own
+                        // holds: a shop that opens a second online branch between the sale and
+                        // the return must not have the stock land on a shelf it never left.
+                        var returnBranch = await OrderBranchAsync(connection, transaction, id, ct);
+                        if (returnBranch is null)
                         {
-                            foreach (var item in current.Items)
-                            {
-                                await _inventory.ReturnStockAsync(
-                                    branchId.Value, item.VariantId, item.Quantity, "order", id, actorUserId, ct);
-                            }
+                            return StoreResult<OrderDetail>.Conflict(
+                                "the order has no stock history, so there is no branch to return it to");
+                        }
+
+                        foreach (var item in current.Items)
+                        {
+                            await _inventory.ReturnStockAsync(
+                                returnBranch.Value, item.VariantId, item.Quantity, "order", id, actorUserId, ct);
                         }
 
                         break;
@@ -503,14 +537,22 @@ public sealed class OrderService
                 command.CommandText = """
                     update orders set payment_status = 'paid', updated_at = now()
                     where tenant_id = @tenantId and id = @id and payment_status = 'unpaid'
+                      and status <> 'cancelled'
                     """;
                 command.Parameters.AddWithValue("@tenantId", _session.TenantId);
                 command.Parameters.AddWithValue("@id", id);
                 if (await command.ExecuteNonQueryAsync(ct) == 0)
                 {
                     var existing = await LoadDetailAsync(connection, transaction, id, ct);
-                    return existing is null
-                        ? StoreResult<OrderDetail>.NotFound("no such order")
+                    if (existing is null)
+                    {
+                        return StoreResult<OrderDetail>.NotFound("no such order");
+                    }
+
+                    // A cancelled order is not paid: its stock went back on the shelf, and a
+                    // payment recorded against it would say the shop sold something it did not.
+                    return existing.Status == OrderStatus.Cancelled
+                        ? StoreResult<OrderDetail>.Conflict("the order was cancelled and cannot be marked paid")
                         : StoreResult<OrderDetail>.Conflict($"the order is already {existing.PaymentStatus}");
                 }
 
@@ -525,6 +567,27 @@ public sealed class OrderService
     // ---- helpers ----
 
     private sealed record PricedCart(List<CartQuoteLine> Lines, decimal Subtotal, string? Error);
+
+    /// <summary>The branch an order's stock was held at, read from the order's own holds.</summary>
+    private async Task<Guid?> OrderBranchAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid orderId,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            select branch_id from reservations
+            where tenant_id = @tenantId and ref_type = 'order' and ref_id = @orderId
+            group by branch_id
+            order by count(*) desc, branch_id
+            limit 1
+            """;
+        command.Parameters.AddWithValue("@tenantId", _session.TenantId);
+        command.Parameters.AddWithValue("@orderId", orderId);
+        return await command.ExecuteScalarAsync(cancellationToken) is Guid branchId ? branchId : null;
+    }
 
     /// <summary>
     /// The server's prices, from the catalog, for the ids the client sent. A variant that is

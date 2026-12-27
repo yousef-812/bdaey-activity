@@ -68,7 +68,9 @@ public sealed class DeploymentFilesTests
         // it, with the owner credential it needs, on its own daily schedule.
         var purge = ServiceBlock(compose, "purge");
         Assert.Contains("purge", purge, StringComparison.Ordinal);
-        Assert.Contains("sleep 86400", purge, StringComparison.Ordinal);
+        Assert.Contains("expire-orders", purge, StringComparison.Ordinal);
+        Assert.Contains("sleep 3600", purge, StringComparison.Ordinal);
+        Assert.Contains("i % 24", purge, StringComparison.Ordinal);
         Assert.Contains("ConnectionStrings__Migrations", purge, StringComparison.Ordinal);
         Assert.Contains("bdaey_owner", purge, StringComparison.Ordinal);
 

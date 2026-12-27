@@ -87,7 +87,7 @@ public abstract class StorefrontTestBase : IClassFixture<TenancyApiFactory>
         // buy from a branch that is online, so put this one back the way the shop needs it.
         Assert.Equal(
             HttpStatusCode.OK,
-            (await owner.PatchJsonAsync($"/api/branches/{main}", new { isOnline = true })).StatusCode);
+            (await owner.PatchJsonAsync($"/api/branches/{main}", new { isOnline = true, safetyReserve = 0 })).StatusCode);
 
         var receipt = await owner.PostJsonAsync("/api/receipts", new
         {

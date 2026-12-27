@@ -94,6 +94,18 @@ public static partial class StorefrontRules
 
     public const int MaxNoteLength = 500;
 
+    /// <summary>A guest's name, on a page the shop reads back.</summary>
+    public const int MaxNameLength = 120;
+
+    /// <summary>The delivery address a guest sends, as the JSON it is stored as.</summary>
+    public const int MaxAddressLength = 2000;
+
+    /// <summary>
+    /// The whole body of an anonymous storefront write. A guest has no account to hold
+    /// responsible for what they send, so the request itself is the limit.
+    /// </summary>
+    public const int MaxGuestBodyBytes = 16 * 1024;
+
     public const int DefaultPageSize = 50;
 
     public const int MaxPageSize = 200;

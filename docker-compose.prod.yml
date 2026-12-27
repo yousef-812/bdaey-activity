@@ -55,16 +55,19 @@ services:
       BDAEY_SEED_DEV: "0"
       ConnectionStrings__Migrations: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=bdaey_owner;Password=${BDAEY_OWNER_PASSWORD:?BDAEY_OWNER_PASSWORD is required}
 
-  # The daily cleanup: expired sessions and reset tokens, in every tenant. It overrides the
-  # migrate entrypoint so it does not migrate first, and it holds the owner's connection
-  # because the purge crosses tenants under FORCE row level security.
+  # The scheduled maintenance, in one service because it is one owner credential: expired
+  # sessions and reset tokens daily, and the unpaid transfer orders whose hold ran out every
+  # hour. An order's hold is 24 hours and the guest is told so, so an expiry that waits a day
+  # holds stock a day past what was promised. It overrides the migrate entrypoint so it does
+  # not migrate first, and it holds the owner's connection because both cross tenants under
+  # FORCE row level security.
   purge:
     build:
       context: ./apps/api
     entrypoint:
       - /bin/sh
       - -c
-      - "while true; do dotnet Bdaey.Api.dll purge; sleep 86400; done"
+      - "i=0; while true; do dotnet Bdaey.Api.dll expire-orders; if [ $((i % 24)) -eq 0 ]; then dotnet Bdaey.Api.dll purge; fi; i=$((i + 1)); sleep 3600; done"
     restart: unless-stopped
     networks:
       - bdaey

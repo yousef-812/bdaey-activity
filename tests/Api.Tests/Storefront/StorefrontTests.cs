@@ -304,7 +304,7 @@ public sealed class StorefrontTests : StorefrontTestBase
     {
         // Its own host with its own limiter budget, on a factory that keeps the real default.
         using var strict = Factory.WithWebHostBuilder(builder =>
-            builder.UseSetting("Storefront:OrderRateLimitPer10Minutes", "2"));
+            builder.UseSetting("Storefront:QuoteRateLimitPer10Minutes", "2"));
 
         var http = strict.CreateClient();
         var statuses = new List<HttpStatusCode>();

@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Bdaey.Api.Identity;
+using Microsoft.AspNetCore.Http.Features;
 
 namespace Bdaey.Api.Storefront;
 
@@ -20,8 +21,17 @@ public static class StorefrontEndpoints
 
     public const string SettingsPath = "/api/store-settings";
 
-    /// <summary>Ten orders or quotes per ten minutes per address.</summary>
+    /// <summary>Ten orders per ten minutes per address: placing one is the expensive call.</summary>
     public const string OrderRateLimitPolicy = "store-orders";
+
+    /// <summary>
+    /// A quote is a read that a cart page calls on every change, so it gets its own, much
+    /// higher budget: a guest who is still shopping must not be locked out of checking out.
+    /// </summary>
+    public const string QuoteRateLimitPolicy = "store-quotes";
+
+    /// <summary>Tracking one order is a cheap read a guest may refresh; its own budget too.</summary>
+    public const string TrackRateLimitPolicy = "store-tracks";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -41,7 +51,8 @@ public static class StorefrontEndpoints
 
         store.MapPost("/cart/quote", QuoteAsync)
             .AllowAnonymous()
-            .RequireRateLimiting(OrderRateLimitPolicy);
+            .RequireRateLimiting(QuoteRateLimitPolicy)
+            .AddEndpointFilter(CapGuestBodyAsync);
 
         // A guest has no session and so no CSRF token to send. The token check is waived by
         // this endpoint's own metadata, and the Origin check still applies inside the
@@ -49,11 +60,13 @@ public static class StorefrontEndpoints
         store.MapPost("/orders", CreateOrderAsync)
             .AllowAnonymous()
             .WithMetadata(new CsrfExemptAttribute())
-            .RequireRateLimiting(OrderRateLimitPolicy);
+            .RequireRateLimiting(OrderRateLimitPolicy)
+            .AddEndpointFilter(CapGuestBodyAsync);
 
         store.MapPost("/orders/track", TrackAsync)
             .AllowAnonymous()
-            .RequireRateLimiting(OrderRateLimitPolicy);
+            .RequireRateLimiting(TrackRateLimitPolicy)
+            .AddEndpointFilter(CapGuestBodyAsync);
 
         var orders = endpoints.MapGroup(OrdersPath);
         orders.MapGet(string.Empty, ListOrdersAsync).RequireAuthorization(StorefrontPermissions.OrdersRead);
@@ -208,6 +221,30 @@ public static class StorefrontEndpoints
         StorefrontService service,
         CancellationToken ct) =>
         Respond(await service.UnblockPhoneAsync(phone, CurrentUserId(context), ct));
+
+    /// <summary>
+    /// Refuses an anonymous write before its body is read, when the body is bigger than a
+    /// guest order could need, and caps the size the server will read either way. A declared
+    /// length is checked here; a chunked body is cut off by the cap.
+    /// </summary>
+    private static async ValueTask<object?> CapGuestBodyAsync(
+        EndpointFilterInvocationContext context,
+        EndpointFilterDelegate next)
+    {
+        var http = context.HttpContext;
+        if (http.Request.ContentLength is > StorefrontRules.MaxGuestBodyBytes)
+        {
+            return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+        }
+
+        var limit = http.Features.Get<IHttpMaxRequestBodySizeFeature>();
+        if (limit is { IsReadOnly: false })
+        {
+            limit.MaxRequestBodySize = StorefrontRules.MaxGuestBodyBytes;
+        }
+
+        return await next(context);
+    }
 
     private static IResult Respond<T>(StoreResult<T> result, bool created = false) =>
         result.Outcome switch

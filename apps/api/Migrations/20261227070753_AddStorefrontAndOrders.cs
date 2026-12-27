@@ -414,11 +414,11 @@ namespace Bdaey.Api.Migrations
                   WITH CHECK (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
 
                 GRANT SELECT, INSERT, UPDATE ON store_profile TO bdaey_app;
-                GRANT SELECT, INSERT, UPDATE ON home_sections TO bdaey_app;
+                GRANT SELECT, INSERT, UPDATE, DELETE ON home_sections TO bdaey_app;
                 GRANT SELECT, INSERT, UPDATE ON home_section_items TO bdaey_app;
                 GRANT SELECT, INSERT, UPDATE ON shipping_zones TO bdaey_app;
                 GRANT SELECT, INSERT, UPDATE ON customers TO bdaey_app;
-                GRANT SELECT, INSERT, UPDATE ON blocked_phones TO bdaey_app;
+                GRANT SELECT, INSERT, UPDATE, DELETE ON blocked_phones TO bdaey_app;
                 GRANT SELECT, INSERT, UPDATE ON tenant_counters TO bdaey_app;
                 GRANT SELECT, INSERT, UPDATE ON orders TO bdaey_app;
                 GRANT SELECT, INSERT, UPDATE ON order_items TO bdaey_app;

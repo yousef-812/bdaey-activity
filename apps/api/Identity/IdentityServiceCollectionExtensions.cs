@@ -161,6 +161,8 @@ public static class IdentityServiceCollectionExtensions
         // The storefront's guest limit is a setting so a test can raise it: every request in
         // a test server comes from the same address, and ten of them is a whole suite.
         var storeOrderLimit = configuration.GetValue("Storefront:OrderRateLimitPer10Minutes", 10);
+        var storeQuoteLimit = configuration.GetValue("Storefront:QuoteRateLimitPer10Minutes", 120);
+        var storeTrackLimit = configuration.GetValue("Storefront:TrackRateLimitPer10Minutes", 60);
 
         services.AddRateLimiter(options =>
         {
@@ -207,16 +209,38 @@ public static class IdentityServiceCollectionExtensions
                         QueueLimit = 0,
                     }));
 
-            // The storefront's guest writes: ten quotes or orders per ten minutes per
-            // address, per host. A guest has no account to partition on, so the address is
-            // what there is; the host is in the key so one shop's traffic cannot exhaust
-            // another's.
+            // The storefront's guest writes: ten orders per ten minutes per address, per
+            // host. A guest has no account to partition on, so the address is what there is;
+            // the host is in the key so one shop's traffic cannot exhaust another's.
             options.AddPolicy(Storefront.StorefrontEndpoints.OrderRateLimitPolicy, httpContext =>
                 RateLimitPartition.GetFixedWindowLimiter(
                     partitionKey: $"store|{httpContext.Request.Host.Host}|{httpContext.Connection.RemoteIpAddress}",
                     factory: _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = storeOrderLimit,
+                        Window = TimeSpan.FromMinutes(10),
+                        QueueLimit = 0,
+                    }));
+
+            // A quote is what a cart page calls on every change and tracking is a read a guest
+            // may refresh, so neither may share the order budget: one guest changing their
+            // mind a few times, or a shared mobile address, would otherwise lock checkout.
+            options.AddPolicy(Storefront.StorefrontEndpoints.QuoteRateLimitPolicy, httpContext =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey: $"quote|{httpContext.Request.Host.Host}|{httpContext.Connection.RemoteIpAddress}",
+                    factory: _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = storeQuoteLimit,
+                        Window = TimeSpan.FromMinutes(10),
+                        QueueLimit = 0,
+                    }));
+
+            options.AddPolicy(Storefront.StorefrontEndpoints.TrackRateLimitPolicy, httpContext =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey: $"track|{httpContext.Request.Host.Host}|{httpContext.Connection.RemoteIpAddress}",
+                    factory: _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = storeTrackLimit,
                         Window = TimeSpan.FromMinutes(10),
                         QueueLimit = 0,
                     }));

@@ -1068,7 +1068,8 @@ public sealed class InventoryService
         IReadOnlyList<(Guid VariantId, int Quantity)> lines,
         string refType,
         Guid refId,
-        CancellationToken cancellationToken) =>
+        CancellationToken cancellationToken,
+        bool respectSafetyReserve = false) =>
         _db.InTenantAsync(
             async (connection, transaction, ct) =>
             {
@@ -1090,16 +1091,20 @@ public sealed class InventoryService
                     await using var hold = connection.CreateCommand();
                     hold.Transaction = transaction;
                     hold.CommandText = """
-                        update stock
-                        set reserved = reserved + @quantity, updated_at = now()
-                        where tenant_id = @tenantId and branch_id = @branchId and variant_id = @variantId
-                          and on_hand - reserved >= @quantity
-                        returning reserved
+                        update stock s
+                        set reserved = s.reserved + @quantity, updated_at = now()
+                        from branches b
+                        where s.tenant_id = @tenantId and s.branch_id = @branchId and s.variant_id = @variantId
+                          and b.tenant_id = s.tenant_id and b.id = s.branch_id
+                          and s.on_hand - s.reserved
+                              - (case when @respectSafetyReserve then b.safety_reserve else 0 end) >= @quantity
+                        returning s.reserved
                         """;
                     hold.Parameters.AddWithValue("@tenantId", _session.TenantId);
                     hold.Parameters.AddWithValue("@branchId", branchId);
                     hold.Parameters.AddWithValue("@variantId", line.VariantId);
                     hold.Parameters.AddWithValue("@quantity", line.Quantity);
+                    hold.Parameters.AddWithValue("@respectSafetyReserve", respectSafetyReserve);
                     if (await hold.ExecuteScalarAsync(ct) is null)
                     {
                         return InventoryResult<List<Guid>>.Insufficient(

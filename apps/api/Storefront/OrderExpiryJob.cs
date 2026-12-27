@@ -86,7 +86,10 @@ public sealed class OrderExpiryJob
                     cancel.Transaction = transaction;
                     cancel.CommandText = """
                         update orders set status = 'cancelled', updated_at = now()
-                        where tenant_id = @tenantId and id = @id and status in ('pending', 'confirmed')
+                        where tenant_id = @tenantId and id = @id
+                          and status in ('pending', 'confirmed')
+                          and payment_status = 'unpaid'
+                          and expires_at is not null and expires_at < now()
                         """;
                     cancel.Parameters.AddWithValue("@tenantId", tenantId);
                     cancel.Parameters.AddWithValue("@id", orderId);
