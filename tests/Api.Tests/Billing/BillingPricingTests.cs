@@ -236,6 +236,57 @@ public sealed class BillingPricingTests : IClassFixture<TenancyApiFactory>
         Assert.Equal(HttpStatusCode.NotFound, stolen.StatusCode);
     }
 
+    [Fact]
+    public async Task One_Shops_Notice_List_Is_Not_Another_Shops()
+    {
+        var admin = await AdminAsync("notice-list");
+        var code = await NewServiceAsync();
+        var nextMonth = FirstOfMonth(DateTime.UtcNow).AddMonths(1);
+        Assert.Equal(HttpStatusCode.Created, (await PriceAsync(admin, code, 55m, 550m, nextMonth)).StatusCode);
+
+        var acme = await OwnerAsync(TenancyFixture.HostA, TenancyFixture.AcmeOwnerEmail);
+        var globex = await OwnerAsync(TenancyFixture.HostB, TenancyFixture.GlobexOwnerEmail);
+
+        // The notice is a row per shop, so the same price is two rows with two ids, and
+        // neither shop's own list carries the other's: if the account endpoint read the
+        // table rather than the shop, each of these would find two.
+        var mine = Assert.Single(await NotificationsForOwnerAsync(acme, code));
+        var theirs = Assert.Single(await NotificationsForOwnerAsync(globex, code));
+
+        Assert.NotEqual(mine.GetProperty("id").GetGuid(), theirs.GetProperty("id").GetGuid());
+        Assert.Equal(TenancyFixture.TenantA, mine.GetProperty("subjectTenantId").GetGuid());
+        Assert.Equal(TenancyFixture.TenantB, theirs.GetProperty("subjectTenantId").GetGuid());
+    }
+
+    [Fact]
+    public async Task The_Application_Role_May_Mark_A_Notice_Read_And_Change_Nothing_Else()
+    {
+        var admin = await AdminAsync("notice-grant");
+        var code = await NewServiceAsync();
+        var nextMonth = FirstOfMonth(DateTime.UtcNow).AddMonths(1);
+        Assert.Equal(HttpStatusCode.Created, (await PriceAsync(admin, code, 45m, 450m, nextMonth)).StatusCode);
+
+        await using var connection = new NpgsqlConnection(_fixture.AppConnectionString);
+        await connection.OpenAsync();
+
+        // read_at is the only column the application role may write on this table.
+        await using (var read = connection.CreateCommand())
+        {
+            read.CommandText = "update notifications set read_at = now() where service_code = @code";
+            read.Parameters.AddWithValue("@code", code);
+            Assert.True(await read.ExecuteNonQueryAsync() >= 1);
+        }
+
+        foreach (var assignment in new[] { "kind = 'price_change_reminder'", "subject_tenant_id = subject_tenant_id" })
+        {
+            await using var refused = connection.CreateCommand();
+            refused.CommandText = "update notifications set " + assignment + " where service_code = @code";
+            refused.Parameters.AddWithValue("@code", code);
+            var error = await Assert.ThrowsAsync<PostgresException>(() => refused.ExecuteNonQueryAsync());
+            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, error.SqlState);
+        }
+    }
+
     // ---- helpers ----
 
     private Task<PlatformTestClient> AdminAsync(string prefix) =>

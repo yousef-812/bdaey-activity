@@ -233,3 +233,17 @@ Anything that needs the owner's word is listed as an open question.
   administrator created by `platform create-admin` - so "the owner" and "a platform
   administrator" are the same set for now; when platform roles arrive, this is the endpoint
   that needs the narrower check.
+
+- **`notifications` is platform-owned, not row-level secured, and that is deliberate.** The
+  platform writes one notice per active shop in a single statement, so no per-tenant policy
+  can scope it, and nothing in this build runs with `BYPASSRLS`. The table is therefore
+  protected by its grants, exactly as `invoices` is: `bdaey_platform` has full rights, and
+  `bdaey_app` has `SELECT` plus a column-level `UPDATE (read_at)` and nothing else. The
+  isolation that gives up is covered by two tests in
+  `tests/Api.Tests/Billing/BillingPricingTests.cs`:
+  `One_Shops_Notice_List_Is_Not_Another_Shops` proves a shop's account list carries only its
+  own notices while another shop holds one for the same price, and
+  `The_Application_Role_May_Mark_A_Notice_Read_And_Change_Nothing_Else` proves the application
+  role may set `read_at` and is refused with `42501` when it touches `kind` or
+  `subject_tenant_id`. Real row level security here would need a second platform connection
+  that sets a context the policy can read, which is a bigger change than this station.
