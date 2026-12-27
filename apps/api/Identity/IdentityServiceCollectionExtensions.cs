@@ -81,7 +81,16 @@ public static class IdentityServiceCollectionExtensions
                 .AddRequirements(new PermissionRequirement(Permissions.UsersWrite)))
             .AddPolicy(Permissions.AuditRead, policy => policy
                 .RequireAuthenticatedUser()
-                .AddRequirements(new PermissionRequirement(Permissions.AuditRead)));
+                .AddRequirements(new PermissionRequirement(Permissions.AuditRead)))
+            .AddPolicy(Permissions.CatalogRead, policy => policy
+                .RequireAuthenticatedUser()
+                .AddRequirements(new PermissionRequirement(Permissions.CatalogRead)))
+            .AddPolicy(Permissions.CatalogManage, policy => policy
+                .RequireAuthenticatedUser()
+                .AddRequirements(new PermissionRequirement(Permissions.CatalogManage)))
+            .AddPolicy(Permissions.CatalogCost, policy => policy
+                .RequireAuthenticatedUser()
+                .AddRequirements(new PermissionRequirement(Permissions.CatalogCost)));
 
         services.Configure<ForwardedHeadersOptions>(options =>
         {

@@ -11,6 +11,15 @@ public static class Permissions
     public const string UsersWrite = "users:write";
 
     public const string AuditRead = "audit:read";
+
+    /// <summary>See what the shop sells. Every role has it.</summary>
+    public const string CatalogRead = Catalog.CatalogPermissions.Read;
+
+    /// <summary>Create, change and archive products, variants and categories. Owner only.</summary>
+    public const string CatalogManage = Catalog.CatalogPermissions.Manage;
+
+    /// <summary>What a product costs the shop. Owner only, and separate from managing it.</summary>
+    public const string CatalogCost = Catalog.CatalogPermissions.Cost;
 }
 
 /// <summary>
@@ -26,9 +35,13 @@ public static class RolePermissions
     private static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> Map =
         new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
         {
-            [Roles.Owner] = [Permissions.UsersRead, Permissions.UsersWrite, Permissions.AuditRead],
-            [Roles.Cashier] = [],
-            [Roles.Orders] = [],
+            [Roles.Owner] =
+            [
+                Permissions.UsersRead, Permissions.UsersWrite, Permissions.AuditRead,
+                Permissions.CatalogRead, Permissions.CatalogManage, Permissions.CatalogCost,
+            ],
+            [Roles.Cashier] = [Permissions.CatalogRead],
+            [Roles.Orders] = [Permissions.CatalogRead],
         };
 
     /// <summary>Every permission the role grants. Unknown roles grant nothing.</summary>

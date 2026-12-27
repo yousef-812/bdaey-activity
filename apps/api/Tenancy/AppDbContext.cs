@@ -1,3 +1,4 @@
+using Bdaey.Api.Catalog;
 using Bdaey.Api.Identity;
 using Bdaey.Api.Platform;
 using Microsoft.EntityFrameworkCore;
@@ -33,6 +34,25 @@ public class AppDbContext : DbContext
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
+
+    // The catalog: what the shop sells.
+    public DbSet<Category> Categories => Set<Category>();
+
+    public DbSet<Product> Products => Set<Product>();
+
+    public DbSet<ProductOption> ProductOptions => Set<ProductOption>();
+
+    public DbSet<ProductOptionValue> ProductOptionValues => Set<ProductOptionValue>();
+
+    public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
+
+    public DbSet<VariantOptionValue> VariantOptionValues => Set<VariantOptionValue>();
+
+    public DbSet<VariantCost> VariantCosts => Set<VariantCost>();
+
+    public DbSet<ProductImage> ProductImages => Set<ProductImage>();
+
+    public DbSet<ImportJob> ImportJobs => Set<ImportJob>();
 
     // The platform administration's tables. They belong to no tenant, they carry no
     // tenant id and they have no row level security: what protects them is the grant,
@@ -196,6 +216,189 @@ public class AppDbContext : DbContext
                 .HasDatabaseName("ux_password_reset_tokens_tenant_id_token_hash");
             e.HasIndex(t => new { t.TenantId, t.UserId })
                 .HasDatabaseName("ix_password_reset_tokens_tenant_id_user_id");
+        });
+
+
+        // ---- catalog ----
+        // Every table is a tenant table: the key is (tenant_id, id), and every reference
+        // is composite so a row can only ever point at another row of the same tenant.
+        modelBuilder.Entity<Category>(e =>
+        {
+            e.ToTable("categories", table => table.HasCheckConstraint(
+                "CK_categories_slug", "slug = lower(btrim(slug))"));
+            e.HasKey(c => new { c.TenantId, c.Id });
+            e.Property(c => c.TenantId).HasColumnName("tenant_id");
+            e.Property(c => c.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(c => c.ParentId).HasColumnName("parent_id");
+            e.Property(c => c.NameAr).HasColumnName("name_ar").HasMaxLength(200).IsRequired();
+            e.Property(c => c.NameEn).HasColumnName("name_en").HasMaxLength(200);
+            e.Property(c => c.Slug).HasColumnName("slug").HasMaxLength(120).IsRequired();
+            e.Property(c => c.Sort).HasColumnName("sort").HasDefaultValue(0);
+            e.Property(c => c.IsActive).HasColumnName("is_active").HasDefaultValue(true);
+            e.Property(c => c.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.HasOne<Tenant>().WithMany().HasForeignKey(c => c.TenantId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Category>().WithMany()
+                .HasForeignKey(c => new { c.TenantId, c.ParentId })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(c => new { c.TenantId, c.Slug }).IsUnique().HasDatabaseName("ux_categories_tenant_id_slug");
+            e.HasIndex(c => new { c.TenantId, c.ParentId, c.Sort }).HasDatabaseName("ix_categories_tenant_id_parent_id");
+        });
+
+        modelBuilder.Entity<Product>(e =>
+        {
+            e.ToTable("products", table =>
+            {
+                table.HasCheckConstraint("CK_products_status", "status IN ('draft', 'active', 'archived')");
+                table.HasCheckConstraint("CK_products_slug", "slug = lower(btrim(slug))");
+                table.HasCheckConstraint("CK_products_version", "version >= 1");
+            });
+            e.HasKey(p => new { p.TenantId, p.Id });
+            e.Property(p => p.TenantId).HasColumnName("tenant_id");
+            e.Property(p => p.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(p => p.CategoryId).HasColumnName("category_id");
+            e.Property(p => p.NameAr).HasColumnName("name_ar").HasMaxLength(200).IsRequired();
+            e.Property(p => p.NameEn).HasColumnName("name_en").HasMaxLength(200);
+            e.Property(p => p.Slug).HasColumnName("slug").HasMaxLength(120).IsRequired();
+            e.Property(p => p.DescriptionAr).HasColumnName("description_ar").HasColumnType("text");
+            e.Property(p => p.DescriptionEn).HasColumnName("description_en").HasColumnType("text");
+            e.Property(p => p.Status).HasColumnName("status").HasMaxLength(20).IsRequired();
+            e.Property(p => p.Version).HasColumnName("version").HasDefaultValue(1);
+            e.Property(p => p.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.Property(p => p.UpdatedAt).HasColumnName("updated_at").HasDefaultValueSql("now()");
+            e.HasOne<Tenant>().WithMany().HasForeignKey(p => p.TenantId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Category>().WithMany()
+                .HasForeignKey(p => new { p.TenantId, p.CategoryId })
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(p => new { p.TenantId, p.Slug }).IsUnique().HasDatabaseName("ux_products_tenant_id_slug");
+            e.HasIndex(p => new { p.TenantId, p.Status, p.UpdatedAt }).HasDatabaseName("ix_products_tenant_id_status");
+            e.HasIndex(p => new { p.TenantId, p.CategoryId }).HasDatabaseName("ix_products_tenant_id_category_id");
+        });
+
+        modelBuilder.Entity<ProductOption>(e =>
+        {
+            e.ToTable("product_options");
+            e.HasKey(o => new { o.TenantId, o.Id });
+            e.Property(o => o.TenantId).HasColumnName("tenant_id");
+            e.Property(o => o.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(o => o.ProductId).HasColumnName("product_id");
+            e.Property(o => o.Name).HasColumnName("name").HasMaxLength(100).IsRequired();
+            e.Property(o => o.Sort).HasColumnName("sort").HasDefaultValue(0);
+            e.HasOne<Product>().WithMany()
+                .HasForeignKey(o => new { o.TenantId, o.ProductId })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(o => new { o.TenantId, o.ProductId, o.Name }).IsUnique()
+                .HasDatabaseName("ux_product_options_tenant_id_product_id_name");
+        });
+
+        modelBuilder.Entity<ProductOptionValue>(e =>
+        {
+            e.ToTable("product_option_values");
+            e.HasKey(v => new { v.TenantId, v.Id });
+            e.Property(v => v.TenantId).HasColumnName("tenant_id");
+            e.Property(v => v.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(v => v.OptionId).HasColumnName("option_id");
+            e.Property(v => v.Value).HasColumnName("value").HasMaxLength(100).IsRequired();
+            e.Property(v => v.Sort).HasColumnName("sort").HasDefaultValue(0);
+            e.HasOne<ProductOption>().WithMany()
+                .HasForeignKey(v => new { v.TenantId, v.OptionId })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(v => new { v.TenantId, v.OptionId, v.Value }).IsUnique()
+                .HasDatabaseName("ux_product_option_values_tenant_id_option_id_value");
+        });
+
+        modelBuilder.Entity<ProductVariant>(e =>
+        {
+            e.ToTable("variants", table =>
+            {
+                table.HasCheckConstraint("CK_variants_price", "price >= 0");
+                table.HasCheckConstraint("CK_variants_compare_at_price", "compare_at_price is null or compare_at_price >= 0");
+                table.HasCheckConstraint("CK_variants_sku", "sku = btrim(sku) and sku <> ''");
+            });
+            e.HasKey(v => new { v.TenantId, v.Id });
+            e.Property(v => v.TenantId).HasColumnName("tenant_id");
+            e.Property(v => v.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(v => v.ProductId).HasColumnName("product_id");
+            e.Property(v => v.Sku).HasColumnName("sku").HasMaxLength(64).IsRequired();
+            e.Property(v => v.Barcode).HasColumnName("barcode").HasMaxLength(64);
+            e.Property(v => v.Price).HasColumnName("price").HasColumnType("numeric(12,2)");
+            e.Property(v => v.CompareAtPrice).HasColumnName("compare_at_price").HasColumnType("numeric(12,2)");
+            e.Property(v => v.IsActive).HasColumnName("is_active").HasDefaultValue(true);
+            e.Property(v => v.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.HasOne<Product>().WithMany()
+                .HasForeignKey(v => new { v.TenantId, v.ProductId })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(v => new { v.TenantId, v.Sku }).IsUnique().HasDatabaseName("ux_variants_tenant_id_sku");
+            e.HasIndex(v => new { v.TenantId, v.Barcode }).IsUnique()
+                .HasFilter("barcode is not null")
+                .HasDatabaseName("ux_variants_tenant_id_barcode");
+            e.HasIndex(v => new { v.TenantId, v.ProductId }).HasDatabaseName("ix_variants_tenant_id_product_id");
+        });
+
+        modelBuilder.Entity<VariantOptionValue>(e =>
+        {
+            e.ToTable("variant_option_values");
+            e.HasKey(l => new { l.TenantId, l.VariantId, l.OptionValueId });
+            e.Property(l => l.TenantId).HasColumnName("tenant_id");
+            e.Property(l => l.VariantId).HasColumnName("variant_id");
+            e.Property(l => l.OptionValueId).HasColumnName("option_value_id");
+            e.HasOne<ProductVariant>().WithMany()
+                .HasForeignKey(l => new { l.TenantId, l.VariantId })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<ProductOptionValue>().WithMany()
+                .HasForeignKey(l => new { l.TenantId, l.OptionValueId })
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<VariantCost>(e =>
+        {
+            e.ToTable("variant_costs", table => table.HasCheckConstraint("CK_variant_costs_cost", "cost >= 0"));
+            e.HasKey(c => new { c.TenantId, c.VariantId });
+            e.Property(c => c.TenantId).HasColumnName("tenant_id");
+            e.Property(c => c.VariantId).HasColumnName("variant_id");
+            e.Property(c => c.Cost).HasColumnName("cost").HasColumnType("numeric(12,2)");
+            e.HasOne<ProductVariant>().WithMany()
+                .HasForeignKey(c => new { c.TenantId, c.VariantId })
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ProductImage>(e =>
+        {
+            e.ToTable("product_images", table => table.HasCheckConstraint(
+                "CK_product_images_bytes", "bytes > 0"));
+            e.HasKey(i => new { i.TenantId, i.Id });
+            e.Property(i => i.TenantId).HasColumnName("tenant_id");
+            e.Property(i => i.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(i => i.ProductId).HasColumnName("product_id");
+            e.Property(i => i.ObjectKey).HasColumnName("object_key").HasMaxLength(300).IsRequired();
+            e.Property(i => i.Sort).HasColumnName("sort").HasDefaultValue(0);
+            e.Property(i => i.Bytes).HasColumnName("bytes");
+            e.Property(i => i.Width).HasColumnName("width");
+            e.Property(i => i.Height).HasColumnName("height");
+            e.Property(i => i.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.HasOne<Product>().WithMany()
+                .HasForeignKey(i => new { i.TenantId, i.ProductId })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(i => new { i.TenantId, i.ObjectKey }).IsUnique()
+                .HasDatabaseName("ux_product_images_tenant_id_object_key");
+            e.HasIndex(i => new { i.TenantId, i.ProductId, i.Sort }).HasDatabaseName("ix_product_images_tenant_id_product_id");
+        });
+
+        modelBuilder.Entity<ImportJob>(e =>
+        {
+            e.ToTable("import_jobs", table => table.HasCheckConstraint(
+                "CK_import_jobs_status", "status IN ('dry_run', 'applied', 'failed')"));
+            e.HasKey(j => new { j.TenantId, j.Id });
+            e.Property(j => j.TenantId).HasColumnName("tenant_id");
+            e.Property(j => j.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(j => j.Status).HasColumnName("status").HasMaxLength(20).IsRequired();
+            e.Property(j => j.Rows).HasColumnName("rows");
+            e.Property(j => j.Errors).HasColumnName("errors").HasColumnType("jsonb").IsRequired();
+            e.Property(j => j.CreatedBy).HasColumnName("created_by");
+            e.Property(j => j.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.HasOne<Tenant>().WithMany().HasForeignKey(j => j.TenantId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<User>().WithMany()
+                .HasForeignKey(j => new { j.TenantId, j.CreatedBy })
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<PlatformAdmin>(e =>

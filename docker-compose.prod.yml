@@ -99,6 +99,10 @@ services:
       # start without both.
       ConnectionStrings__App: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=bdaey_app;Password=${BDAEY_APP_PASSWORD:?BDAEY_APP_PASSWORD is required}
       ConnectionStrings__Platform: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=bdaey_platform;Password=${BDAEY_PLATFORM_PASSWORD:?BDAEY_PLATFORM_PASSWORD is required}
+    volumes:
+      # The product images, on a volume of their own: a redeploy keeps them, and
+      # scripts/backup.sh can archive them beside the database.
+      - storage:/var/lib/bdaey/storage
 
   web:
     build:
@@ -150,3 +154,4 @@ networks:
 
 volumes:
   pgdata:
+  storage:

@@ -39,4 +39,10 @@ fi
 # altered by the role that owns it, and the grants are what puts row level security back.
 # That needs a superuser, and the roles from 01-roles.sh must already exist.
 pg_restore --exit-on-error --dbname "$PGDATABASE" "$dump"
+
+# The images are not in the dump: they are files in a volume, and backup.sh archives that
+# volume beside it. Restore the archive into the same volume the api mounts:
+#
+#   docker run --rm -v <storage volume>:/data -v <backup dir>:/backup alpine:3 \
+#     sh -c 'tar -xzf /backup/bdaey-images-<stamp>.tar.gz -C /data'
 echo "Restored $dump into $PGDATABASE."
