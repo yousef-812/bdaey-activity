@@ -70,6 +70,7 @@ jobs:
       BDAEY_OWNER_PASSWORD: owner_test
       BDAEY_APP_PASSWORD: app_test
       BDAEY_PLATFORM_PASSWORD: platform_test
+      BDAEY_BACKUP_PASSWORD: backup_test
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-dotnet@v5
