@@ -1,3 +1,4 @@
+using Bdaey.Api.Identity;
 using Microsoft.AspNetCore.Identity;
 using Npgsql;
 
@@ -15,9 +16,12 @@ namespace Bdaey.Api.Platform;
 /// </summary>
 public static class PlatformCli
 {
+    /// <summary>
+    /// The floor for this one account. Every password in the product goes through
+    /// <see cref="PasswordPolicy"/>; a platform administrator's own password is held to a
+    /// higher minimum than a shop's, because this account can create other administrators.
+    /// </summary>
     private const int MinPasswordLength = 12;
-
-    private const int MaxPasswordLength = 128;
 
     /// <summary>
     /// Runs a maintenance command when the arguments ask for one, and returns its exit
@@ -65,12 +69,18 @@ public static class PlatformCli
 
         await output.WriteLineAsync($"Password for {email} (read from stdin):");
         var password = await input.ReadLineAsync();
-        if (string.IsNullOrEmpty(password) ||
-            password.Length < MinPasswordLength ||
-            password.Length > MaxPasswordLength)
+        // The same policy every other password in the product is checked against, so the
+        // rule cannot drift between the CLI and the API, plus this account's own floor.
+        if (PasswordPolicy.Check(password, email) is { } refusal)
+        {
+            await output.WriteLineAsync($"That password is refused: {refusal}.");
+            return 2;
+        }
+
+        if (password!.Length < MinPasswordLength)
         {
             await output.WriteLineAsync(
-                $"The password must be {MinPasswordLength} to {MaxPasswordLength} characters.");
+                $"A platform password must be at least {MinPasswordLength} characters.");
             return 2;
         }
 
