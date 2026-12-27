@@ -6,6 +6,17 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// A maintenance command runs instead of the web host: no listener, no seed, no
+// migration. `migrate` and `purge` need the schema owner's connection and are the only
+// things that do; `platform create-admin` is how the first administrator exists at all.
+var commandExit = await MaintenanceCli.TryRunAsync(
+    args, builder.Configuration, builder.Environment, Console.In, Console.Out);
+if (commandExit is not null)
+{
+    return commandExit.Value;
+}
+
+
 // A deployment that is missing a setting stops here, not on its first request.
 StartupRequirements.Validate(builder.Configuration, builder.Environment);
 
@@ -58,15 +69,6 @@ builder.Services.AddBdaeyPlatform(builder.Configuration, builder.Environment);
 builder.Services.AddExceptionHandler<TenantDatabaseUnavailableExceptionHandler>();
 builder.Services.AddProblemDetails();
 
-// A maintenance command runs instead of the web host: no listener, no seed, no
-// migration. `migrate` and `purge` need the schema owner's connection and are the only
-// things that do; `platform create-admin` is how the first administrator exists at all.
-var commandExit = await MaintenanceCli.TryRunAsync(
-    args, builder.Configuration, builder.Environment, Console.In, Console.Out);
-if (commandExit is not null)
-{
-    return commandExit.Value;
-}
 
 var app = builder.Build();
 

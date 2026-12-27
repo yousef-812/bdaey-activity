@@ -29,7 +29,14 @@ if [ "$existing" != "0" ]; then
   exit 3
 fi
 
-# Ownership is dropped because the roles may differ; privileges are restored,
-# which is what puts row level security and the grants back.
-pg_restore --no-owner --exit-on-error --dbname "$PGDATABASE" "$dump"
+if [ "$(psql --no-psqlrc --tuples-only --no-align --command 'select current_setting(''is_superuser'')')" != "on" ]; then
+  echo "Refusing to restore: ownership is restored too, so this must run as a superuser." >&2
+  echo "Connect as postgres (or another superuser) after 01-roles.sh has created the roles." >&2
+  exit 4
+fi
+
+# Ownership and privileges are both restored: a table whose owner is wrong cannot be
+# altered by the role that owns it, and the grants are what puts row level security back.
+# That needs a superuser, and the roles from 01-roles.sh must already exist.
+pg_restore --exit-on-error --dbname "$PGDATABASE" "$dump"
 echo "Restored $dump into $PGDATABASE."

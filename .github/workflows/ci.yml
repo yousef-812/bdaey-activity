@@ -113,6 +113,28 @@ jobs:
           compare "grants" "select count(*) from information_schema.role_table_grants where grantee in ('bdaey_app', 'bdaey_platform')"
           compare "migrations" "select count(*) from \"__EFMigrationsHistory\""
 
+      - name: Every table has its owner back
+        run: |
+          set -euo pipefail
+          owners() {
+            local database="$1" strays
+            strays=$(psql -X -t -A -d "$database" -c "select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind in ('r', 'p') and c.relowner <> (select oid from pg_roles where rolname = 'bdaey_owner')")
+            echo "$database: $strays table(s) not owned by bdaey_owner"
+            if [ "$strays" != "0" ]; then
+              echo "::error::$database has $strays table(s) owned by the wrong role"
+              exit 1
+            fi
+          }
+          owners bdaey
+          owners bdaey_restored
+
+      - name: The restored database can still be migrated
+        run: |
+          set -euo pipefail
+          PGDATABASE=bdaey_restored ASPNETCORE_ENVIRONMENT=Production \
+            ConnectionStrings__Migrations="Host=localhost;Port=5432;Database=bdaey_restored;Username=bdaey_owner;Password=owner_test" \
+            dotnet apps/api/bin/Release/net10.0/Bdaey.Api.dll migrate
+
       - name: The restore refuses a database that is not empty
         run: |
           set -euo pipefail
@@ -121,6 +143,53 @@ jobs:
             exit 1
           fi
           echo "Refused, as it should."
+
+  prod-stack:
+    name: production compose starts
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Start the production stack with generated secrets
+        run: |
+          set -euo pipefail
+          mkdir -p docker/proxy/certs
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+            -keyout docker/proxy/certs/server.key -out docker/proxy/certs/server.crt \
+            -subj "/CN=example.com" >/dev/null 2>&1
+          cat > "$RUNNER_TEMP/prod.env" <<EOF
+          POSTGRES_USER=postgres
+          POSTGRES_PASSWORD=$(openssl rand -hex 24)
+          POSTGRES_DB=bdaey
+          BDAEY_OWNER_PASSWORD=$(openssl rand -hex 24)
+          BDAEY_APP_PASSWORD=$(openssl rand -hex 24)
+          BDAEY_PLATFORM_PASSWORD=$(openssl rand -hex 24)
+          BDAEY_CSRF_KEY=$(openssl rand -hex 32)
+          BDAEY_SECRETS_KEY=$(openssl rand -hex 32)
+          BDAEY_PLATFORM_HOST=admin.localhost
+          BDAEY_KNOWN_PROXIES=172.28.0.10
+          EOF
+          docker compose --env-file "$RUNNER_TEMP/prod.env" -f docker-compose.prod.yml up -d --build
+
+      - name: The migrate container ran, the purge ran once, and the api listens
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 60); do
+            docker compose --env-file "$RUNNER_TEMP/prod.env" -f docker-compose.prod.yml logs --no-color api 2>/dev/null | grep -q "Now listening on" && break
+            sleep 5
+          done
+          docker compose --env-file "$RUNNER_TEMP/prod.env" -f docker-compose.prod.yml logs --no-color migrate | tee "$RUNNER_TEMP/migrate.log"
+          grep -q "Migrations applied." "$RUNNER_TEMP/migrate.log"
+          docker compose --env-file "$RUNNER_TEMP/prod.env" -f docker-compose.prod.yml logs --no-color purge | tee "$RUNNER_TEMP/purge.log"
+          grep -q "Purged" "$RUNNER_TEMP/purge.log"
+          docker compose --env-file "$RUNNER_TEMP/prod.env" -f docker-compose.prod.yml logs --no-color api | tee "$RUNNER_TEMP/api.log"
+          grep -q "Now listening on" "$RUNNER_TEMP/api.log"
+
+      - name: Tear down
+        if: always()
+        run: docker compose --env-file "$RUNNER_TEMP/prod.env" -f docker-compose.prod.yml down -v
+
 
   docker:
     name: docker compose build

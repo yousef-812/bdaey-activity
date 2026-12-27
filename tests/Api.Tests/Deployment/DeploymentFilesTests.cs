@@ -60,6 +60,27 @@ public sealed class DeploymentFilesTests
     }
 
     [Fact]
+    public void Production_Purges_Daily_And_Trusts_Only_The_Proxy()
+    {
+        var compose = ReadRepositoryFile("docker-compose.prod.yml");
+
+        // The purge left the web process and nothing called it: the compose file has to run
+        // it, with the owner credential it needs, on its own daily schedule.
+        var purge = ServiceBlock(compose, "purge");
+        Assert.Contains("purge", purge, StringComparison.Ordinal);
+        Assert.Contains("sleep 86400", purge, StringComparison.Ordinal);
+        Assert.Contains("ConnectionStrings__Migrations", purge, StringComparison.Ordinal);
+        Assert.Contains("bdaey_owner", purge, StringComparison.Ordinal);
+
+        // Forwarded headers are trusted from one address only, so the proxy has to have a
+        // fixed one, and a deployment that leaves the setting empty stops instead of
+        // refusing every login behind the proxy.
+        Assert.Contains("${BDAEY_KNOWN_PROXIES:?", compose, StringComparison.Ordinal);
+        Assert.Contains("subnet: 172.28.0.0/16", compose, StringComparison.Ordinal);
+        Assert.Contains("ipv4_address: 172.28.0.10", compose, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_Backup_And_Restore_Scripts_Exist_And_Refuse_Unsafe_Restores()
     {
         var backup = ReadRepositoryFile("scripts/backup.sh");
@@ -72,9 +93,14 @@ public sealed class DeploymentFilesTests
         Assert.Contains("information_schema.tables", restore, StringComparison.Ordinal);
         Assert.Contains("Refusing to restore", restore, StringComparison.Ordinal);
 
-        // The backup keeps privileges: without them a restored database is unprotected.
-        Assert.Contains("pg_dump --format=custom --no-owner --file", backup, StringComparison.Ordinal);
+        // The backup keeps privileges and ownership: without the grants a restored database
+        // is unprotected, and a table restored under the wrong owner cannot be altered by
+        // the role that owns it.
+        Assert.Contains("pg_dump --format=custom --file", backup, StringComparison.Ordinal);
         Assert.DoesNotContain("--no-privileges", backup, StringComparison.Ordinal);
+        Assert.DoesNotContain("--no-owner", backup, StringComparison.Ordinal);
+        Assert.DoesNotContain("--no-owner", restore, StringComparison.Ordinal);
+        Assert.Contains("is_superuser", restore, StringComparison.Ordinal);
     }
 
     /// <summary>

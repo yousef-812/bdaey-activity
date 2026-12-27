@@ -22,9 +22,10 @@ roles="$directory/bdaey-roles-$stamp.sql"
 
 # Custom format: compressed, and restorable table by table. Privileges are kept: the
 # grants are half of what protects the data, and a dump without them restores a database
-# where every role can read everything. Ownership is not kept, because the restore may
-# land in a cluster with different role names.
-pg_dump --format=custom --no-owner --file "$database"
+# where every role can read everything. Ownership is kept too: a table restored under the
+# wrong owner cannot be altered by the role that owns it, so the restore runs as a
+# superuser after 01-roles.sh has created the roles.
+pg_dump --format=custom --file "$database"
 
 # Roles carry the grants' meaning: a restore into a fresh cluster needs them.
 pg_dumpall --roles-only --no-role-passwords --file "$roles"
