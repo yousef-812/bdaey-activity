@@ -22,12 +22,32 @@ public static class AuditActions
 
     /// <summary>An owner clearing a lockout.</summary>
     public const string UserUnlocked = "user.unlocked";
+
+    public const string CategoryCreated = "catalog.category_created";
+
+    public const string CategoryUpdated = "catalog.category_updated";
+
+    public const string ProductCreated = "catalog.product_created";
+
+    public const string ProductUpdated = "catalog.product_updated";
+
+    public const string VariantUpdated = "catalog.variant_updated";
+
+    public const string ImageAdded = "catalog.image_added";
+
+    public const string ImageRemoved = "catalog.image_removed";
+
+    public const string ProductsImported = "catalog.products_imported";
 }
 
 /// <summary>What an audit row points at.</summary>
 public static class AuditTargets
 {
     public const string User = "user";
+
+    public const string Category = "category";
+
+    public const string Product = "product";
 }
 
 /// <summary>Claim types this application adds to the authenticated principal.</summary>

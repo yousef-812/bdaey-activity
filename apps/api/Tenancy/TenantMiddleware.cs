@@ -49,6 +49,13 @@ public sealed class TenantMiddleware
     private static readonly string[] AnonymousPaths = ["/", "/health", "/ready"];
 
     /// <summary>
+    /// Paths that are not the tenant API at all. A product image is addressed by its key,
+    /// not by the tenant: it needs no tenant, no session and no database, and resolving one
+    /// here would make every image load a tenant lookup.
+    /// </summary>
+    private static readonly string[] AnonymousPrefixes = ["/images/"];
+
+    /// <summary>
     /// Upper bound for the commit itself. The commit is the point of no return,
     /// so it must not wait forever on a stuck database, and it must not be
     /// cancellable by the client.
@@ -308,7 +315,9 @@ public sealed class TenantMiddleware
         HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method);
 
     private static bool IsAnonymous(PathString path) =>
-        AnonymousPaths.Any(candidate => string.Equals(candidate, path, StringComparison.Ordinal));
+        AnonymousPaths.Any(candidate => string.Equals(candidate, path, StringComparison.Ordinal))
+        || AnonymousPrefixes.Any(prefix =>
+            path.StartsWithSegments(prefix.TrimEnd('/'), StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Resolves the host to its tenant in one round trip: the id and the status

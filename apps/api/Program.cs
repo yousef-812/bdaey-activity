@@ -1,4 +1,5 @@
 using Bdaey.Api;
+using Bdaey.Api.Catalog;
 using Bdaey.Api.Identity;
 using Bdaey.Api.Platform;
 using Bdaey.Api.Tenancy;
@@ -55,6 +56,14 @@ builder.Services.AddScoped<AppDbContext>(services =>
     context.Database.UseTransaction(session.Transaction);
     return context;
 });
+
+// The catalog: categories, products, variants, images and the CSV import. The image
+// storage is bound to local disk for development; production binds an object store.
+builder.Services.AddSingleton<IObjectStorage, LocalDiskObjectStorage>();
+builder.Services.AddScoped<CategoryStore>();
+builder.Services.AddScoped<ProductStore>();
+builder.Services.AddScoped<ImageStore>();
+builder.Services.AddScoped<ProductImporter>();
 
 // Identity: password hashing, session authentication, deny-by-default authorization,
 // the login rate limiter and the forwarded-header rules the limiter depends on.
@@ -137,6 +146,7 @@ app.MapGet("/", () => "Hello from bdaey API").AllowAnonymous();
 app.MapTenancyEndpoints();
 app.MapIdentityEndpoints();
 app.MapUserEndpoints();
+app.MapCatalogEndpoints();
 app.MapPlatformEndpoints();
 
 app.Run();

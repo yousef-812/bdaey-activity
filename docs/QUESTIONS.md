@@ -97,3 +97,57 @@ Anything that needs the owner's word is listed as an open question.
   SELECT on the columns it reads, so without it the stamp fails with "permission denied
   for table". What the platform can read is a SHA-256 hash it cannot invert, and only for
   a tenant whose context it has already set.
+
+## CATALOG part 1
+
+### Decisions taken where the spec left a choice
+
+- **`catalog:manage` is the owner's alone.** The spec names the permission and the roles
+  for `catalog:read` (all) and `catalog:cost` (owner), and leaves manage open. A price is
+  the shop's money, so manage sits with the owner, and a cashier reads the catalog and
+  changes nothing. The role matrix in the tests pins this down.
+- **A category is deactivated, never deleted.** The DELETE grant list is options, links
+  and images, so `categories` has no DELETE. A category that is no longer offered sets
+  `is_active = false`, which is also what a product pointing at it needs in order to keep
+  a readable name. The same reasoning covers products (archived) and variants and costs
+  (updated in place).
+- **A variant's cost lives in `variant_costs` and is read only when the caller holds
+  `catalog:cost`.** No read that builds a product list touches the table at all, and the
+  serializer omits nulls, so a cashier's product has no `cost` key rather than a null one.
+  A caller without the permission who sends a cost is refused, not silently ignored.
+- **Options and variants are replaced as a whole when a PATCH sends them.** A PATCH that
+  sends only a name leaves them alone; a PATCH that sends `options` or `variants` replaces
+  both, because a variant's meaning is its combination of values and half a replacement is
+  not a state the shop can sell from. The product's `version` guards either shape.
+- **The version also moves when an image is added or removed, and when a variant changes.**
+  Two people editing different parts of one product still collide, which is what a version
+  on the product is for.
+- **The import is an upsert.** A product is found by its slug and a variant by its SKU, so
+  importing the same file twice updates instead of duplicating. A SKU that already belongs
+  to another product is a row error, not a move.
+- **The import's `cost` column needs `catalog:cost`.** A file that carries costs imported
+  by someone without it is refused whole rather than imported with the costs dropped: a
+  silently missing cost is worse than a refused file.
+- **Image dimensions come from the file headers** (PNG IHDR, JPEG SOF, WebP VP8/VP8L/VP8X)
+  rather than from decoding the image. That keeps the build free of an image library, which
+  is what "no new dependencies" requires, and the numbers are what the storefront needs for
+  a layout. The bytes are still validated as a real image before anything is stored.
+- **An unreadable cursor starts from the top.** `GET /api/products?cursor=` with a value
+  this build did not issue is treated as no cursor. The alternative - a 400 - is stricter,
+  and is the change to make if a client ever pages with a cursor from another version.
+- **Images are served by key, without a session or a tenant.** `GET /images/{key}` is the
+  one path outside the tenant pipeline: the key is the address, it is server generated, and
+  it is validated against the exact shape the catalog writes before it becomes a path. The
+  development implementation is local disk; production binds an object store to the same
+  `IObjectStorage` interface. If a shop ever needs private images, this is the endpoint to
+  put behind a session and a tenant check.
+
+### One known gap
+
+- **An image object can be orphaned, a row cannot dangle.** The row is inserted first and
+  the bytes written after it, both inside the request's transaction. If the write throws,
+  the transaction rolls back and neither exists; if the commit fails after a successful
+  write, the object stays on disk with no row. That is the harmless direction - a stray
+  object costs storage and is never served, because nothing points at it - and it is
+  written here rather than hidden. A periodic sweep of the storage root against
+  `product_images` is the fix when billing starts to care.
