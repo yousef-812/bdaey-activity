@@ -1,3 +1,5 @@
+using Bdaey.Api.Identity;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Bdaey.Api.Tenancy;
@@ -62,8 +64,12 @@ public static class MaintenanceCli
             return 2;
         }
 
+        // The development seed hashes an owner's password, so it needs the same hasher
+        // the application registers. Without it the seed fails with "no service for
+        // IPasswordHasher<User>" — which is exactly what the container did.
         var services = new ServiceCollection()
             .AddLogging(builder => builder.AddSimpleConsole(options => options.SingleLine = true))
+            .AddSingleton<IPasswordHasher<User>>(_ => new PasswordHasher<User>())
             .BuildServiceProvider();
 
         await MigrationsRunner.ApplyAsync(services, configuration);
