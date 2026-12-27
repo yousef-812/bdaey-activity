@@ -29,7 +29,7 @@ if [ "$existing" != "0" ]; then
   exit 3
 fi
 
-if [ "$(psql --no-psqlrc --tuples-only --no-align --command 'select current_setting(''is_superuser'')')" != "on" ]; then
+if [ "$(psql --no-psqlrc --tuples-only --no-align --command 'select rolsuper from pg_roles where rolname = current_user')" != "t" ]; then
   echo "Refusing to restore: ownership is restored too, so this must run as a superuser." >&2
   echo "Connect as postgres (or another superuser) after 01-roles.sh has created the roles." >&2
   exit 4

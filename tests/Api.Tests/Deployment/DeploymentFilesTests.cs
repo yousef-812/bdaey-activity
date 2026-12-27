@@ -100,7 +100,7 @@ public sealed class DeploymentFilesTests
         Assert.DoesNotContain("--no-privileges", backup, StringComparison.Ordinal);
         Assert.DoesNotContain("--no-owner", backup, StringComparison.Ordinal);
         Assert.DoesNotContain("--no-owner", restore, StringComparison.Ordinal);
-        Assert.Contains("is_superuser", restore, StringComparison.Ordinal);
+        Assert.Contains("rolsuper", restore, StringComparison.Ordinal);
     }
 
     /// <summary>
