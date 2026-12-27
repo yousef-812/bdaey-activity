@@ -1,9 +1,13 @@
+using Bdaey.Api;
 using Bdaey.Api.Identity;
 using Bdaey.Api.Platform;
 using Bdaey.Api.Tenancy;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// A deployment that is missing a setting stops here, not on its first request.
+StartupRequirements.Validate(builder.Configuration, builder.Environment);
 
 // Tenant plumbing: one session (connection + transaction) per request, resolved
 // from the Host by TenantMiddleware before any endpoint runs.
@@ -14,10 +18,11 @@ builder.Services.AddScoped<ITenantContext>(services => services.GetRequiredServi
 // is serialized. This is what keeps a GET from holding a connection for its duration.
 builder.Services.AddScoped<TenantDb>();
 
-// The daily cleanup of expired sessions and reset tokens. It runs as the schema owner
-// and says so loudly when that connection is not configured.
+// The cleanup of expired sessions and reset tokens. It is not a hosted service: it needs
+// the schema owner's connection, and the web process no longer holds one. `dotnet
+// Bdaey.Api.dll purge` runs it from the daily job; the registration stays so the tests can
+// call it directly.
 builder.Services.AddSingleton<ExpiredDataPurger>();
-builder.Services.AddHostedService(services => services.GetRequiredService<ExpiredDataPurger>());
 builder.Services.AddScoped<AppDbContext>(services =>
 {
     var session = services.GetRequiredService<TenantSession>();
@@ -54,24 +59,16 @@ builder.Services.AddExceptionHandler<TenantDatabaseUnavailableExceptionHandler>(
 builder.Services.AddProblemDetails();
 
 // A maintenance command runs instead of the web host: no listener, no seed, no
-// migration. `platform create-admin` is how the first administrator exists at all.
-var commandExit = await PlatformCli.TryRunAsync(args, builder.Configuration, Console.In, Console.Out);
+// migration. `migrate` and `purge` need the schema owner's connection and are the only
+// things that do; `platform create-admin` is how the first administrator exists at all.
+var commandExit = await MaintenanceCli.TryRunAsync(
+    args, builder.Configuration, builder.Environment, Console.In, Console.Out);
 if (commandExit is not null)
 {
     return commandExit.Value;
 }
 
 var app = builder.Build();
-
-// Schema first: runs with the migrations connection string (table owner).
-// The api migrates itself at startup, which is only safe while it runs as a
-// single replica: two replicas starting together would race the same migration
-// and one of them would fail. Before the api scales out, this call has to move
-// into its own one-shot migrate job that runs before the replicas start.
-await MigrationsRunner.ApplyAsync(app.Services);
-
-// Then development data, if BDAEY_SEED_DEV=1 and this is Development.
-await DevSeedRunner.ApplyAsync(app.Services);
 
 if (app.Services.GetRequiredService<SecretsKey>().UsedDevelopmentDefault)
 {
@@ -107,6 +104,9 @@ if (TrustedProxies.IsConfigured(app.Configuration))
     app.UseForwardedHeaders();
 }
 
+// Headers first, so even a rejected request carries them.
+app.UseMiddleware<SecurityHeadersMiddleware>();
+
 app.UseExceptionHandler();
 app.UseRouting();
 app.UseRateLimiter();
@@ -124,6 +124,11 @@ app.UseAuthorization();
 // greeting, the tenancy host probe CI depends on, and login itself (mapped with its
 // own AllowAnonymous in IdentityEndpoints). Everything else needs a session.
 app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+
+// Readiness: the process is up and the database answers, and it says which migration the
+// schema is at. A deploy that has not run `migrate` yet is visible here rather than as a
+// 500 on the first request.
+app.MapGet("/ready", ReadinessEndpoint.CheckAsync).AllowAnonymous();
 
 app.MapGet("/", () => "Hello from bdaey API").AllowAnonymous();
 

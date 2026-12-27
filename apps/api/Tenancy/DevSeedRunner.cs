@@ -44,10 +44,12 @@ public static class DevSeedRunner
         (SuspendedId, Guid.Parse("c0000000-0000-0000-0000-000000000003"), "owner@suspended.localhost"),
     ];
 
-    public static async Task ApplyAsync(IServiceProvider services, CancellationToken cancellationToken = default)
+    public static async Task ApplyAsync(
+        IServiceProvider services,
+        IConfiguration configuration,
+        IHostEnvironment environment,
+        CancellationToken cancellationToken = default)
     {
-        var configuration = services.GetRequiredService<IConfiguration>();
-        var environment = services.GetRequiredService<IHostEnvironment>();
         var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("DevSeedRunner");
 
         // Refuse to run anywhere but Development. This writes development passwords,

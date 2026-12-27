@@ -46,7 +46,7 @@ public sealed class TenantMiddleware
     /// Platform-level endpoints that run without a tenant. Anonymous endpoints
     /// are listed here explicitly and reviewed; everything else requires a tenant.
     /// </summary>
-    private static readonly string[] AnonymousPaths = ["/", "/health"];
+    private static readonly string[] AnonymousPaths = ["/", "/health", "/ready"];
 
     /// <summary>
     /// Upper bound for the commit itself. The commit is the point of no return,
