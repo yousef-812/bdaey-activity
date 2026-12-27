@@ -1143,7 +1143,9 @@ namespace Bdaey.Api.Migrations
                         .HasDatabaseName("ux_password_reset_tokens_tenant_id_token_hash");
 
                     b.HasIndex("TenantId", "UserId")
-                        .HasDatabaseName("ix_password_reset_tokens_tenant_id_user_id");
+                        .IsUnique()
+                        .HasDatabaseName("ix_password_reset_tokens_tenant_id_user_id")
+                        .HasFilter("used_at is null");
 
                     b.ToTable("password_reset_tokens", null, t =>
                         {

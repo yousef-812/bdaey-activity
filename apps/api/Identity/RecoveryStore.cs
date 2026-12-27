@@ -68,10 +68,14 @@ public sealed class RecoveryStore
                 await using (var exists = connection.CreateCommand())
                 {
                     exists.Transaction = transaction;
-                    exists.CommandText = "select count(*) from users where tenant_id = @tenantId and id = @id";
+                    // The row lock, not just a look: two issues for one user take turns, so the
+                    // second voids the first one's token before it inserts its own, and the
+                    // partial unique index never has two live rows to refuse.
+                    exists.CommandText =
+                        "select 1 from users where tenant_id = @tenantId and id = @id for update";
                     exists.Parameters.AddWithValue("@tenantId", _session.TenantId);
                     exists.Parameters.AddWithValue("@id", userId);
-                    if (Convert.ToInt32(await exists.ExecuteScalarAsync(ct)) == 0)
+                    if (await exists.ExecuteScalarAsync(ct) is null)
                     {
                         return null;
                     }

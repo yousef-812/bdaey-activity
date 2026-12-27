@@ -166,6 +166,12 @@ public static class IdentityServiceCollectionExtensions
         var storeQuoteLimit = configuration.GetValue("Storefront:QuoteRateLimitPer10Minutes", 120);
         var storeTrackLimit = configuration.GetValue("Storefront:TrackRateLimitPer10Minutes", 60);
 
+        // The recovery limit is a setting for the same reason: one address runs a whole class
+        // of recovery tests, so the class raises it deliberately. The production figure stays
+        // the default, and one test sets a small budget of its own to prove the limiter still
+        // answers 429 at the boundary.
+        var resetLimit = configuration.GetValue("Identity:ResetRateLimitPer15Minutes", ResetPermitLimit);
+
         services.AddRateLimiter(options =>
         {
             // An empty body: the limiter says nothing about the account behind the IP.
@@ -206,7 +212,7 @@ public static class IdentityServiceCollectionExtensions
                     partitionKey: $"reset|{httpContext.Connection.RemoteIpAddress}",
                     factory: _ => new FixedWindowRateLimiterOptions
                     {
-                        PermitLimit = ResetPermitLimit,
+                        PermitLimit = resetLimit,
                         Window = ResetWindow,
                         QueueLimit = 0,
                     }));

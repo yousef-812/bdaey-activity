@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
 using Bdaey.Api.Tenancy;
 using Bdaey.Api.Tests.Platform;
 using Bdaey.Api.Tests.Tenancy;
@@ -15,8 +16,26 @@ namespace Bdaey.Api.Tests.Identity;
 /// person who can see and end only their own sessions, and a purge that removes only
 /// what has expired, in every tenant.
 /// </summary>
+/// <summary>
+/// The recovery tests' own factory. The reset limiter is a setting, and this class sends more
+/// reset requests from one address than a real client would, so it raises the budget here
+/// instead of changing the production default for every caller.
+/// </summary>
+public sealed class RecoveryApiFactory : TenancyApiFactory
+{
+    public RecoveryApiFactory(TenancyFixture fixture) : base(fixture)
+    {
+    }
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        builder.UseSetting("Identity:ResetRateLimitPer15Minutes", "1000");
+    }
+}
+
 [Collection(TenancyCollection.Name)]
-public sealed class RecoveryTests : IClassFixture<TenancyApiFactory>
+public sealed class RecoveryTests : IClassFixture<RecoveryApiFactory>
 {
     private const string ResetPath = "/api/auth/reset";
     private const string SessionsPath = "/api/auth/sessions";
@@ -30,9 +49,9 @@ public sealed class RecoveryTests : IClassFixture<TenancyApiFactory>
     private const string ChosenPassword = "the password the user chose";
 
     private readonly TenancyFixture _fixture;
-    private readonly TenancyApiFactory _factory;
+    private readonly RecoveryApiFactory _factory;
 
-    public RecoveryTests(TenancyFixture fixture, TenancyApiFactory factory)
+    public RecoveryTests(TenancyFixture fixture, RecoveryApiFactory factory)
     {
         _fixture = fixture;
         _factory = factory;
@@ -83,6 +102,54 @@ public sealed class RecoveryTests : IClassFixture<TenancyApiFactory>
 
         Assert.Single(responses, response => response.StatusCode == HttpStatusCode.NoContent);
         Assert.Single(responses, response => response.StatusCode == HttpStatusCode.BadRequest);
+    }
+
+
+    [Fact]
+    public async Task Two_Parallel_Issues_Leave_One_Usable_Link()
+    {
+        var owner = await LoginAsync(TenancyFixture.HostA, TenancyFixture.AcmeOwnerEmail);
+        var email = UniqueEmail("parallel-issue");
+        var userId = await CreateUserAsync(owner, email);
+
+        // Two administrators asking at the same moment. Without the row lock on the user,
+        // neither request sees the other's row and the account ends up with two live links.
+        var links = await Task.WhenAll(
+            CreateResetLinkAsync(TenancyFixture.TenantA, userId),
+            CreateResetLinkAsync(TenancyFixture.TenantA, userId));
+
+        var anonymous = AuthTestClient.Create(_factory, TenancyFixture.HostA);
+        var responses = new List<HttpResponseMessage>();
+        foreach (var link in links)
+        {
+            responses.Add(await anonymous.PostJsonAsync(
+                ResetPath, new { token = TokenFrom(link), newPassword = NewPassword }, withCsrf: false));
+        }
+
+        Assert.Single(responses, response => response.StatusCode == HttpStatusCode.NoContent);
+        Assert.Single(responses, response => response.StatusCode == HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task The_Reset_Limit_Answers_429_At_Its_Boundary()
+    {
+        // Its own instance with a small budget, so this covers the limiter itself rather than
+        // the class's raised figure: two attempts per window, and the third is refused before
+        // it reaches the endpoint.
+        using var strict = _factory.WithWebHostBuilder(builder =>
+            builder.UseSetting("Identity:ResetRateLimitPer15Minutes", "2"));
+
+        var statuses = new List<HttpStatusCode>();
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var client = AuthTestClient.Create(strict, TenancyFixture.HostA);
+            statuses.Add((await client.PostJsonAsync(
+                ResetPath,
+                new { token = "not-a-real-token", newPassword = NewPassword },
+                withCsrf: false)).StatusCode);
+        }
+
+        Assert.Contains(HttpStatusCode.TooManyRequests, statuses);
     }
 
     [Fact]

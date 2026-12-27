@@ -275,6 +275,13 @@ public DbSet<ServicePrice> ServicePrices => Set<ServicePrice>();
             e.Property(t => t.CreatedByPlatform).HasColumnName("created_by_platform").HasDefaultValue(false);
             e.Property(t => t.ExpiresAt).HasColumnName("expires_at");
             e.Property(t => t.UsedAt).HasColumnName("used_at");
+            // One unused token per user. Two administrators asking for a link at the same
+            // moment must not leave two working links, and this partial index is what makes
+            // the database refuse the second one.
+            e.HasIndex(t => new { t.TenantId, t.UserId })
+                .HasFilter("used_at is null")
+                .IsUnique()
+                .HasDatabaseName("ux_password_reset_tokens_one_unused");
             e.Property(t => t.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
             // Composite, so a token row can only ever point at a user of its own tenant.
             e.HasOne<User>()
