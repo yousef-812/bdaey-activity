@@ -27,13 +27,30 @@ services:
       timeout: 5s
       retries: 10
 
+  # The only service with the schema owner's password. It migrates once and exits; the api
+  # starts only after it has succeeded. The same shape as docker-compose.prod.yml, so the
+  # development stack exercises the production startup order.
+  migrate:
+    build:
+      context: ./apps/api
+    entrypoint: ["dotnet", "Bdaey.Api.dll", "migrate"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      BDAEY_SEED_DEV: ${BDAEY_SEED_DEV:-1}
+      BDAEY_SEED_DEV_PASSWORD: ${BDAEY_SEED_DEV_PASSWORD:-bdaey_dev_password}
+      ConnectionStrings__Migrations: Host=postgres;Port=5432;Database=${POSTGRES_DB:-bdaey};Username=bdaey_owner;Password=${BDAEY_OWNER_PASSWORD:-bdaey_owner_dev}
+
   api:
     build:
       context: ./apps/api
     restart: unless-stopped
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       # Development seed: 1 creates the Acme, Globex and Suspended Co tenants at
@@ -49,8 +66,8 @@ services:
       # Proxies allowed to set X-Forwarded-For and X-Forwarded-Proto. Empty means
       # none is trusted and both headers are ignored. Staging must set it.
       BDAEY_KNOWN_PROXIES: ${BDAEY_KNOWN_PROXIES:-}
-      # Owner runs migrations at startup; the app user serves every request.
-      ConnectionStrings__Migrations: Host=postgres;Port=5432;Database=${POSTGRES_DB:-bdaey};Username=bdaey_owner;Password=${BDAEY_OWNER_PASSWORD:-bdaey_owner_dev}
+      # The app user serves every request. There is no owner connection here: the migrate
+      # service above holds it, and the api refuses to start without App and Platform.
       ConnectionStrings__App: Host=postgres;Port=5432;Database=${POSTGRES_DB:-bdaey};Username=bdaey_app;Password=${BDAEY_APP_PASSWORD:-bdaey_app_dev}
       # The platform administration: its own role, its own connection string, and the
       # host it answers on. The api still holds the owner string here because it
