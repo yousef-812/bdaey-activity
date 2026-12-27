@@ -462,7 +462,7 @@ public class AppDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
             e.HasOne<ProductVariant>().WithMany()
                 .HasForeignKey(s => new { s.TenantId, s.VariantId })
-                .OnDelete(DeleteBehavior.Cascade);
+                .OnDelete(DeleteBehavior.NoAction);
             e.HasIndex(s => new { s.TenantId, s.VariantId }).HasDatabaseName("ix_stock_tenant_id_variant_id");
         });
 
@@ -494,7 +494,7 @@ public class AppDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
             e.HasOne<ProductVariant>().WithMany()
                 .HasForeignKey(m => new { m.TenantId, m.VariantId })
-                .OnDelete(DeleteBehavior.Cascade);
+                .OnDelete(DeleteBehavior.NoAction);
             e.HasIndex(m => new { m.TenantId, m.CreatedAt, m.Id }).HasDatabaseName("ix_stock_movements_tenant_id_created_at");
             e.HasIndex(m => new { m.TenantId, m.BranchId, m.VariantId }).HasDatabaseName("ix_stock_movements_tenant_id_branch_id_variant_id");
         });
@@ -524,7 +524,7 @@ public class AppDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
             e.HasOne<ProductVariant>().WithMany()
                 .HasForeignKey(r => new { r.TenantId, r.VariantId })
-                .OnDelete(DeleteBehavior.Cascade);
+                .OnDelete(DeleteBehavior.NoAction);
             e.HasIndex(r => new { r.TenantId, r.Status }).HasDatabaseName("ix_reservations_tenant_id_status");
         });
 
@@ -562,7 +562,7 @@ public class AppDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
             e.HasOne<ProductVariant>().WithMany()
                 .HasForeignKey(l => new { l.TenantId, l.VariantId })
-                .OnDelete(DeleteBehavior.Cascade);
+                .OnDelete(DeleteBehavior.NoAction);
         });
 
         modelBuilder.Entity<Transfer>(e =>
@@ -607,7 +607,7 @@ public class AppDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
             e.HasOne<ProductVariant>().WithMany()
                 .HasForeignKey(l => new { l.TenantId, l.VariantId })
-                .OnDelete(DeleteBehavior.Cascade);
+                .OnDelete(DeleteBehavior.NoAction);
         });
 
         modelBuilder.Entity<StockCount>(e =>
@@ -644,7 +644,7 @@ public class AppDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
             e.HasOne<ProductVariant>().WithMany()
                 .HasForeignKey(l => new { l.TenantId, l.VariantId })
-                .OnDelete(DeleteBehavior.Cascade);
+                .OnDelete(DeleteBehavior.NoAction);
             e.HasIndex(l => new { l.TenantId, l.CountId, l.VariantId }).IsUnique()
                 .HasDatabaseName("ux_stock_count_lines_tenant_id_count_id_variant_id");
         });

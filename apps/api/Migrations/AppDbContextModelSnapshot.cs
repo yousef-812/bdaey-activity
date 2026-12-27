@@ -1670,7 +1670,7 @@ namespace Bdaey.Api.Migrations
                     b.HasOne("Bdaey.Api.Catalog.ProductVariant", null)
                         .WithMany()
                         .HasForeignKey("TenantId", "VariantId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
                 });
 
@@ -1685,7 +1685,7 @@ namespace Bdaey.Api.Migrations
                     b.HasOne("Bdaey.Api.Catalog.ProductVariant", null)
                         .WithMany()
                         .HasForeignKey("TenantId", "VariantId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
                 });
 
@@ -1700,7 +1700,7 @@ namespace Bdaey.Api.Migrations
                     b.HasOne("Bdaey.Api.Catalog.ProductVariant", null)
                         .WithMany()
                         .HasForeignKey("TenantId", "VariantId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
                 });
 
@@ -1724,7 +1724,7 @@ namespace Bdaey.Api.Migrations
                     b.HasOne("Bdaey.Api.Catalog.ProductVariant", null)
                         .WithMany()
                         .HasForeignKey("TenantId", "VariantId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
                 });
 
@@ -1739,7 +1739,7 @@ namespace Bdaey.Api.Migrations
                     b.HasOne("Bdaey.Api.Catalog.ProductVariant", null)
                         .WithMany()
                         .HasForeignKey("TenantId", "VariantId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
                 });
 
@@ -1769,7 +1769,7 @@ namespace Bdaey.Api.Migrations
                     b.HasOne("Bdaey.Api.Catalog.ProductVariant", null)
                         .WithMany()
                         .HasForeignKey("TenantId", "VariantId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
                 });
 
