@@ -67,6 +67,17 @@ Anything that needs the owner's word is listed as an open question.
 - **No tenant deletion, and no way for a platform administrator to open a tenant session**:
   suspension is the offline switch, and impersonation is not in the product.
 
+- **One failure budget and one lock cover both sign-in steps.** A wrong password and a
+  wrong code count toward the same five failures, and the lock is checked before either
+  step reads its input, so alternating between them cannot buy extra attempts. The step is
+  consumed by a conditional UPDATE on the admin row, so two requests that arrive together
+  queue on that row and recheck the lock and the count instead of both proceeding.
+- **A fifth failure on the password step still grants a session and sets the lock**, so
+  the code step is then refused until the lock expires. This fails closed and is
+  deliberate: the alternative is to refuse a correct password because of earlier wrong
+  codes, which locks out the person being attacked. A password-only session reaches
+  nothing beyond the second-factor endpoints, so the cost of that edge is a wait.
+
 ## 3.4 recovery and session control (station `recovery`)
 
 - **The purge runs with the migrations connection, not the app connection.** The spec

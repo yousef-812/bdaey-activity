@@ -1,3 +1,4 @@
+using System;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -13,6 +14,10 @@ namespace Bdaey.Api.Migrations
             migrationBuilder.DropColumn(
                 name: "totp_failed_count",
                 table: "platform_admins");
+
+            migrationBuilder.DropColumn(
+                name: "totp_locked_until",
+                table: "platform_admins");
         }
 
         /// <inheritdoc />
@@ -24,6 +29,12 @@ namespace Bdaey.Api.Migrations
                 type: "integer",
                 nullable: false,
                 defaultValue: 0);
+
+            migrationBuilder.AddColumn<DateTime>(
+                name: "totp_locked_until",
+                table: "platform_admins",
+                type: "timestamp with time zone",
+                nullable: true);
         }
     }
 }
