@@ -89,7 +89,10 @@ END
 -- only role that has it. It gets SELECT and nothing else.
 GRANT USAGE ON schema public TO bdaey_backup;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO bdaey_backup;
+GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO bdaey_backup;
 ALTER DEFAULT PRIVILEGES FOR ROLE bdaey_owner IN SCHEMA public
   GRANT SELECT ON TABLES TO bdaey_backup;
+ALTER DEFAULT PRIVILEGES FOR ROLE bdaey_owner IN SCHEMA public
+  GRANT SELECT ON SEQUENCES TO bdaey_backup;
 SQL
 fi

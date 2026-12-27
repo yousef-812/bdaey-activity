@@ -198,6 +198,7 @@ jobs:
           BDAEY_OWNER_PASSWORD=$(openssl rand -hex 24)
           BDAEY_APP_PASSWORD=$(openssl rand -hex 24)
           BDAEY_PLATFORM_PASSWORD=$(openssl rand -hex 24)
+          BDAEY_BACKUP_PASSWORD=$(openssl rand -hex 24)
           BDAEY_CSRF_KEY=$(openssl rand -hex 32)
           BDAEY_SECRETS_KEY=$(openssl rand -hex 32)
           BDAEY_PLATFORM_HOST=admin.localhost

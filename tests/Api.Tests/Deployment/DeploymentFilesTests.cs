@@ -46,6 +46,7 @@ public sealed class DeploymentFilesTests
                  {
                      "POSTGRES_PASSWORD", "BDAEY_OWNER_PASSWORD", "BDAEY_APP_PASSWORD",
                      "BDAEY_PLATFORM_PASSWORD", "BDAEY_CSRF_KEY", "BDAEY_SECRETS_KEY", "BDAEY_PLATFORM_HOST",
+                     "BDAEY_BACKUP_PASSWORD",
                  })
         {
             Assert.Contains($"${{{secret}:?", compose, StringComparison.Ordinal);
