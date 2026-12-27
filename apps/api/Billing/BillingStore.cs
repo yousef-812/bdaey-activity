@@ -26,9 +26,19 @@ public sealed class BillingStore
             {
                 await using var command = connection.CreateCommand();
                 command.Transaction = transaction;
+                // The price a shop sees is the version in force today, never a column on the
+                // service: a scheduled change must not show up before its month starts.
                 command.CommandText = """
-                    select code, name, monthly_price, yearly_price, is_active
-                    from services order by code
+                    select s.code, s.name, p.monthly_price, p.yearly_price, s.is_active
+                    from services s
+                    left join lateral (
+                        select monthly_price, yearly_price
+                        from service_prices
+                        where service_code = s.code and effective_month <= date_trunc('month', now())::date
+                        order by effective_month desc
+                        limit 1
+                    ) p on true
+                    order by s.code
                     """;
 
                 var rows = new List<ServiceView>();
@@ -50,8 +60,6 @@ public sealed class BillingStore
     public Task<ServiceView> UpsertServiceAsync(
         string code,
         string name,
-        decimal? monthlyPrice,
-        decimal? yearlyPrice,
         bool isActive,
         Guid? actorAdminId,
         CancellationToken cancellationToken) =>
@@ -61,33 +69,31 @@ public sealed class BillingStore
                 await using (var command = connection.CreateCommand())
                 {
                     command.Transaction = transaction;
+                    // A service is a name and whether it is offered. What it costs is a version
+                    // in service_prices, with a month, set through the price endpoints.
                     command.CommandText = """
-                        insert into services (code, name, monthly_price, yearly_price, is_active)
-                        values (@code, @name, @monthly, @yearly, @active)
+                        insert into services (code, name, is_active)
+                        values (@code, @name, @active)
                         on conflict (code) do update
                         set name = excluded.name,
-                            monthly_price = excluded.monthly_price,
-                            yearly_price = excluded.yearly_price,
                             is_active = excluded.is_active
-                        returning code, name, monthly_price, yearly_price, is_active
+                        returning code, name, is_active
                         """;
                     command.Parameters.AddWithValue("@code", code);
                     command.Parameters.AddWithValue("@name", name);
-                    command.Parameters.AddWithValue("@monthly", (object?)monthlyPrice ?? DBNull.Value);
-                    command.Parameters.AddWithValue("@yearly", (object?)yearlyPrice ?? DBNull.Value);
                     command.Parameters.AddWithValue("@active", isActive);
 
                     await using var reader = await command.ExecuteReaderAsync(ct);
                     await reader.ReadAsync(ct);
                     var view = new ServiceView(
                         reader.GetString(0), reader.GetString(1),
-                        reader.IsDBNull(2) ? null : reader.GetDecimal(2),
-                        reader.IsDBNull(3) ? null : reader.GetDecimal(3),
-                        reader.GetBoolean(4));
+                        null,
+                        null,
+                        reader.GetBoolean(2));
                     await reader.DisposeAsync();
 
                     await AuditAsync(connection, transaction, actorAdminId, "billing.service_saved", null,
-                        new { code, name, monthlyPrice, yearlyPrice, isActive }, ct);
+                        new { code, name, isActive }, ct);
                     return view;
                 }
             },

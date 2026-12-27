@@ -81,6 +81,8 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<BillingStore>();
 builder.Services.AddScoped<AccountStore>();
 builder.Services.AddScoped<OverdueJob>();
+builder.Services.AddScoped<PriceStore>();
+builder.Services.AddScoped<PriceNoticeJob>();
 
 // Identity: password hashing, session authentication, deny-by-default authorization,
 // the login rate limiter and the forwarded-header rules the limiter depends on.
@@ -170,6 +172,7 @@ app.MapStorefrontEndpoints();
 app.MapPlatformEndpoints();
 app.MapBillingEndpoints();
 app.MapAccountEndpoints();
+app.MapBillingPricingEndpoints();
 
 app.Run();
 return 0;

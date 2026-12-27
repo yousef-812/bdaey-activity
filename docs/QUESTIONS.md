@@ -210,3 +210,26 @@ Anything that needs the owner's word is listed as an open question.
 - **Expired reservations are not swept.** `expires_at` is recorded and honoured by nothing
   yet: a hold that expires stays counted as reserved until it is released or consumed. The
   expiry job belongs with the POS station, where the timeout has a meaning.
+### Billing: prices, versions and notices
+
+- **A price is a row per service per month, not a column.** `services` no longer carries a
+  price at all; `service_prices` holds the monthly and yearly figure, the month it takes
+  effect, who set it and when. The price in force on a date is the newest version whose month
+  has started, so an invoice can be priced from the version that was in force when its period
+  started and never changes afterwards.
+- **An effective month in the past is refused**, and so is a second version for the same
+  service and month. Both are 400/409 rather than an update: a price change that reached
+  backwards would rewrite what a shop was already told, and a silent replace would let two
+  administrators overwrite each other.
+- **The notice is part of the change.** Creating a future version writes one notice per active
+  tenant in the same transaction, and the reminder job writes one more exactly a month before
+  the effective month. The unique index on (tenant, kind, version) is what makes a second run
+  a no-op, so the reminder cannot go out twice.
+- **Notices are rows, not a broadcast.** Each one belongs to a tenant and carries a channel
+  column that is `in_app` today; an email channel is another value and another sender, not a
+  change to the rule. The tenant reads them at `/api/account/notifications` and the platform
+  sees the delivery state at `/api/platform/notifications`.
+- **Only a platform administrator can set a price.** The platform has one role today - the
+  administrator created by `platform create-admin` - so "the owner" and "a platform
+  administrator" are the same set for now; when platform roles arrive, this is the endpoint
+  that needs the narrower check.

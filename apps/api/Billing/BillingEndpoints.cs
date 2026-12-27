@@ -77,16 +77,9 @@ public static class BillingEndpoints
             return Results.BadRequest(new { error = "name is required" });
         }
 
-        if (request.MonthlyPrice is < 0 or null && request.YearlyPrice is < 0)
-        {
-            return Results.BadRequest(new { error = "a price cannot be negative" });
-        }
-
         var view = await store.UpsertServiceAsync(
             trimmed,
             request.Name.Trim(),
-            Money(request.MonthlyPrice),
-            Money(request.YearlyPrice),
             request.IsActive ?? true,
             CurrentAdminId(context),
             ct);
@@ -152,6 +145,7 @@ public static class BillingEndpoints
     private static async Task<IResult> CreateInvoiceAsync(
         HttpContext context,
         BillingStore store,
+        PriceStore prices,
         InvoiceInput request,
         CancellationToken ct)
     {
@@ -160,9 +154,41 @@ public static class BillingEndpoints
             return rejected;
         }
 
-        if (request.Lines is null || request.Lines.Count == 0)
+        // A service invoice is priced from the version in force when its period starts, never
+        // from the current row: an invoice that has been issued must not move when a price does.
+        List<InvoiceLine>? priced = null;
+        if (!string.IsNullOrWhiteSpace(request.ServiceCode))
         {
-            return Results.BadRequest(new { error = "an invoice needs at least one line" });
+            var start = request.PeriodStart ?? DateTime.UtcNow;
+            var version = await prices.InForceAsync(
+                request.ServiceCode!.Trim(), DateOnly.FromDateTime(start), ct);
+            if (version is null)
+            {
+                return Results.BadRequest(new { error = "no price is in force for that service on that date" });
+            }
+
+            var amount = string.Equals(request.Cycle, SubscriptionCycles.Yearly, StringComparison.Ordinal)
+                ? version.YearlyPrice
+                : version.MonthlyPrice;
+            if (amount is null)
+            {
+                return Results.BadRequest(new { error = "that price version has no figure for that cycle" });
+            }
+
+            priced = [new InvoiceLine($"{request.ServiceCode} {request.Cycle} {version.EffectiveMonth:yyyy-MM}", amount.Value)];
+        }
+
+        if (priced is null && (request.Lines is null || request.Lines.Count == 0))
+        {
+            return Results.BadRequest(new { error = "an invoice needs at least one line, or a service and a cycle" });
+        }
+
+        if (priced is not null)
+        {
+            var pricedDueAt = request.DueAt ?? DateTime.UtcNow.AddDays(14);
+            var pricedView = await store.CreateInvoiceAsync(
+                request.SubjectTenantId, priced, pricedDueAt, CurrentAdminId(context), ct);
+            return Results.Json(pricedView, Json, statusCode: StatusCodes.Status201Created);
         }
 
         if (request.Lines.Count > 50)
@@ -449,11 +475,11 @@ public static class BillingEndpoints
     private static Guid? CurrentAdminId(HttpContext context) =>
         Guid.TryParse(context.User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
 
-    private sealed record ServiceInput(string Name, decimal? MonthlyPrice, decimal? YearlyPrice, bool? IsActive);
+    private sealed record ServiceInput(string Name, bool? IsActive);
 
     private sealed record SubscriptionInput(string Cycle, string Status, DateTime PeriodStart, DateTime PeriodEnd);
 
-    private sealed record InvoiceInput(Guid SubjectTenantId, List<InvoiceLine> Lines, DateTime? DueAt);
+    private sealed record InvoiceInput(Guid SubjectTenantId, List<InvoiceLine>? Lines, DateTime? DueAt, string? ServiceCode, string? Cycle, DateTime? PeriodStart);
 
     private sealed record PaymentInput(string Method, string Reference, decimal Amount);
 

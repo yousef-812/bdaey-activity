@@ -138,6 +138,54 @@ public sealed class AccountStore
             },
             cancellationToken);
 
+    public Task<List<NotificationView>> ListNotificationsAsync(CancellationToken cancellationToken) =>
+        RunAsync(
+            async (connection, transaction, tenantId, ct) =>
+            {
+                await using var command = connection.CreateCommand();
+                command.Transaction = transaction;
+                command.CommandText = """
+                    select id, subject_tenant_id, kind, channel, service_code, effective_month, body, created_at, read_at
+                    from notifications
+                    where subject_tenant_id = @tenant
+                    order by created_at desc
+                    limit 200
+                    """;
+                command.Parameters.AddWithValue("@tenant", tenantId);
+
+                var rows = new List<NotificationView>();
+                await using var reader = await command.ExecuteReaderAsync(ct);
+                while (await reader.ReadAsync(ct))
+                {
+                    rows.Add(new NotificationView(
+                        reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2), reader.GetString(3),
+                        reader.IsDBNull(4) ? null : reader.GetString(4),
+                        reader.IsDBNull(5) ? null : reader.GetFieldValue<DateOnly>(5),
+                        reader.GetString(6), reader.GetDateTime(7),
+                        reader.IsDBNull(8) ? null : reader.GetDateTime(8)));
+                }
+
+                return rows;
+            },
+            cancellationToken);
+
+    /// <summary>Marks one of this shop's own notices as read. Another shop's id changes nothing.</summary>
+    public Task<bool> MarkNotificationReadAsync(Guid notificationId, CancellationToken cancellationToken) =>
+        RunAsync(
+            async (connection, transaction, tenantId, ct) =>
+            {
+                await using var command = connection.CreateCommand();
+                command.Transaction = transaction;
+                command.CommandText = """
+                    update notifications set read_at = now()
+                    where id = @id and subject_tenant_id = @tenant and read_at is null
+                    """;
+                command.Parameters.AddWithValue("@id", notificationId);
+                command.Parameters.AddWithValue("@tenant", tenantId);
+                return await command.ExecuteNonQueryAsync(ct) == 1;
+            },
+            cancellationToken);
+
     /// <summary>
     /// One ticket and its messages, or null when the id is not this shop's. The tenant is part
     /// of the lookup, so another shop's id answers exactly like an id that does not exist.

@@ -12,11 +12,6 @@ public class Service
 
     public required string Name { get; set; }
 
-    /// <summary>What one month costs, or null when the owner has not set a price.</summary>
-    public decimal? MonthlyPrice { get; set; }
-
-    /// <summary>What one year costs, or null. A yearly price is never derived from the monthly one.</summary>
-    public decimal? YearlyPrice { get; set; }
 
     public bool IsActive { get; set; }
 

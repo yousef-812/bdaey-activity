@@ -887,16 +887,14 @@ public class AppDbContext : DbContext
             e.ToTable("services", table =>
             {
                 table.HasCheckConstraint("CK_services_code", "code <> ''");
-                table.HasCheckConstraint("CK_services_prices", "monthly_price >= 0 AND yearly_price >= 0");
             });
             e.HasKey(s => s.Code);
             e.Property(s => s.Code).HasColumnName("code").HasMaxLength(50).IsRequired();
             e.Property(s => s.Name).HasColumnName("name").HasMaxLength(200).IsRequired();
-            e.Property(s => s.MonthlyPrice).HasColumnName("monthly_price").HasColumnType("numeric(12,2)");
-            e.Property(s => s.YearlyPrice).HasColumnName("yearly_price").HasColumnType("numeric(12,2)");
             e.Property(s => s.IsActive).HasColumnName("is_active").HasDefaultValue(true);
             e.Property(s => s.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
         });
+
 
         modelBuilder.Entity<Subscription>(e =>
         {

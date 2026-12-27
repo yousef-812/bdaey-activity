@@ -240,27 +240,17 @@ namespace Bdaey.Api.Migrations
                         .HasDefaultValue(true)
                         .HasColumnName("is_active");
 
-                    b.Property<decimal?>("MonthlyPrice")
-                        .HasColumnType("numeric(12,2)")
-                        .HasColumnName("monthly_price");
-
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("name");
 
-                    b.Property<decimal?>("YearlyPrice")
-                        .HasColumnType("numeric(12,2)")
-                        .HasColumnName("yearly_price");
-
                     b.HasKey("Code");
 
                     b.ToTable("services", null, t =>
                         {
                             t.HasCheckConstraint("CK_services_code", "code <> ''");
-
-                            t.HasCheckConstraint("CK_services_prices", "monthly_price >= 0 AND yearly_price >= 0");
                         });
                 });
 

@@ -30,8 +30,20 @@ public static class AccountEndpoints
         account.MapGet("/tickets/{id:guid}", GetTicketAsync);
         account.MapPost("/tickets", CreateTicketAsync);
         account.MapPost("/tickets/{id:guid}/messages", AddMessageAsync);
+        account.MapGet("/notifications", ListNotificationsAsync);
+        account.MapPost("/notifications/{id:guid}/read", ReadNotificationAsync);
 
         return endpoints;
+    }
+
+    private static async Task<IResult> ListNotificationsAsync(AccountStore store, CancellationToken ct) =>
+        Results.Json(await store.ListNotificationsAsync(ct), Json);
+
+    private static async Task<IResult> ReadNotificationAsync(
+        Guid id, AccountStore store, CancellationToken ct)
+    {
+        var marked = await store.MarkNotificationReadAsync(id, ct);
+        return marked ? Results.NoContent() : Results.NotFound(new { error = "no such notification" });
     }
 
     private static async Task<IResult> ListServicesAsync(AccountStore store, CancellationToken ct) =>
