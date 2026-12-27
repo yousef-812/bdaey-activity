@@ -166,7 +166,7 @@ public sealed class ProductStore
                 }
 
                 var written = await WriteOptionsAndVariantsAsync(
-                    connection, transaction, productId, input, includeCost, ct);
+                    connection, transaction, productId, input, [], includeCost, ct);
                 if (written is not null)
                 {
                     return CatalogWriteResult<ProductRecord>.Rejected(written);
@@ -267,13 +267,20 @@ public sealed class ProductStore
 
                 // Options and variants are replaced as a whole only when the caller sent
                 // them; a PATCH that changes the name leaves them alone.
+                // Options and variants are replaced only when the caller sent them; a PATCH
+                // that changes the name leaves them alone.
                 if (input.Options is not null || input.Variants is not null)
                 {
+                    var replaceOptions = input.Options is not null;
+
                     var merged = new ProductInput(
                         input.NameAr, input.NameEn, input.Slug, input.DescriptionAr, input.DescriptionEn,
                         status, input.CategoryId ?? current.CategoryId,
                         input.Options ?? ToOptionInputs(current.Options),
-                        input.Variants ?? ToVariantInputs(current.Variants),
+                        input.Variants
+                            ?? (replaceOptions
+                                ? ToVariantInputsWithSelection(current.Options, current.Variants)
+                                : ToVariantInputs(current.Variants)),
                         input.Version);
 
                     var replaceProblem = Validate(merged, requireAll: true);
@@ -282,10 +289,18 @@ public sealed class ProductStore
                         return CatalogWriteResult<ProductRecord>.Rejected(replaceProblem);
                     }
 
-                    await DeleteOptionsAndVariantsAsync(connection, transaction, id, ct);
+                    // The options are the disposable half: when they are being replaced, their
+                    // values go, and every variant link to them goes with the values. The
+                    // variants themselves are never deleted: their ids are what stock rows,
+                    // receipts and order lines point at, and the application role has no DELETE
+                    // on that table at all.
+                    if (replaceOptions)
+                    {
+                        await DeleteOptionsAsync(connection, transaction, id, ct);
+                    }
 
                     var written = await WriteOptionsAndVariantsAsync(
-                        connection, transaction, id, merged, includeCost, ct);
+                        connection, transaction, id, replaceOptions ? merged : merged with { Options = null }, current.Variants, includeCost, ct);
                     if (written is not null)
                     {
                         return CatalogWriteResult<ProductRecord>.Rejected(written);
@@ -695,6 +710,7 @@ public sealed class ProductStore
         NpgsqlTransaction transaction,
         Guid productId,
         ProductInput input,
+        List<VariantRecord> existing,
         bool includeCost,
         CancellationToken cancellationToken)
     {
@@ -740,11 +756,31 @@ public sealed class ProductStore
             }
         }
 
+        // A variant the caller names by id, or by the sku it already has, is updated where it
+        // stands: the id survives, and so does everything that points at it.
+        var byId = existing.ToDictionary(variant => variant.Id);
+        var bySku = existing.ToDictionary(variant => variant.Sku, StringComparer.OrdinalIgnoreCase);
+        var kept = new HashSet<Guid>();
+
         foreach (var variant in input.Variants ?? [])
         {
-            var variantId = Guid.NewGuid();
-            await using (var insert = connection.CreateCommand())
+            VariantRecord? match = null;
+            if (variant.Id is { } namedId && byId.TryGetValue(namedId, out var idMatch))
             {
+                match = idMatch;
+            }
+            else if (CatalogRules.Trimmed(variant.Sku) is { } sku && bySku.TryGetValue(sku, out var skuMatch))
+            {
+                match = skuMatch;
+            }
+
+            var variantId = match?.Id ?? Guid.NewGuid();
+            var skuValue = CatalogRules.Trimmed(variant.Sku)!;
+            var isActive = variant.IsActive ?? true;
+
+            if (match is null)
+            {
+                await using var insert = connection.CreateCommand();
                 insert.Transaction = transaction;
                 insert.CommandText = """
                     insert into variants (tenant_id, id, product_id, sku, barcode, price,
@@ -754,14 +790,36 @@ public sealed class ProductStore
                 insert.Parameters.AddWithValue("@tenantId", _session.TenantId);
                 insert.Parameters.AddWithValue("@id", variantId);
                 insert.Parameters.AddWithValue("@productId", productId);
-                insert.Parameters.AddWithValue("@sku", CatalogRules.Trimmed(variant.Sku)!);
+                insert.Parameters.AddWithValue("@sku", skuValue);
                 insert.Parameters.AddWithValue("@barcode", (object?)CatalogRules.Trimmed(variant.Barcode) ?? DBNull.Value);
                 insert.Parameters.AddWithValue("@price", variant.Price ?? 0m);
                 insert.Parameters.AddWithValue("@compareAtPrice", (object?)variant.CompareAtPrice ?? DBNull.Value);
-                insert.Parameters.AddWithValue("@isActive", variant.IsActive ?? true);
+                insert.Parameters.AddWithValue("@isActive", isActive);
                 await insert.ExecuteNonQueryAsync(cancellationToken);
             }
+            else
+            {
+                await using var update = connection.CreateCommand();
+                update.Transaction = transaction;
+                update.CommandText = """
+                    update variants
+                    set sku = @sku, barcode = @barcode, price = @price,
+                        compare_at_price = @compareAtPrice, is_active = @isActive
+                    where tenant_id = @tenantId and id = @id
+                    """;
+                update.Parameters.AddWithValue("@tenantId", _session.TenantId);
+                update.Parameters.AddWithValue("@id", variantId);
+                update.Parameters.AddWithValue("@sku", skuValue);
+                update.Parameters.AddWithValue("@barcode", (object?)CatalogRules.Trimmed(variant.Barcode) ?? DBNull.Value);
+                update.Parameters.AddWithValue("@price", variant.Price ?? match.Price);
+                update.Parameters.AddWithValue("@compareAtPrice", (object?)variant.CompareAtPrice ?? DBNull.Value);
+                update.Parameters.AddWithValue("@isActive", isActive);
+                await update.ExecuteNonQueryAsync(cancellationToken);
+            }
 
+            kept.Add(variantId);
+
+            var picked = new List<Guid>();
             if (variant.Selection is { } selection)
             {
                 foreach (var pick in selection)
@@ -771,15 +829,40 @@ public sealed class ProductStore
                         return "every variant must pick one value of every option";
                     }
 
-                    await InsertLinkAsync(connection, transaction, variantId, valueId, cancellationToken);
+                    picked.Add(valueId);
                 }
             }
             else if (variant.OptionValueIds is { Count: > 0 } ids)
             {
-                foreach (var valueId in ids)
-                {
-                    await InsertLinkAsync(connection, transaction, variantId, valueId, cancellationToken);
-                }
+                picked.AddRange(ids);
+            }
+
+            if (match is not null)
+            {
+                // A variant that keeps its row has its links rewritten from what the caller
+                // sent, so the old ones go first: the same link twice is a key violation, and
+                // the caller's list is the whole truth about what this variant sells.
+                await using var clear = connection.CreateCommand();
+                clear.Transaction = transaction;
+                clear.CommandText = "delete from variant_option_values where tenant_id = @tenantId and variant_id = @id";
+                clear.Parameters.AddWithValue("@tenantId", _session.TenantId);
+                clear.Parameters.AddWithValue("@id", variantId);
+                await clear.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            foreach (var valueId in picked)
+            {
+                await InsertLinkAsync(connection, transaction, variantId, valueId, cancellationToken);
+            }
+
+            // One value per option, of this product, and a combination no other live variant of
+            // it already holds. This runs for a create and for a replace alike, so the same
+            // rules answer whether the product is new or being edited.
+            var selectionProblem = await CheckSelectionAsync(
+                connection, transaction, productId, picked, variantId, cancellationToken);
+            if (selectionProblem is not null)
+            {
+                return selectionProblem;
             }
 
             if (variant.Cost is { } cost)
@@ -794,43 +877,60 @@ public sealed class ProductStore
                     return "cost must not be negative";
                 }
 
-                await using var insert = connection.CreateCommand();
-                insert.Transaction = transaction;
-                insert.CommandText = """
+                await using var costCommand = connection.CreateCommand();
+                costCommand.Transaction = transaction;
+                costCommand.CommandText = """
                     insert into variant_costs (tenant_id, variant_id, cost)
                     values (@tenantId, @variantId, @cost)
+                    on conflict (tenant_id, variant_id) do update set cost = excluded.cost
                     """;
-                insert.Parameters.AddWithValue("@tenantId", _session.TenantId);
-                insert.Parameters.AddWithValue("@variantId", variantId);
-                insert.Parameters.AddWithValue("@cost", cost);
-                await insert.ExecuteNonQueryAsync(cancellationToken);
+                costCommand.Parameters.AddWithValue("@tenantId", _session.TenantId);
+                costCommand.Parameters.AddWithValue("@variantId", variantId);
+                costCommand.Parameters.AddWithValue("@cost", cost);
+                await costCommand.ExecuteNonQueryAsync(cancellationToken);
             }
+        }
+
+        // Whatever the caller left out is retired, never removed: the product stops offering
+        // it, the row and every reference to it stay, and it can be brought back later.
+        foreach (var variant in existing)
+        {
+            if (kept.Contains(variant.Id))
+            {
+                continue;
+            }
+
+            await using var retire = connection.CreateCommand();
+            retire.Transaction = transaction;
+            retire.CommandText = """
+                update variants set is_active = false
+                where tenant_id = @tenantId and id = @id and is_active
+                """;
+            retire.Parameters.AddWithValue("@tenantId", _session.TenantId);
+            retire.Parameters.AddWithValue("@id", variant.Id);
+            await retire.ExecuteNonQueryAsync(cancellationToken);
         }
 
         return null;
     }
 
-    private async Task DeleteOptionsAndVariantsAsync(
+    /// <summary>
+    /// The options are the disposable half of a product: replacing them replaces their values,
+    /// and the variant links to those values go with them. Called only when the caller actually
+    /// sent new options.
+    /// </summary>
+    private async Task DeleteOptionsAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         Guid productId,
         CancellationToken cancellationToken)
     {
-        // The links and the costs go with them: every reference is a composite key with
-        // ON DELETE CASCADE, so no orphan can survive a replace.
-        foreach (var sql in new[]
-                 {
-                     "delete from product_options where tenant_id = @tenantId and product_id = @productId",
-                     "delete from variants where tenant_id = @tenantId and product_id = @productId",
-                 })
-        {
-            await using var command = connection.CreateCommand();
-            command.Transaction = transaction;
-            command.CommandText = sql;
-            command.Parameters.AddWithValue("@tenantId", _session.TenantId);
-            command.Parameters.AddWithValue("@productId", productId);
-            await command.ExecuteNonQueryAsync(cancellationToken);
-        }
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "delete from product_options where tenant_id = @tenantId and product_id = @productId";
+        command.Parameters.AddWithValue("@tenantId", _session.TenantId);
+        command.Parameters.AddWithValue("@productId", productId);
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     /// <summary>
@@ -939,14 +1039,36 @@ public sealed class ProductStore
             return "every variant must pick one value of every option";
         }
 
-        // The combination has to be free: the same set of values on another variant of
-        // this product is the same sellable thing twice.
+        return await CheckCombinationAsync(
+            connection, transaction, _session.TenantId, productId, optionValueIds, exceptVariantId, cancellationToken);
+    }
+
+    /// <summary>
+    /// The combination has to be free: the same set of values on another live variant of this
+    /// product is the same sellable thing twice. A retired variant does not count - the shop no
+    /// longer offers it, and it must be able to bring a combination back. Shared with the CSV
+    /// import, which is another way of saying the same thing about the same product.
+    /// </summary>
+    internal static async Task<string?> CheckCombinationAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid tenantId,
+        Guid productId,
+        List<Guid> optionValueIds,
+        Guid? exceptVariantId,
+        CancellationToken cancellationToken)
+    {
+        if (optionValueIds.Count == 0)
+        {
+            return null;
+        }
+
         await using var clash = connection.CreateCommand();
         clash.Transaction = transaction;
         clash.CommandText = """
             select count(*)
             from variants v
-            where v.tenant_id = @tenantId and v.product_id = @productId
+            where v.tenant_id = @tenantId and v.product_id = @productId and v.is_active
               and (@exceptId::uuid is null or v.id <> @exceptId::uuid)
               and (select count(*) from variant_option_values l
                     where l.tenant_id = v.tenant_id and l.variant_id = v.id
@@ -954,7 +1076,7 @@ public sealed class ProductStore
               and (select count(*) from variant_option_values l
                     where l.tenant_id = v.tenant_id and l.variant_id = v.id) = @idsCount
             """;
-        clash.Parameters.AddWithValue("@tenantId", _session.TenantId);
+        clash.Parameters.AddWithValue("@tenantId", tenantId);
         clash.Parameters.AddWithValue("@productId", productId);
         clash.Parameters.AddWithValue("@exceptId", (object?)exceptVariantId ?? DBNull.Value);
         clash.Parameters.AddWithValue("@ids", optionValueIds.ToArray());
@@ -1418,6 +1540,42 @@ public sealed class ProductStore
                 variant.Id, variant.Sku, variant.Barcode, variant.Price, variant.CompareAtPrice,
                 variant.IsActive, variant.OptionValueIds, null, variant.Cost))
             .ToList();
+
+    /// <summary>
+    /// The product's own variants as input, with every link turned into a position: which
+    /// option of the product, and which of that option's values. A replace re-creates the
+    /// options, so the ids it is about to write do not exist yet, and a position still says
+    /// exactly which value of which option a variant picked.
+    /// </summary>
+    private static List<VariantInput> ToVariantInputsWithSelection(
+        List<OptionRecord> options, List<VariantRecord> variants)
+    {
+        var ordered = options.OrderBy(option => option.Sort).ToList();
+
+        return variants
+            .Select(variant =>
+            {
+                var selection = new List<VariantSelection>();
+                for (var optionIndex = 0; optionIndex < ordered.Count; optionIndex++)
+                {
+                    var values = ordered[optionIndex].Values.OrderBy(value => value.Sort).ToList();
+                    var valueIndex = values.FindIndex(value => variant.OptionValueIds.Contains(value.Id));
+                    if (valueIndex >= 0)
+                    {
+                        selection.Add(new VariantSelection(optionIndex, valueIndex));
+                    }
+                }
+
+                return new VariantInput(
+                    variant.Id, variant.Sku, variant.Barcode, variant.Price, variant.CompareAtPrice,
+                    variant.IsActive,
+                    variant.OptionValueIds,
+                    selection.Count == variant.OptionValueIds.Count ? selection : null,
+                    variant.Cost);
+            })
+            .ToList();
+    }
+
 
     /// <summary>The cursor is the last row's (updated_at, id), opaque to the caller.</summary>
     private static string EncodeCursor(DateTime updatedAt, Guid id) =>

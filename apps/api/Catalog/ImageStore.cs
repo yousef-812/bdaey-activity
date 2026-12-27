@@ -131,12 +131,15 @@ public sealed class ImageStore
             },
             cancellationToken);
 
-    public Task<CatalogWriteResult<Guid>> RemoveAsync(
+    public async Task<CatalogWriteResult<Guid>> RemoveAsync(
         Guid productId,
         Guid imageId,
         Guid actorUserId,
-        CancellationToken cancellationToken) =>
-        _db.InTenantAsync(
+        CancellationToken cancellationToken)
+    {
+        string? removedKey = null;
+
+        var result = await _db.InTenantAsync(
             async (connection, transaction, ct) =>
             {
                 string? key = null;
@@ -172,8 +175,6 @@ public sealed class ImageStore
                     await delete.ExecuteNonQueryAsync(ct);
                 }
 
-                await _storage.DeleteAsync(key, ct);
-
                 await using (var bump = connection.CreateCommand())
                 {
                     bump.Transaction = transaction;
@@ -189,9 +190,21 @@ public sealed class ImageStore
                 await AuditAsync(connection, transaction, actorUserId, AuditActions.ImageRemoved, productId,
                     new { imageId }, ct);
 
+                removedKey = key;
                 return CatalogWriteResult<Guid>.Ok(imageId);
             },
             cancellationToken);
+
+        if (removedKey is not null)
+        {
+            // The bytes go only once the row is really gone. Deleting first is what leaves a row
+            // pointing at a file that does not exist when the commit then fails; an object left
+            // behind by a failed delete is the harmless half of that trade.
+            _session.AfterCommit(() => _storage.DeleteAsync(removedKey, CancellationToken.None));
+        }
+
+        return result;
+    }
 
     private async Task<int> NextSortAsync(
         NpgsqlConnection connection,

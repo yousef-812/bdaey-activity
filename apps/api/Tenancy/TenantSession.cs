@@ -35,6 +35,26 @@ public sealed class TenantSession : ITenantContext, IAsyncDisposable
 
     /// <summary>The request's own write transaction is attached.</summary>
     public bool HasTransaction => _transaction is not null;
+    private readonly List<Func<Task>> _afterCommit = [];
+
+    /// <summary>
+    /// Work that must not run until this request's transaction has committed: deleting an
+    /// object whose row is being removed is the case. On a rollback nothing here runs, and the
+    /// work is dropped with the scope.
+    /// </summary>
+    public void AfterCommit(Func<Task> work) => _afterCommit.Add(work);
+
+    internal async Task RunAfterCommitAsync()
+    {
+        var pending = _afterCommit.ToList();
+        _afterCommit.Clear();
+
+        foreach (var work in pending)
+        {
+            await work();
+        }
+    }
+
 
     /// <summary>
     /// Explicit opt-in to commit a response the pipeline would otherwise roll back:

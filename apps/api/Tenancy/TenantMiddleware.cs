@@ -276,6 +276,20 @@ public sealed class TenantMiddleware
                     await probe.ExecuteScalarAsync(commitTimeout.Token);
 
                     await session.CommitAsync(commitTimeout.Token);
+
+                    // The commit is real. Anything that was waiting on it - the bytes of a
+                    // deleted image - runs now, and a failure here is logged rather than turned
+                    // into a failed response for work that is already stored.
+                    try
+                    {
+                        await session.RunAfterCommitAsync();
+                    }
+                    catch (Exception afterCommitException)
+                    {
+                        _logger.LogWarning(
+                            afterCommitException,
+                            "After-commit work failed for host '{Host}'.", host);
+                    }
                 }
                 else
                 {

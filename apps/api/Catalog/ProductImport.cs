@@ -308,6 +308,27 @@ public sealed class ProductImporter
                     await link.ExecuteNonQueryAsync(cancellationToken);
                 }
 
+                // The combination has to be free on this product: the import is another way of
+                // saying what a variant sells, so it answers to the same rule as the API. A row
+                // that clashes is undone here, links and all, and reported with its line.
+                var combinationProblem = await ProductStore.CheckCombinationAsync(
+                    connection, transaction, _session.TenantId, productId,
+                    row.ValueIds.Select(key => valueIds[key]).ToList(), variantId, cancellationToken);
+                if (combinationProblem is not null)
+                {
+                    await using (var undo = connection.CreateCommand())
+                    {
+                        undo.Transaction = transaction;
+                        undo.CommandText = "delete from variant_option_values where tenant_id = @tenantId and variant_id = @id";
+                        undo.Parameters.AddWithValue("@tenantId", _session.TenantId);
+                        undo.Parameters.AddWithValue("@id", variantId);
+                        await undo.ExecuteNonQueryAsync(cancellationToken);
+                    }
+
+                    errors.Add(new ImportRowError(row.Line, combinationProblem));
+                    continue;
+                }
+
                 if (row.Cost is { } cost && includeCost)
                 {
                     await using var costCommand = connection.CreateCommand();
