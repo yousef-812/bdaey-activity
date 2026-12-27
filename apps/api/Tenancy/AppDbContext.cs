@@ -873,8 +873,8 @@ public class AppDbContext : DbContext
             e.Property(a => a.LastTotpStep).HasColumnName("last_totp_step");
             e.Property(a => a.FailedLoginCount).HasColumnName("failed_login_count").HasDefaultValue(0);
             e.Property(a => a.LockedUntil).HasColumnName("locked_until");
-            e.Property(a => a.TotpFailedCount).HasColumnName("totp_failed_count").HasDefaultValue(0);
-            e.Property(a => a.TotpLockedUntil).HasColumnName("totp_locked_until");
+
+
             e.Property(a => a.IsActive).HasColumnName("is_active").HasDefaultValue(true);
             e.Property(a => a.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
         });

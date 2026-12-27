@@ -203,22 +203,6 @@ public sealed class PlatformStore
             },
             cancellationToken);
 
-    /// <summary>Clears the failure counter and the lock after a correct password.</summary>
-    public Task RecordSuccessfulPasswordAsync(Guid adminId, CancellationToken cancellationToken) =>
-        _db.WriteAsync(
-            async (connection, transaction, ct) =>
-            {
-                await using var command = connection.CreateCommand();
-                command.Transaction = transaction;
-                command.CommandText = """
-                    update platform_admins
-                    set failed_login_count = 0, locked_until = null
-                    where id = @adminId
-                    """;
-                command.Parameters.AddWithValue("@adminId", adminId);
-                return await command.ExecuteNonQueryAsync(ct);
-            },
-            cancellationToken);
 
     /// <summary>
     /// Takes one attempt from the second step's own budget, before the code is checked.
@@ -237,15 +221,22 @@ public sealed class PlatformStore
                 command.Transaction = transaction;
                 command.CommandText = """
                     update platform_admins
-                    set totp_failed_count = totp_failed_count + 1,
-                        totp_locked_until = case
-                            when totp_failed_count + 1 >= @max then now() + @lockout
-                            else totp_locked_until
+                    set failed_login_count = case
+                            when locked_until is not null and locked_until <= now() then 1
+                            else failed_login_count + 1
+                        end,
+                        locked_until = case
+                            when (case
+                                      when locked_until is not null and locked_until <= now() then 1
+                                      else failed_login_count + 1
+                                  end) >= @max then now() + @lockout
+                            when locked_until <= now() then null
+                            else locked_until
                         end
                     where id = @adminId
-                      and (totp_locked_until is null or totp_locked_until <= now())
-                      and totp_failed_count < @max
-                    returning totp_failed_count
+                      and is_active
+                      and (locked_until is null or locked_until <= now())
+                    returning failed_login_count
                     """;
                 command.Parameters.AddWithValue("@adminId", adminId);
                 command.Parameters.AddWithValue("@max", MaxFailedAttempts);
@@ -263,7 +254,7 @@ public sealed class PlatformStore
                 command.Transaction = transaction;
                 command.CommandText = """
                     update platform_admins
-                    set totp_failed_count = 0, totp_locked_until = null
+                    set failed_login_count = 0, locked_until = null
                     where id = @adminId
                     """;
                 command.Parameters.AddWithValue("@adminId", adminId);
@@ -271,41 +262,7 @@ public sealed class PlatformStore
             },
             cancellationToken);
 
-    /// <summary>True while the second step is locked out.</summary>
-    public Task<bool> IsTotpLockedAsync(Guid adminId, CancellationToken cancellationToken) =>
-        _db.ReadAsync(
-            async (connection, transaction, ct) =>
-            {
-                await using var command = connection.CreateCommand();
-                command.Transaction = transaction;
-                command.CommandText =
-                    "select totp_locked_until is not null and totp_locked_until > now() " +
-                    "from platform_admins where id = @adminId";
-                command.Parameters.AddWithValue("@adminId", adminId);
-                var value = await command.ExecuteScalarAsync(ct);
-                return value is true;
-            },
-            cancellationToken);
 
-    /// <summary>
-    /// True while the account is locked out. The second step checks this too: a lockout
-    /// that only stopped the password step would leave the six-digit code as the cheapest
-    /// thing to guess.
-    /// </summary>
-    public Task<bool> IsLockedAsync(Guid adminId, CancellationToken cancellationToken) =>
-        _db.ReadAsync(
-            async (connection, transaction, ct) =>
-            {
-                await using var command = connection.CreateCommand();
-                command.Transaction = transaction;
-                command.CommandText =
-                    "select locked_until is not null and locked_until > now() " +
-                    "from platform_admins where id = @adminId";
-                command.Parameters.AddWithValue("@adminId", adminId);
-                var value = await command.ExecuteScalarAsync(ct);
-                return value is true;
-            },
-            cancellationToken);
 
     public Task<PlatformTotpState?> ReadTotpStateAsync(Guid adminId, CancellationToken cancellationToken) =>
         _db.ReadAsync(

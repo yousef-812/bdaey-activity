@@ -128,18 +128,14 @@ public sealed class PlatformAuthTests : IClassFixture<TenancyApiFactory>
             HttpStatusCode.Unauthorized,
             (await client.PostJsonAsync(PlatformEndpoints.TotpPath, new { code })).StatusCode);
 
-        // The password is not locked, and that is on purpose: the code has its own counter
-        // and its own lock, so a correct password starts a session that still cannot get
-        // past the second step. Locking the password too would turn five bad codes into a
-        // denial of service against the administrator who owns the account.
+        // The lock is one lock. Five bad codes lock the password step too, because the
+        // counter and the lock are a single pair shared by both steps: an administrator who
+        // cannot produce a code is locked out either way, and letting the password through
+        // would only hand them a session that cannot pass the second step.
         var relogin = PlatformTestClient.Create(_factory);
         Assert.Equal(
-            HttpStatusCode.OK,
-            (await relogin.LoginAsync(email, PlatformAdminSeeder.Password)).StatusCode);
-
-        Assert.Equal(
             HttpStatusCode.Unauthorized,
-            (await relogin.PostJsonAsync(PlatformEndpoints.TotpPath, new { code })).StatusCode);
+            (await relogin.LoginAsync(email, PlatformAdminSeeder.Password)).StatusCode);
     }
 
     [Fact]

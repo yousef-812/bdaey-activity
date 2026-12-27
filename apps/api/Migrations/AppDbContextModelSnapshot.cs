@@ -1289,16 +1289,6 @@ namespace Bdaey.Api.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("totp_confirmed_at");
 
-                    b.Property<int>("TotpFailedCount")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(0)
-                        .HasColumnName("totp_failed_count");
-
-                    b.Property<DateTime?>("TotpLockedUntil")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("totp_locked_until");
-
                     b.Property<byte[]>("TotpSecret")
                         .HasColumnType("bytea")
                         .HasColumnName("totp_secret");

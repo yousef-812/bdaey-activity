@@ -123,7 +123,6 @@ public static class PlatformEndpoints
             return InvalidCredentials();
         }
 
-        await store.RecordSuccessfulPasswordAsync(attempt.AdminId, cancellationToken);
 
         // The password step ends here. The session it creates is worth nothing until a
         // code has been presented: every platform policy except the TOTP steps and

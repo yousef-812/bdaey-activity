@@ -32,15 +32,7 @@ public class PlatformAdmin
 
     public DateTime? LockedUntil { get; set; }
 
-    /// <summary>
-    /// Wrong codes, counted apart from the password's own counter. They are separate on
-    /// purpose: a correct password resets its counter, and if the code shared it, four
-    /// guesses then a fresh login would never lock anything.
-    /// </summary>
-    public int TotpFailedCount { get; set; }
 
-    /// <summary>When the second step stops answering at all. Only a correct code clears it.</summary>
-    public DateTime? TotpLockedUntil { get; set; }
 
     public bool IsActive { get; set; }
 
