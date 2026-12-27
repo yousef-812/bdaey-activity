@@ -35,9 +35,11 @@ namespace Bdaey.Api.Tenancy;
 public sealed class TenantMiddleware
 {
     /// <summary>
-    /// Only active tenants are served today; every other status receives 403
-    /// before a transaction starts. The database currently supports active and
-    /// suspended. Free, read_only and cancelled are not implemented; read_only
+    /// <summary>
+    /// active is served in full. read_only is served for safe methods and the three auth
+    /// writes a locked-out shop still needs; everything else is a 403 that names the state.
+    /// suspended and closed receive 403 before a transaction starts.
+    /// </summary>
     /// is planned to allow reads rather than block access.
     /// </summary>
     private const string ActiveStatus = "active";
@@ -159,18 +161,39 @@ public sealed class TenantMiddleware
         // before BeginTransactionAsync, so a blocked tenant costs no transaction.
         // The client gets the status code and an empty body; the tenant id and
         // its status stay in the server log.
+        // Status gate: the host resolves, but the tenant is not active. Refuse
+        // before BeginTransactionAsync, so a blocked tenant costs no transaction.
+        // The client gets the status code; the tenant id and its status stay in the
+        // server log.
+        //
+        // read_only is the exception: a shop behind on its bill still reads, and can still
+        // log in, log out and change its password. Everything else - every write, the
+        // storefront's orders included - is a 403 that names the state, so the owner can see
+        // why the shop stopped working.
         if (!string.Equals(resolution.Status, ActiveStatus, StringComparison.Ordinal))
         {
-            await connection.DisposeAsync();
+            var readOnly = string.Equals(
+                resolution.Status, Billing.TenantStatuses.ReadOnly, StringComparison.Ordinal);
 
-            await RejectAsync(
-                context, StatusCodes.Status403Forbidden,
-                $"Tenant '{resolution.TenantId}' for host '{host}' has status " +
-                $"'{resolution.Status}'; only '{ActiveStatus}' tenants are served.");
-            return;
+            if (!readOnly || !(IsSafeMethod(context.Request.Method) || IsReadOnlyAllowed(context.Request.Path)))
+            {
+                await connection.DisposeAsync();
+
+                if (readOnly)
+                {
+                    await RejectReadOnlyAsync(context, resolution.TenantId, host);
+                }
+                else
+                {
+                    await RejectAsync(
+                        context, StatusCodes.Status403Forbidden,
+                        $"Tenant '{resolution.TenantId}' for host '{host}' has status " +
+                        $"'{resolution.Status}'; only '{ActiveStatus}' tenants are served.");
+                }
+
+                return;
+            }
         }
-
-        // Safe methods stop here. The tenant is known, so the lookup connection is no
         // longer needed: dispose it, record the tenant, and let the request do its
         // reads in short transactions of its own (TenantDb). No transaction, no
         // connection and no buffered body are held for the length of a read; the
@@ -412,6 +435,38 @@ public sealed class TenantMiddleware
         context.Response.Clear();
         context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
         // Status code only: the failure detail stays in the log.
+    }
+
+    /// <summary>
+    /// The four writes a read-only shop may still make: log in, log out, change the password
+    /// and reset it. Everything else waits until the invoice behind it is paid.
+    /// </summary>
+    private static bool IsReadOnlyAllowed(PathString path) =>
+        path.StartsWithSegments(Identity.IdentityEndpoints.LoginPath, StringComparison.OrdinalIgnoreCase)
+        || path.StartsWithSegments(Identity.IdentityEndpoints.LogoutPath, StringComparison.OrdinalIgnoreCase)
+        || path.StartsWithSegments(Identity.IdentityEndpoints.PasswordPath, StringComparison.OrdinalIgnoreCase)
+        || path.StartsWithSegments(Identity.IdentityEndpoints.ResetPath, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// A write against a read-only shop. Unlike every other rejection this one carries a body:
+    /// the code is what the shop's own screens read to explain themselves.
+    /// </summary>
+    private async Task RejectReadOnlyAsync(HttpContext context, Guid tenantId, string host)
+    {
+        _logger.LogWarning(
+            "Rejecting a write for tenant '{TenantId}' on host '{Host}': the shop is read_only.",
+            tenantId, host);
+
+        if (context.Response.HasStarted)
+        {
+            context.Abort();
+            return;
+        }
+
+        context.Response.Clear();
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        context.Response.ContentType = "application/json";
+        await context.Response.WriteAsync("""{"error":"read_only"}""");
     }
 
     /// <summary>What the host resolved to: the tenant and the status the gate checks.</summary>

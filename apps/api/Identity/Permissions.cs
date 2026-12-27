@@ -38,6 +38,9 @@ public static class Permissions
 
     /// <summary>The shop's face, its delivery fees and its blocklist. Owner only.</summary>
     public const string StoreManage = Storefront.StorefrontPermissions.StoreManage;
+
+    /// <summary>A shop's own account: its services, its invoices, its usage and its tickets. Owner only.</summary>
+    public const string AccountRead = "account:read";
 }
 
 /// <summary>
@@ -58,7 +61,7 @@ public static class RolePermissions
                 Permissions.UsersRead, Permissions.UsersWrite, Permissions.AuditRead,
                 Permissions.CatalogRead, Permissions.CatalogManage, Permissions.CatalogCost,
                 Permissions.InventoryRead, Permissions.InventoryManage, Permissions.InventoryAdjust,
-                Permissions.OrdersRead, Permissions.OrdersManage, Permissions.StoreManage,
+                Permissions.OrdersRead, Permissions.OrdersManage, Permissions.StoreManage, Permissions.AccountRead,
             ],
             [Roles.Cashier] = [Permissions.CatalogRead, Permissions.InventoryRead, Permissions.OrdersRead, Permissions.OrdersManage],
             [Roles.Orders] = [Permissions.CatalogRead, Permissions.InventoryRead, Permissions.OrdersRead],

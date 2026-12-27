@@ -104,6 +104,13 @@ public sealed class TenancyFixture : IAsyncLifetime
           ('globex.test', '22222222-2222-2222-2222-222222222222'),
           ('suspended.test', '33333333-3333-3333-3333-333333333333'),
           ('solo.test', '44444444-4444-4444-4444-444444444444');
+
+        -- The service gate reads these grants: every seeded shop gets every service, so the
+        -- module tests keep exercising their modules and a test that withdraws one starts
+        -- from a shop that has them.
+        INSERT INTO tenant_services (tenant_id, service_code, enabled, quota)
+        SELECT t.id, s.code, true, '{}'::jsonb FROM tenants t CROSS JOIN services s
+        ON CONFLICT (tenant_id, service_code) DO NOTHING;
         """;
 
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder()

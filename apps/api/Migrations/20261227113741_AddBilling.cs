@@ -354,11 +354,56 @@ namespace Bdaey.Api.Migrations
                 $$;
                 """);
 
+            // The invoice number is what a tenant quotes when it pays, so it comes from a
+            // sequence rather than from a count of rows: two invoices issued at once never
+            // share one, and a deleted invoice never reuses a number.
+            migrationBuilder.Sql(
+                """
+                CREATE SEQUENCE IF NOT EXISTS invoice_number_seq START WITH 1000;
+
+                DO $$
+                BEGIN
+                  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'bdaey_platform') THEN
+                    EXECUTE 'GRANT USAGE ON SEQUENCE invoice_number_seq TO bdaey_platform';
+                  END IF;
+                END
+                $$;
+                """);
+
+
+            // The three modules this build sells, with no price: a price is the owner's own
+            // number and nothing here invents one. They exist so that a grant can name them.
+            migrationBuilder.Sql(
+                """
+                INSERT INTO services (code, name, monthly_price, yearly_price, is_active)
+                VALUES ('catalog', 'Catalog', NULL, NULL, true),
+                       ('inventory', 'Inventory', NULL, NULL, true),
+                       ('storefront', 'Storefront', NULL, NULL, true)
+                ON CONFLICT (code) DO NOTHING;
+
+                -- Every shop that already exists keeps working: the schema change grants it what
+                -- it has been using, and the platform withdraws anything it should not have.
+                -- tenant_services is already under FORCE row level security here, so each
+                -- tenant's grant is written with that tenant's own context set.
+                DO $$
+                DECLARE t uuid;
+                BEGIN
+                  FOR t IN SELECT id FROM tenants LOOP
+                    PERFORM set_config('app.tenant_id', t::text, true);
+                    INSERT INTO tenant_services (tenant_id, service_code, enabled, quota)
+                    SELECT t, code, true, '{}'::jsonb FROM services
+                    ON CONFLICT (tenant_id, service_code) DO NOTHING;
+                  END LOOP;
+                END
+                $$;
+                """);
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("DROP SEQUENCE IF EXISTS invoice_number_seq;");
+
             migrationBuilder.DropTable(
                 name: "expenses");
 
