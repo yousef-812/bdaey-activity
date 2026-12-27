@@ -151,3 +151,51 @@ Anything that needs the owner's word is listed as an open question.
   object costs storage and is never served, because nothing points at it - and it is
   written here rather than hidden. A periodic sweep of the storage root against
   `product_images` is the fix when billing starts to care.
+
+## CATALOG part 2 (branches and inventory)
+
+### Decisions taken where the spec left a choice
+
+- **`inventory:manage` and `inventory:adjust` are the owner's alone.** The spec names
+  `inventory.read` for all roles and leaves the other two open. Branches, receipts,
+  transfers, counts and reservations are manage; writing stock off by hand is adjust,
+  separate from manage for the same reason cost is separate from the catalog: it changes
+  the books without a document behind it. The role matrix in the tests pins this down.
+- **Reservations have their own endpoints** (`POST /api/stock/reservations`, and consume
+  and release under it) although the spec's endpoint list did not name them. The outbound
+  rules it does state - a conditional take, and reserved never passing what was available -
+  need a surface to be enforced and tested on, and the POS station will call the same
+  service methods. They sit behind `inventory:manage` until then.
+- **`InventoryService` is the only writer of `stock`,** and every change writes the balance
+  and its movement in one transaction. `stock_movements` has SELECT and INSERT for the app
+  role and nothing else, so the ledger cannot be edited to agree with a wrong balance.
+- **`on_hand` may go negative; `reserved` may not.** A count can find fewer units than the
+  system believed, and an offline sale can take the shelf below zero before anyone records
+  it. `reserved` is what must never be double-sold, so the column carries a check and the
+  updates are conditional.
+- **A count applies by the difference, not by the number.** Each scan records `counted` and
+  `on_hand_at_scan`; applying adjusts by `counted - on_hand_at_scan`. A sale between the
+  scan and the apply therefore stays a sale instead of being quietly undone.
+- **Only a draft transfer can be cancelled.** Once it is sent the goods have physically
+  left one branch; cancelling would be a claim about a shelf nobody has counted.
+- **Running out of stock is a 409, not a 400.** The request was well formed and the answer
+  is that the shop does not have it; a client should not retry a 400, and it should not
+  retry a 409 without new information either.
+- **A branch is deactivated, never deleted** - there is no DELETE grant - and a receipt, a
+  transfer line or a count line is immutable once written. Only the document's status and a
+  count line's scan move.
+- **The platform role gets SELECT and INSERT on `branches`.** Tenant provisioning creates
+  the shop's first branch ("Main", the online one) in the same transaction as the tenant,
+  and nothing else on that table. The migration backfills the same row for tenants that
+  already existed when it ran.
+
+### Known gaps
+
+- **A repeated receipt POST is a new receipt.** There is no idempotency key on receipts
+  yet, so a client that retries a receive after a timeout records the goods twice. The
+  count apply and the transfer transitions are safe from that, because each moves a status
+  conditionally; a receipt is a create. An `Idempotency-Key` header stored per tenant is the
+  fix when the receiving UI ships.
+- **Expired reservations are not swept.** `expires_at` is recorded and honoured by nothing
+  yet: a hold that expires stays counted as reserved until it is released or consumed. The
+  expiry job belongs with the POS station, where the timeout has a meaning.

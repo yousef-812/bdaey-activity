@@ -1,5 +1,6 @@
 using Bdaey.Api;
 using Bdaey.Api.Catalog;
+using Bdaey.Api.Inventory;
 using Bdaey.Api.Identity;
 using Bdaey.Api.Platform;
 using Bdaey.Api.Tenancy;
@@ -64,6 +65,9 @@ builder.Services.AddScoped<CategoryStore>();
 builder.Services.AddScoped<ProductStore>();
 builder.Services.AddScoped<ImageStore>();
 builder.Services.AddScoped<ProductImporter>();
+
+// The inventory: the one writer of stock, and every document that moves it.
+builder.Services.AddScoped<InventoryService>();
 
 // Identity: password hashing, session authentication, deny-by-default authorization,
 // the login rate limiter and the forwarded-header rules the limiter depends on.
@@ -147,6 +151,7 @@ app.MapTenancyEndpoints();
 app.MapIdentityEndpoints();
 app.MapUserEndpoints();
 app.MapCatalogEndpoints();
+app.MapInventoryEndpoints();
 app.MapPlatformEndpoints();
 
 app.Run();
