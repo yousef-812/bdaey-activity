@@ -170,7 +170,11 @@ jobs:
           BDAEY_PLATFORM_HOST=admin.localhost
           BDAEY_KNOWN_PROXIES=172.28.0.10
           EOF
-          docker compose --env-file "$RUNNER_TEMP/prod.env" -f docker-compose.prod.yml up -d --build
+          # The proxy is left out: it publishes 80 and 443, and this job runs beside the
+          # development stack job that uses the same ports. What matters here is that the
+          # migrate container runs and exits cleanly, the purge runs, and the api starts.
+          docker compose --env-file "$RUNNER_TEMP/prod.env" -f docker-compose.prod.yml \
+            up -d --build postgres migrate purge api web dashboard platform
 
       - name: The migrate container ran, the purge ran once, and the api listens
         run: |
