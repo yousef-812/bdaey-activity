@@ -284,3 +284,6 @@ Anything that needs the owner's word is listed as an open question.
   options are Cloudflare R2 (named in CLAUDE.md, but it needs an account and credentials we do
   not have), a bucket elsewhere, or Google Drive under his account. Until he chooses, nothing
   leaves the machine, and no upload code has been written against a destination nobody picked.
+  Whatever the destination, the dumps should be encrypted before they leave: they carry every
+  shop's rows and the roles' grants, so an unencrypted copy in a bucket is a copy that
+  anyone who can read that bucket can restore.
