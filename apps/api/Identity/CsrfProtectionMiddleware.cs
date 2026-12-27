@@ -20,11 +20,16 @@ public sealed class CsrfProtectionMiddleware
 
     private readonly RequestDelegate _next;
     private readonly CsrfKey _csrfKey;
+    private readonly string _platformHost;
 
-    public CsrfProtectionMiddleware(RequestDelegate next, CsrfKey csrfKey)
+    public CsrfProtectionMiddleware(
+        RequestDelegate next,
+        CsrfKey csrfKey,
+        Platform.PlatformHostSettings platformSettings)
     {
         _next = next;
         _csrfKey = csrfKey;
+        _platformHost = platformSettings.Host;
     }
 
     public async Task InvokeAsync(HttpContext context)
@@ -37,14 +42,22 @@ public sealed class CsrfProtectionMiddleware
             return;
         }
 
-        var sessionToken = context.Request.Cookies[SessionCookie.Name];
+        // Which cookie and which derivation this request uses is decided by the host,
+        // the same way the authentication scheme is: a platform request is checked
+        // against the platform cookie and the platform prefix, a tenant request against
+        // the tenant ones. Neither token can satisfy the other.
+        var isPlatform = Platform.PlatformHost.IsPlatformRequest(context, _platformHost);
+        var cookieName = isPlatform ? Platform.PlatformSessionCookie.Name : SessionCookie.Name;
+        var prefix = isPlatform ? Platform.PlatformSessionCookie.CsrfPrefix : CsrfTokens.DefaultPrefix;
+
+        var sessionToken = context.Request.Cookies[cookieName];
         var provided = context.Request.Headers[HeaderName].ToString();
 
         var accepted =
             !string.IsNullOrEmpty(sessionToken) &&
             !string.IsNullOrEmpty(provided) &&
             RequestOrigin.Matches(context.Request) &&
-            CsrfTokens.FixedTimeEquals(CsrfTokens.Compute(_csrfKey.Key, sessionToken), provided);
+            CsrfTokens.FixedTimeEquals(CsrfTokens.Compute(_csrfKey.Key, sessionToken, prefix), provided);
 
         if (!accepted)
         {
@@ -57,7 +70,8 @@ public sealed class CsrfProtectionMiddleware
     }
 
     private static bool IsLogin(PathString path) =>
-        path.Equals(IdentityEndpoints.LoginPath, StringComparison.OrdinalIgnoreCase);
+        path.Equals(IdentityEndpoints.LoginPath, StringComparison.OrdinalIgnoreCase) ||
+        path.Equals(Platform.PlatformEndpoints.LoginPath, StringComparison.OrdinalIgnoreCase);
 
     private static bool IsSafeMethod(string method) =>
         HttpMethods.IsGet(method) ||

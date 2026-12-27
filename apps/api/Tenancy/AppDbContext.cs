@@ -1,4 +1,5 @@
 using Bdaey.Api.Identity;
+using Bdaey.Api.Platform;
 using Microsoft.EntityFrameworkCore;
 
 namespace Bdaey.Api.Tenancy;
@@ -30,6 +31,18 @@ public class AppDbContext : DbContext
     public DbSet<Session> Sessions => Set<Session>();
 
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+
+    // The platform administration's tables. They belong to no tenant, they carry no
+    // tenant id and they have no row level security: what protects them is the grant,
+    // because bdaey_app has no privilege on any of them. They are mapped here only so
+    // the migration is generated from one model.
+    public DbSet<PlatformAdmin> PlatformAdmins => Set<PlatformAdmin>();
+
+    public DbSet<PlatformSession> PlatformSessions => Set<PlatformSession>();
+
+    public DbSet<PlatformRecoveryCode> PlatformRecoveryCodes => Set<PlatformRecoveryCode>();
+
+    public DbSet<PlatformAuditLog> PlatformAuditLogs => Set<PlatformAuditLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -147,6 +160,73 @@ public class AppDbContext : DbContext
             e.HasIndex(a => new { a.TenantId, a.CreatedAt })
                 .IsDescending(false, true)
                 .HasDatabaseName("ix_audit_logs_tenant_id_created_at");
+        });
+
+        modelBuilder.Entity<PlatformAdmin>(e =>
+        {
+            e.ToTable("platform_admins", table => table.HasCheckConstraint(
+                "CK_platform_admins_email_lowercase", "email = lower(btrim(email))"));
+            e.HasKey(a => a.Id);
+            e.Property(a => a.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(a => a.Email).HasColumnName("email").HasMaxLength(254).IsRequired();
+            e.HasIndex(a => a.Email).IsUnique().HasDatabaseName("ux_platform_admins_email");
+            e.Property(a => a.PasswordHash).HasColumnName("password_hash").IsRequired();
+            e.Property(a => a.TotpSecret).HasColumnName("totp_secret").HasColumnType("bytea");
+            e.Property(a => a.TotpConfirmedAt).HasColumnName("totp_confirmed_at");
+            e.Property(a => a.LastTotpStep).HasColumnName("last_totp_step");
+            e.Property(a => a.FailedLoginCount).HasColumnName("failed_login_count").HasDefaultValue(0);
+            e.Property(a => a.LockedUntil).HasColumnName("locked_until");
+            e.Property(a => a.TotpFailedCount).HasColumnName("totp_failed_count").HasDefaultValue(0);
+            e.Property(a => a.TotpLockedUntil).HasColumnName("totp_locked_until");
+            e.Property(a => a.IsActive).HasColumnName("is_active").HasDefaultValue(true);
+            e.Property(a => a.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+        });
+
+        modelBuilder.Entity<PlatformSession>(e =>
+        {
+            e.ToTable("platform_sessions", table => table.HasCheckConstraint(
+                "CK_platform_sessions_expires_after_created", "expires_at > created_at"));
+            e.HasKey(s => s.TokenHash);
+            e.Property(s => s.TokenHash).HasColumnName("token_hash").HasColumnType("bytea");
+            e.Property(s => s.AdminId).HasColumnName("admin_id");
+            e.Property(s => s.MfaPassed).HasColumnName("mfa_passed").HasDefaultValue(false);
+            e.Property(s => s.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.Property(s => s.LastSeenAt).HasColumnName("last_seen_at").HasDefaultValueSql("now()");
+            e.Property(s => s.ExpiresAt).HasColumnName("expires_at");
+            e.HasOne<PlatformAdmin>()
+                .WithMany()
+                .HasForeignKey(s => s.AdminId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(s => s.AdminId).HasDatabaseName("ix_platform_sessions_admin_id");
+        });
+
+        modelBuilder.Entity<PlatformRecoveryCode>(e =>
+        {
+            e.ToTable("platform_recovery_codes");
+            e.HasKey(c => new { c.AdminId, c.CodeHash });
+            e.Property(c => c.AdminId).HasColumnName("admin_id");
+            e.Property(c => c.CodeHash).HasColumnName("code_hash").HasColumnType("bytea");
+            e.Property(c => c.UsedAt).HasColumnName("used_at");
+            e.HasOne<PlatformAdmin>()
+                .WithMany()
+                .HasForeignKey(c => c.AdminId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PlatformAuditLog>(e =>
+        {
+            e.ToTable("platform_audit_logs", table =>
+            {
+                table.HasCheckConstraint("CK_platform_audit_logs_action", "action <> ''");
+            });
+            e.HasKey(a => a.Id);
+            e.Property(a => a.Id).HasColumnName("id").ValueGeneratedOnAdd();
+            e.Property(a => a.AdminId).HasColumnName("admin_id");
+            e.Property(a => a.Action).HasColumnName("action").HasMaxLength(100).IsRequired();
+            e.Property(a => a.SubjectTenantId).HasColumnName("subject_tenant_id");
+            e.Property(a => a.Details).HasColumnName("details").HasColumnType("jsonb").IsRequired();
+            e.Property(a => a.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.HasIndex(a => a.CreatedAt).IsDescending().HasDatabaseName("ix_platform_audit_logs_created_at");
         });
     }
 }

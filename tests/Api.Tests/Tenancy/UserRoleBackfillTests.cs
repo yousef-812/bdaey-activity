@@ -24,6 +24,8 @@ public sealed class UserRoleBackfillTests : IAsyncLifetime
 
     private const string AppPassword = "bdaey_app_test";
 
+    private const string PlatformPassword = "bdaey_platform_test";
+
     private static readonly Guid TenantId = Guid.Parse("55555555-5555-5555-5555-555555555555");
 
     private static readonly Guid StaffUserId = Guid.Parse("d0000000-0000-0000-0000-0000000000d1");
@@ -195,6 +197,7 @@ public sealed class UserRoleBackfillTests : IAsyncLifetime
             "bash",
             "-c",
             $"BDAEY_OWNER_PASSWORD={OwnerPassword} BDAEY_APP_PASSWORD={AppPassword} " +
+            $"BDAEY_PLATFORM_PASSWORD={PlatformPassword} " +
             "POSTGRES_USER=postgres POSTGRES_DB=bdaey bash /tmp/01-roles.sh",
         ]);
 

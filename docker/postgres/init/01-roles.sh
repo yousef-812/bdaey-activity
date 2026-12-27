@@ -1,29 +1,71 @@
 #!/usr/bin/env bash
-# Creates the two database roles on first initialization of the data volume.
+# Creates the database roles. Run on first initialization of the data volume, and safe
+# to run again on an existing volume: every CREATE is guarded, so re-running it adds
+# what is missing and changes nothing else.
 #
-#   bdaey_owner  owns the tables; only used to run migrations
-#                (ConnectionStrings:Migrations).
-#   bdaey_app    the application user: not a superuser, no BYPASSRLS, no
-#                CREATEDB/CREATEROLE, owns nothing
-#                (ConnectionStrings:App). Row level security is what isolates
-#                tenants, and it only holds because this user cannot bypass it.
+#   bdaey_owner     owns the tables; only used to run migrations
+#                   (ConnectionStrings:Migrations).
+#   bdaey_app       the application user: not a superuser, no BYPASSRLS, no
+#                   CREATEDB/CREATEROLE, owns nothing (ConnectionStrings:App). Row
+#                   level security is what isolates tenants, and it only holds
+#                   because this user cannot bypass it.
+#   bdaey_platform  the platform administration's user: no superuser, no BYPASSRLS,
+#                   no grant on any tenant table except the two it needs, and no
+#                   privilege at all on audit_logs' sibling tables it does not own.
+#                   Created only when BDAEY_PLATFORM_PASSWORD is set, so an
+#                   environment that has no platform host needs no platform role.
 #
-# Table grants are not in this script: they are in the EF migration
-# (apps/api/Migrations/*_InitialTenancy.cs), so they also apply to databases this
-# script never touched. This file only creates the roles.
+# Table grants are not in this script: they are in the EF migrations, so they also
+# apply to databases this script never touched. This file only creates the roles.
+#
+# On an existing volume, run it with the same variables the deployment uses:
+#   BDAEY_OWNER_PASSWORD=... BDAEY_APP_PASSWORD=... BDAEY_PLATFORM_PASSWORD=... \
+#     POSTGRES_USER=... POSTGRES_DB=... bash docker/postgres/init/01-roles.sh
 set -euo pipefail
 
 : "${BDAEY_OWNER_PASSWORD:?BDAEY_OWNER_PASSWORD is required}"
 : "${BDAEY_APP_PASSWORD:?BDAEY_APP_PASSWORD is required}"
 
-psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<SQL
-CREATE ROLE bdaey_owner
-  LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOREPLICATION
-  PASSWORD '${BDAEY_OWNER_PASSWORD}';
+PLATFORM_PASSWORD="${BDAEY_PLATFORM_PASSWORD:-}"
 
-CREATE ROLE bdaey_app
-  LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOREPLICATION
-  PASSWORD '${BDAEY_APP_PASSWORD}';
+psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<SQL
+DO \$\$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'bdaey_owner') THEN
+    CREATE ROLE bdaey_owner
+      LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOREPLICATION
+      PASSWORD '${BDAEY_OWNER_PASSWORD}';
+  ELSE
+    ALTER ROLE bdaey_owner PASSWORD '${BDAEY_OWNER_PASSWORD}';
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'bdaey_app') THEN
+    CREATE ROLE bdaey_app
+      LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOREPLICATION
+      PASSWORD '${BDAEY_APP_PASSWORD}';
+  ELSE
+    ALTER ROLE bdaey_app PASSWORD '${BDAEY_APP_PASSWORD}';
+  END IF;
+END
+\$\$;
 
 GRANT CREATE, USAGE ON schema public TO bdaey_owner;
 SQL
+
+if [ -n "$PLATFORM_PASSWORD" ]; then
+  psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<SQL
+DO \$\$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'bdaey_platform') THEN
+    CREATE ROLE bdaey_platform
+      LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOREPLICATION
+      PASSWORD '${PLATFORM_PASSWORD}';
+  ELSE
+    ALTER ROLE bdaey_platform PASSWORD '${PLATFORM_PASSWORD}';
+  END IF;
+END
+\$\$;
+
+GRANT USAGE ON schema public TO bdaey_platform;
+SQL
+fi

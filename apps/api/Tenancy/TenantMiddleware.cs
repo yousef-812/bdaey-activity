@@ -69,8 +69,21 @@ public sealed class TenantMiddleware
         _logger = logger;
     }
 
-    public async Task InvokeAsync(HttpContext context, TenantSession session)
+    public async Task InvokeAsync(
+        HttpContext context,
+        TenantSession session,
+        Bdaey.Api.Platform.PlatformHostSettings platformSettings)
     {
+        // The platform host is not a tenant and never resolves one: PlatformMiddleware
+        // already decided this request belongs to the platform, and a tenant lookup
+        // there would either fail or, worse, find a tenant whose domain happens to
+        // equal the platform host.
+        if (Bdaey.Api.Platform.PlatformHost.IsPlatformRequest(context, platformSettings.Host))
+        {
+            await _next(context);
+            return;
+        }
+
         if (IsAnonymous(context.Request.Path))
         {
             await _next(context);
