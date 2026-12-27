@@ -119,6 +119,9 @@ public class AppDbContext : DbContext
     public DbSet<Invoice> Invoices => Set<Invoice>();
 
     public DbSet<Payment> Payments => Set<Payment>();
+public DbSet<ServicePrice> ServicePrices => Set<ServicePrice>();
+
+    public DbSet<Notification> Notifications => Set<Notification>();
 
     public DbSet<Expense> Expenses => Set<Expense>();
 
@@ -940,6 +943,55 @@ public class AppDbContext : DbContext
             e.HasOne<Tenant>().WithMany().HasForeignKey(i => i.SubjectTenantId).OnDelete(DeleteBehavior.Cascade);
         });
 
+// A price is a row per month, not a column that is overwritten: an invoice that was
+        // issued at a figure keeps that figure after the next price change.
+        modelBuilder.Entity<ServicePrice>(e =>
+        {
+            e.ToTable("service_prices", table =>
+            {
+                table.HasCheckConstraint("CK_service_prices_month", "date_part('day', effective_month) = 1");
+                table.HasCheckConstraint(
+                    "CK_service_prices_price",
+                    "coalesce(monthly_price, 0) >= 0 and coalesce(yearly_price, 0) >= 0");
+            });
+            e.HasKey(p => p.Id);
+            e.Property(p => p.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(p => p.ServiceCode).HasColumnName("service_code").HasMaxLength(50).IsRequired();
+            e.Property(p => p.MonthlyPrice).HasColumnName("monthly_price").HasColumnType("numeric(12,2)");
+            e.Property(p => p.YearlyPrice).HasColumnName("yearly_price").HasColumnType("numeric(12,2)");
+            e.Property(p => p.EffectiveMonth).HasColumnName("effective_month").HasColumnType("date");
+            e.Property(p => p.CreatedBy).HasColumnName("created_by");
+            e.Property(p => p.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.HasIndex(p => new { p.ServiceCode, p.EffectiveMonth }).IsUnique();
+            e.HasOne<Service>().WithMany().HasForeignKey(p => p.ServiceCode).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // One row per shop that has to be told, so the delivery state is a fact we can show
+        // and the reminder cannot go out twice for the same version.
+        modelBuilder.Entity<Notification>(e =>
+        {
+            e.ToTable("notifications", table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_notifications_kind",
+                    "kind in ('price_change_announced', 'price_change_reminder')");
+                table.HasCheckConstraint("CK_notifications_channel", "channel in ('in_app')");
+            });
+            e.HasKey(n => n.Id);
+            e.Property(n => n.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(n => n.SubjectTenantId).HasColumnName("subject_tenant_id");
+            e.Property(n => n.Kind).HasColumnName("kind").HasMaxLength(40).IsRequired();
+            e.Property(n => n.Channel).HasColumnName("channel").HasMaxLength(20).IsRequired();
+            e.Property(n => n.ServiceCode).HasColumnName("service_code").HasMaxLength(50);
+            e.Property(n => n.PriceVersionId).HasColumnName("price_version_id");
+            e.Property(n => n.EffectiveMonth).HasColumnName("effective_month").HasColumnType("date");
+            e.Property(n => n.Body).HasColumnName("body").HasColumnType("text").IsRequired();
+            e.Property(n => n.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.Property(n => n.ReadAt).HasColumnName("read_at");
+            e.HasIndex(n => new { n.SubjectTenantId, n.Kind, n.PriceVersionId }).IsUnique();
+            e.HasOne<Tenant>().WithMany().HasForeignKey(n => n.SubjectTenantId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<ServicePrice>().WithMany().HasForeignKey(n => n.PriceVersionId).OnDelete(DeleteBehavior.Restrict);
+        });
         modelBuilder.Entity<Payment>(e =>
         {
             e.ToTable("payments", table =>

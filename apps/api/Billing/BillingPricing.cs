@@ -446,7 +446,7 @@ public sealed class PriceStore
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            insert into platform_audit_logs (admin_id, action, tenant_id, details)
+            insert into platform_audit_logs (admin_id, action, subject_tenant_id, details)
             values (@actor, @action, @tenant, cast(@details as jsonb))
             """;
         command.Parameters.AddWithValue("@actor", (object?)actorAdminId ?? DBNull.Value);

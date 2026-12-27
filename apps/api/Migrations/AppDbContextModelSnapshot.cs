@@ -168,6 +168,73 @@ namespace Bdaey.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Bdaey.Api.Billing.Notification", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasDefaultValueSql("gen_random_uuid()");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("body");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("channel");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<DateOnly?>("EffectiveMonth")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_month");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid?>("PriceVersionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("price_version_id");
+
+                    b.Property<DateTime?>("ReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("read_at");
+
+                    b.Property<string>("ServiceCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("service_code");
+
+                    b.Property<Guid>("SubjectTenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subject_tenant_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PriceVersionId");
+
+                    b.HasIndex("SubjectTenantId", "Kind", "PriceVersionId")
+                        .IsUnique();
+
+                    b.ToTable("notifications", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_notifications_channel", "channel in ('in_app')");
+
+                            t.HasCheckConstraint("CK_notifications_kind", "kind in ('price_change_announced', 'price_change_reminder')");
+                        });
+                });
+
             modelBuilder.Entity("Bdaey.Api.Billing.Payment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -251,6 +318,55 @@ namespace Bdaey.Api.Migrations
                     b.ToTable("services", null, t =>
                         {
                             t.HasCheckConstraint("CK_services_code", "code <> ''");
+                        });
+                });
+
+            modelBuilder.Entity("Bdaey.Api.Billing.ServicePrice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasDefaultValueSql("gen_random_uuid()");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateOnly>("EffectiveMonth")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_month");
+
+                    b.Property<decimal?>("MonthlyPrice")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("monthly_price");
+
+                    b.Property<string>("ServiceCode")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("service_code");
+
+                    b.Property<decimal?>("YearlyPrice")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("yearly_price");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ServiceCode", "EffectiveMonth")
+                        .IsUnique();
+
+                    b.ToTable("service_prices", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_service_prices_month", "date_part('day', effective_month) = 1");
+
+                            t.HasCheckConstraint("CK_service_prices_price", "coalesce(monthly_price, 0) >= 0 and coalesce(yearly_price, 0) >= 0");
                         });
                 });
 
@@ -2449,11 +2565,34 @@ namespace Bdaey.Api.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Bdaey.Api.Billing.Notification", b =>
+                {
+                    b.HasOne("Bdaey.Api.Billing.ServicePrice", null)
+                        .WithMany()
+                        .HasForeignKey("PriceVersionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Bdaey.Api.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("SubjectTenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Bdaey.Api.Billing.Payment", b =>
                 {
                     b.HasOne("Bdaey.Api.Billing.Invoice", null)
                         .WithMany()
                         .HasForeignKey("InvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Bdaey.Api.Billing.ServicePrice", b =>
+                {
+                    b.HasOne("Bdaey.Api.Billing.Service", null)
+                        .WithMany()
+                        .HasForeignKey("ServiceCode")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

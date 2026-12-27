@@ -105,13 +105,7 @@ public sealed class TenancyFixture : IAsyncLifetime
           ('suspended.test', '33333333-3333-3333-3333-333333333333'),
           ('solo.test', '44444444-4444-4444-4444-444444444444');
 
-        -- The service gate reads these grants: every seeded shop gets every service, so the
-        -- module tests keep exercising their modules and a test that withdraws one starts
-        -- from a shop that has them.
-        INSERT INTO tenant_services (tenant_id, service_code, enabled, quota)
-        SELECT t.id, s.code, true, '{}'::jsonb FROM tenants t CROSS JOIN services s
-        ON CONFLICT (tenant_id, service_code) DO NOTHING;
-        """;
+""";
 
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder()
         .WithImage("postgres:17-alpine")
@@ -184,6 +178,10 @@ public sealed class TenancyFixture : IAsyncLifetime
         // context inside the same transaction as the insert.
         await SeedSettingAsync(TenantA, "currency", """["EGP"]""");
         await SeedSettingAsync(TenantB, "currency", """["USD"]""");
+        await SeedServiceGrantsAsync(TenantA);
+        await SeedServiceGrantsAsync(TenantB);
+        await SeedServiceGrantsAsync(TenantSuspended);
+        await SeedServiceGrantsAsync(TenantSolo);
 
         // ---- 4. Users: one per login scenario, all with the same known password ----
         await SeedUserAsync(TenantA, AcmeOwnerId, AcmeOwnerEmail, "owner", isActive: true);
@@ -318,6 +316,40 @@ public sealed class TenancyFixture : IAsyncLifetime
                 $"01-roles.sh failed with exit code {result.ExitCode}. " +
                 $"stdout: {result.Stdout} stderr: {result.Stderr}");
         }
+    }
+
+    /// <summary>
+    /// Gives one shop every service, the way provisioning does. tenant_services is under FORCE
+    /// row level security and the grant is per shop, so this cannot be one statement across
+    /// tenants: the context is set inside the same transaction as the insert.
+    /// </summary>
+    private async Task SeedServiceGrantsAsync(Guid tenantId)
+    {
+        await using var conn = new NpgsqlConnection(OwnerConnectionString);
+        await conn.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+
+        await using (var setContext = conn.CreateCommand())
+        {
+            setContext.Transaction = tx;
+            setContext.CommandText = "select set_config('app.tenant_id', @tid, true)";
+            setContext.Parameters.AddWithValue("@tid", tenantId.ToString());
+            await setContext.ExecuteNonQueryAsync();
+        }
+
+        await using (var grant = conn.CreateCommand())
+        {
+            grant.Transaction = tx;
+            grant.CommandText = """
+                insert into tenant_services (tenant_id, service_code, enabled, quota)
+                select @tid, s.code, true, '{}'::jsonb from services s
+                on conflict (tenant_id, service_code) do nothing
+                """;
+            grant.Parameters.AddWithValue("@tid", tenantId);
+            await grant.ExecuteNonQueryAsync();
+        }
+
+        await tx.CommitAsync();
     }
 
     private async Task SeedSettingAsync(Guid tenantId, string key, string json)
