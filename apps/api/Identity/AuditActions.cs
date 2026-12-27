@@ -38,6 +38,24 @@ public static class AuditActions
     public const string ImageRemoved = "catalog.image_removed";
 
     public const string ProductsImported = "catalog.products_imported";
+
+    public const string BranchCreated = "inventory.branch_created";
+
+    public const string BranchUpdated = "inventory.branch_updated";
+
+    public const string StockReceived = "inventory.stock_received";
+
+    public const string StockAdjusted = "inventory.stock_adjusted";
+
+    public const string TransferCreated = "inventory.transfer_created";
+
+    public const string TransferSent = "inventory.transfer_sent";
+
+    public const string TransferReceived = "inventory.transfer_received";
+
+    public const string TransferCancelled = "inventory.transfer_cancelled";
+
+    public const string CountApplied = "inventory.count_applied";
 }
 
 /// <summary>What an audit row points at.</summary>
@@ -48,6 +66,8 @@ public static class AuditTargets
     public const string Category = "category";
 
     public const string Product = "product";
+
+    public const string Branch = "branch";
 }
 
 /// <summary>Claim types this application adds to the authenticated principal.</summary>

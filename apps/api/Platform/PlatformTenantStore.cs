@@ -212,6 +212,20 @@ public sealed class PlatformTenantStore
                 // transaction-local and dies with the commit.
                 await SetTenantContextAsync(connection, transaction, tenantId, ct);
 
+                // A shop without a branch cannot hold stock, and every shop starts with one
+                // place: "Main", the online branch. The platform role gets INSERT on
+                // branches for exactly this row and nothing else.
+                await using (var branch = connection.CreateCommand())
+                {
+                    branch.Transaction = transaction;
+                    branch.CommandText = """
+                        insert into branches (tenant_id, name, is_active, is_online, safety_reserve)
+                        values (@tenantId, 'Main', true, true, 1)
+                        """;
+                    branch.Parameters.AddWithValue("@tenantId", tenantId);
+                    await branch.ExecuteNonQueryAsync(ct);
+                }
+
                 var (userId, temporaryPassword) = await InsertOwnerAsync(
                     connection, transaction, tenantId, normalizedOwner, ct);
 

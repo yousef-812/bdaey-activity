@@ -190,12 +190,48 @@ public sealed class TenancyFixture : IAsyncLifetime
         await SeedUserAsync(TenantB, GlobexOwnerId, GlobexOwnerEmail, "owner", isActive: true);
         await SeedUserAsync(TenantSolo, SoloOwnerId, SoloOwnerEmail, "owner", isActive: true);
         await SeedUserAsync(TenantSolo, SoloCashierId, SoloCashierEmail, "cashier", isActive: true);
+
+        // Every shop has one branch, the same way tenant provisioning creates one: the
+        // inventory station's tests need a branch that was not made by the test itself.
+        await SeedMainBranchAsync(TenantA);
+        await SeedMainBranchAsync(TenantB);
+        await SeedMainBranchAsync(TenantSuspended);
+        await SeedMainBranchAsync(TenantSolo);
     }
 
     /// <summary>
     /// Inserts one user with the real Identity hasher. users is under FORCE row level
     /// security, so the tenant context is set inside the same transaction as the insert.
     /// </summary>
+    private async Task SeedMainBranchAsync(Guid tenantId)
+    {
+        await using var conn = new NpgsqlConnection(OwnerConnectionString);
+        await conn.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+
+        await using (var setContext = conn.CreateCommand())
+        {
+            setContext.Transaction = tx;
+            setContext.CommandText = "select set_config('app.tenant_id', @tid, true)";
+            setContext.Parameters.AddWithValue("@tid", tenantId.ToString());
+            await setContext.ExecuteNonQueryAsync();
+        }
+
+        await using (var insert = conn.CreateCommand())
+        {
+            insert.Transaction = tx;
+            insert.CommandText = """
+                insert into branches (tenant_id, name, is_active, is_online, safety_reserve)
+                values (@tid, 'Main', true, true, 1)
+                on conflict do nothing
+                """;
+            insert.Parameters.AddWithValue("@tid", tenantId);
+            await insert.ExecuteNonQueryAsync();
+        }
+
+        await tx.CommitAsync();
+    }
+
     private async Task SeedUserAsync(
         Guid tenantId, Guid userId, string email, string role, bool isActive)
     {

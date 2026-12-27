@@ -1,4 +1,5 @@
 using Bdaey.Api.Catalog;
+using Bdaey.Api.Inventory;
 using Bdaey.Api.Identity;
 using Bdaey.Api.Platform;
 using Microsoft.EntityFrameworkCore;
@@ -53,6 +54,27 @@ public class AppDbContext : DbContext
     public DbSet<ProductImage> ProductImages => Set<ProductImage>();
 
     public DbSet<ImportJob> ImportJobs => Set<ImportJob>();
+
+    // The inventory: what is where, and every change that made it so.
+    public DbSet<Branch> Branches => Set<Branch>();
+
+    public DbSet<Stock> Stock => Set<Stock>();
+
+    public DbSet<StockMovement> StockMovements => Set<StockMovement>();
+
+    public DbSet<Reservation> Reservations => Set<Reservation>();
+
+    public DbSet<Receipt> Receipts => Set<Receipt>();
+
+    public DbSet<ReceiptLine> ReceiptLines => Set<ReceiptLine>();
+
+    public DbSet<Transfer> Transfers => Set<Transfer>();
+
+    public DbSet<TransferLine> TransferLines => Set<TransferLine>();
+
+    public DbSet<StockCount> StockCounts => Set<StockCount>();
+
+    public DbSet<StockCountLine> StockCountLines => Set<StockCountLine>();
 
     // The platform administration's tables. They belong to no tenant, they carry no
     // tenant id and they have no row level security: what protects them is the grant,
@@ -399,6 +421,232 @@ public class AppDbContext : DbContext
             e.HasOne<User>().WithMany()
                 .HasForeignKey(j => new { j.TenantId, j.CreatedBy })
                 .OnDelete(DeleteBehavior.SetNull);
+        });
+
+
+        // ---- inventory ----
+        modelBuilder.Entity<Branch>(e =>
+        {
+            e.ToTable("branches", table => table.HasCheckConstraint(
+                "CK_branches_safety_reserve", "safety_reserve >= 0"));
+            e.HasKey(b => new { b.TenantId, b.Id });
+            e.Property(b => b.TenantId).HasColumnName("tenant_id");
+            e.Property(b => b.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(b => b.Name).HasColumnName("name").HasMaxLength(120).IsRequired();
+            e.Property(b => b.IsActive).HasColumnName("is_active").HasDefaultValue(true);
+            e.Property(b => b.IsOnline).HasColumnName("is_online").HasDefaultValue(false);
+            e.Property(b => b.SafetyReserve).HasColumnName("safety_reserve").HasDefaultValue(1);
+            e.Property(b => b.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.HasOne<Tenant>().WithMany().HasForeignKey(b => b.TenantId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(b => new { b.TenantId, b.Name }).IsUnique().HasDatabaseName("ux_branches_tenant_id_name");
+            // One online branch per tenant: the shop's web orders all come from one place.
+            e.HasIndex(b => b.TenantId).IsUnique().HasFilter("is_online")
+                .HasDatabaseName("ux_branches_tenant_id_online");
+        });
+
+        modelBuilder.Entity<Stock>(e =>
+        {
+            e.ToTable("stock", table =>
+            {
+                table.HasCheckConstraint("CK_stock_reserved", "reserved >= 0");
+            });
+            e.HasKey(s => new { s.TenantId, s.BranchId, s.VariantId });
+            e.Property(s => s.TenantId).HasColumnName("tenant_id");
+            e.Property(s => s.BranchId).HasColumnName("branch_id");
+            e.Property(s => s.VariantId).HasColumnName("variant_id");
+            e.Property(s => s.OnHand).HasColumnName("on_hand").HasDefaultValue(0);
+            e.Property(s => s.Reserved).HasColumnName("reserved").HasDefaultValue(0);
+            e.Property(s => s.UpdatedAt).HasColumnName("updated_at").HasDefaultValueSql("now()");
+            e.HasOne<Branch>().WithMany()
+                .HasForeignKey(s => new { s.TenantId, s.BranchId })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<ProductVariant>().WithMany()
+                .HasForeignKey(s => new { s.TenantId, s.VariantId })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(s => new { s.TenantId, s.VariantId }).HasDatabaseName("ix_stock_tenant_id_variant_id");
+        });
+
+        modelBuilder.Entity<StockMovement>(e =>
+        {
+            e.ToTable("stock_movements", table =>
+            {
+                table.HasCheckConstraint("CK_stock_movements_delta", "delta <> 0");
+                table.HasCheckConstraint(
+                    "CK_stock_movements_kind",
+                    "kind IN ('receive', 'sale', 'return', 'transfer_out', 'transfer_in', 'count', 'adjust')");
+                table.HasCheckConstraint("CK_stock_movements_unit_cost", "unit_cost is null or unit_cost >= 0");
+            });
+            e.HasKey(m => new { m.TenantId, m.Id });
+            e.Property(m => m.TenantId).HasColumnName("tenant_id");
+            e.Property(m => m.Id).HasColumnName("id").UseIdentityByDefaultColumn();
+            e.Property(m => m.BranchId).HasColumnName("branch_id");
+            e.Property(m => m.VariantId).HasColumnName("variant_id");
+            e.Property(m => m.Delta).HasColumnName("delta");
+            e.Property(m => m.Kind).HasColumnName("kind").HasMaxLength(20).IsRequired();
+            e.Property(m => m.RefType).HasColumnName("ref_type").HasMaxLength(30);
+            e.Property(m => m.RefId).HasColumnName("ref_id");
+            e.Property(m => m.UnitCost).HasColumnName("unit_cost").HasColumnType("numeric(12,2)");
+            e.Property(m => m.Note).HasColumnName("note").HasColumnType("text");
+            e.Property(m => m.ActorUserId).HasColumnName("actor_user_id");
+            e.Property(m => m.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.HasOne<Branch>().WithMany()
+                .HasForeignKey(m => new { m.TenantId, m.BranchId })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<ProductVariant>().WithMany()
+                .HasForeignKey(m => new { m.TenantId, m.VariantId })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(m => new { m.TenantId, m.CreatedAt, m.Id }).HasDatabaseName("ix_stock_movements_tenant_id_created_at");
+            e.HasIndex(m => new { m.TenantId, m.BranchId, m.VariantId }).HasDatabaseName("ix_stock_movements_tenant_id_branch_id_variant_id");
+        });
+
+        modelBuilder.Entity<Reservation>(e =>
+        {
+            e.ToTable("reservations", table =>
+            {
+                table.HasCheckConstraint("CK_reservations_quantity", "quantity > 0");
+                table.HasCheckConstraint(
+                    "CK_reservations_status",
+                    "status IN ('held', 'consumed', 'released')");
+            });
+            e.HasKey(r => new { r.TenantId, r.Id });
+            e.Property(r => r.TenantId).HasColumnName("tenant_id");
+            e.Property(r => r.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(r => r.BranchId).HasColumnName("branch_id");
+            e.Property(r => r.VariantId).HasColumnName("variant_id");
+            e.Property(r => r.Quantity).HasColumnName("quantity");
+            e.Property(r => r.RefType).HasColumnName("ref_type").HasMaxLength(30);
+            e.Property(r => r.RefId).HasColumnName("ref_id");
+            e.Property(r => r.Status).HasColumnName("status").HasMaxLength(20).IsRequired();
+            e.Property(r => r.ExpiresAt).HasColumnName("expires_at");
+            e.Property(r => r.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.HasOne<Branch>().WithMany()
+                .HasForeignKey(r => new { r.TenantId, r.BranchId })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<ProductVariant>().WithMany()
+                .HasForeignKey(r => new { r.TenantId, r.VariantId })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(r => new { r.TenantId, r.Status }).HasDatabaseName("ix_reservations_tenant_id_status");
+        });
+
+        modelBuilder.Entity<Receipt>(e =>
+        {
+            e.ToTable("receipts");
+            e.HasKey(r => new { r.TenantId, r.Id });
+            e.Property(r => r.TenantId).HasColumnName("tenant_id");
+            e.Property(r => r.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(r => r.BranchId).HasColumnName("branch_id");
+            e.Property(r => r.Note).HasColumnName("note").HasColumnType("text");
+            e.Property(r => r.CreatedBy).HasColumnName("created_by");
+            e.Property(r => r.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.HasOne<Branch>().WithMany()
+                .HasForeignKey(r => new { r.TenantId, r.BranchId })
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ReceiptLine>(e =>
+        {
+            e.ToTable("receipt_lines", table =>
+            {
+                table.HasCheckConstraint("CK_receipt_lines_quantity", "quantity > 0");
+                table.HasCheckConstraint("CK_receipt_lines_unit_cost", "unit_cost is null or unit_cost >= 0");
+            });
+            e.HasKey(l => new { l.TenantId, l.Id });
+            e.Property(l => l.TenantId).HasColumnName("tenant_id");
+            e.Property(l => l.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(l => l.ReceiptId).HasColumnName("receipt_id");
+            e.Property(l => l.VariantId).HasColumnName("variant_id");
+            e.Property(l => l.Quantity).HasColumnName("quantity");
+            e.Property(l => l.UnitCost).HasColumnName("unit_cost").HasColumnType("numeric(12,2)");
+            e.HasOne<Receipt>().WithMany()
+                .HasForeignKey(l => new { l.TenantId, l.ReceiptId })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<ProductVariant>().WithMany()
+                .HasForeignKey(l => new { l.TenantId, l.VariantId })
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Transfer>(e =>
+        {
+            e.ToTable("transfers", table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_transfers_status",
+                    "status IN ('draft', 'sent', 'received', 'cancelled')");
+                table.HasCheckConstraint("CK_transfers_branches", "from_branch_id <> to_branch_id");
+            });
+            e.HasKey(t => new { t.TenantId, t.Id });
+            e.Property(t => t.TenantId).HasColumnName("tenant_id");
+            e.Property(t => t.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(t => t.FromBranchId).HasColumnName("from_branch_id");
+            e.Property(t => t.ToBranchId).HasColumnName("to_branch_id");
+            e.Property(t => t.Status).HasColumnName("status").HasMaxLength(20).IsRequired();
+            e.Property(t => t.CreatedBy).HasColumnName("created_by");
+            e.Property(t => t.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.Property(t => t.SentAt).HasColumnName("sent_at");
+            e.Property(t => t.ReceivedAt).HasColumnName("received_at");
+            e.HasOne<Branch>().WithMany()
+                .HasForeignKey(t => new { t.TenantId, t.FromBranchId })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Branch>().WithMany()
+                .HasForeignKey(t => new { t.TenantId, t.ToBranchId })
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<TransferLine>(e =>
+        {
+            e.ToTable("transfer_lines", table => table.HasCheckConstraint(
+                "CK_transfer_lines_quantity", "quantity > 0"));
+            e.HasKey(l => new { l.TenantId, l.Id });
+            e.Property(l => l.TenantId).HasColumnName("tenant_id");
+            e.Property(l => l.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(l => l.TransferId).HasColumnName("transfer_id");
+            e.Property(l => l.VariantId).HasColumnName("variant_id");
+            e.Property(l => l.Quantity).HasColumnName("quantity");
+            e.HasOne<Transfer>().WithMany()
+                .HasForeignKey(l => new { l.TenantId, l.TransferId })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<ProductVariant>().WithMany()
+                .HasForeignKey(l => new { l.TenantId, l.VariantId })
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<StockCount>(e =>
+        {
+            e.ToTable("stock_counts", table => table.HasCheckConstraint(
+                "CK_stock_counts_status", "status IN ('open', 'applied', 'cancelled')"));
+            e.HasKey(c => new { c.TenantId, c.Id });
+            e.Property(c => c.TenantId).HasColumnName("tenant_id");
+            e.Property(c => c.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(c => c.BranchId).HasColumnName("branch_id");
+            e.Property(c => c.Status).HasColumnName("status").HasMaxLength(20).IsRequired();
+            e.Property(c => c.CreatedBy).HasColumnName("created_by");
+            e.Property(c => c.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.Property(c => c.AppliedAt).HasColumnName("applied_at");
+            e.HasOne<Branch>().WithMany()
+                .HasForeignKey(c => new { c.TenantId, c.BranchId })
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<StockCountLine>(e =>
+        {
+            e.ToTable("stock_count_lines", table => table.HasCheckConstraint(
+                "CK_stock_count_lines_counted", "counted >= 0"));
+            e.HasKey(l => new { l.TenantId, l.Id });
+            e.Property(l => l.TenantId).HasColumnName("tenant_id");
+            e.Property(l => l.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(l => l.CountId).HasColumnName("count_id");
+            e.Property(l => l.VariantId).HasColumnName("variant_id");
+            e.Property(l => l.Counted).HasColumnName("counted");
+            e.Property(l => l.OnHandAtScan).HasColumnName("on_hand_at_scan");
+            e.Property(l => l.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.HasOne<StockCount>().WithMany()
+                .HasForeignKey(l => new { l.TenantId, l.CountId })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<ProductVariant>().WithMany()
+                .HasForeignKey(l => new { l.TenantId, l.VariantId })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(l => new { l.TenantId, l.CountId, l.VariantId }).IsUnique()
+                .HasDatabaseName("ux_stock_count_lines_tenant_id_count_id_variant_id");
         });
 
         modelBuilder.Entity<PlatformAdmin>(e =>

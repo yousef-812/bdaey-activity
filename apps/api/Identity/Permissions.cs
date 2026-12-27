@@ -20,6 +20,15 @@ public static class Permissions
 
     /// <summary>What a product costs the shop. Owner only, and separate from managing it.</summary>
     public const string CatalogCost = Catalog.CatalogPermissions.Cost;
+
+    /// <summary>See what is on the shelf. Every role has it.</summary>
+    public const string InventoryRead = Inventory.InventoryPermissions.Read;
+
+    /// <summary>Branches, receipts, transfers, counts and reservations. Owner only.</summary>
+    public const string InventoryManage = Inventory.InventoryPermissions.Manage;
+
+    /// <summary>Writing stock off by hand. Owner only, and separate from managing it.</summary>
+    public const string InventoryAdjust = Inventory.InventoryPermissions.Adjust;
 }
 
 /// <summary>
@@ -39,9 +48,10 @@ public static class RolePermissions
             [
                 Permissions.UsersRead, Permissions.UsersWrite, Permissions.AuditRead,
                 Permissions.CatalogRead, Permissions.CatalogManage, Permissions.CatalogCost,
+                Permissions.InventoryRead, Permissions.InventoryManage, Permissions.InventoryAdjust,
             ],
-            [Roles.Cashier] = [Permissions.CatalogRead],
-            [Roles.Orders] = [Permissions.CatalogRead],
+            [Roles.Cashier] = [Permissions.CatalogRead, Permissions.InventoryRead],
+            [Roles.Orders] = [Permissions.CatalogRead, Permissions.InventoryRead],
         };
 
     /// <summary>Every permission the role grants. Unknown roles grant nothing.</summary>
