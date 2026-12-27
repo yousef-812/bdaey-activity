@@ -328,6 +328,16 @@ namespace Bdaey.Api.Migrations
                 table: "shipping_zones",
                 columns: new[] { "tenant_id", "governorate" },
                 unique: true);
+            // Every shop that exists when the storefront arrives gets a profile named after
+            // it. The application role cannot read tenants, so the row is written here, as
+            // the owner, and the runtime only ever writes one for a tenant created later.
+            migrationBuilder.Sql(
+                """
+                INSERT INTO store_profile (tenant_id, name, colors)
+                SELECT id, name, '{}'::jsonb FROM tenants
+                ON CONFLICT (tenant_id) DO NOTHING;
+                """);
+
             // Row level security, one FOR ALL policy per table, and the application's grants.
             // order_events is append only - SELECT and INSERT and nothing else - so what
             // happened to an order cannot be rewritten after the fact.

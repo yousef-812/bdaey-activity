@@ -651,9 +651,14 @@ public sealed class OrderService
     {
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
+        // One branch answers, and always the same one: a shop that has several branches
+        // online sells from its main branch, and a test or a shop that renames its branches
+        // still gets one deterministic answer instead of whichever row came back first.
         command.CommandText = """
             select id from branches
             where tenant_id = @tenantId and is_online and is_active
+            order by (name = 'Main') desc, created_at, id
+            limit 1
             """;
         command.Parameters.AddWithValue("@tenantId", _session.TenantId);
         return await command.ExecuteScalarAsync(cancellationToken) as Guid?;

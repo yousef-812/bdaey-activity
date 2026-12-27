@@ -88,8 +88,14 @@ public sealed class StorefrontTests : StorefrontTestBase
         Assert.Equal(HttpStatusCode.Created, retried.StatusCode);
         Assert.Equal(order.GetProperty("number").GetString(), (await ReadAsync(retried)).GetProperty("number").GetString());
 
-        var orders = await ReadAsync(await owner.GetAsync("/api/orders"));
-        Assert.Equal(1, orders.GetProperty("items").GetArrayLength());
+        // Other tests in this collection sell through the same shop, so this counts the
+        // orders that carry this test's number: a retry is one order, not two.
+        var number = order.GetProperty("number").GetString();
+        var orders = await ReadAsync(await owner.GetAsync("/api/orders?limit=200"));
+        Assert.Equal(
+            1,
+            orders.GetProperty("items").EnumerateArray()
+                .Count(row => row.GetProperty("number").GetString() == number));
     }
 
     [Fact]
@@ -127,8 +133,15 @@ public sealed class StorefrontTests : StorefrontTestBase
         Assert.Single(results.Where(r => r.StatusCode == HttpStatusCode.Created));
         Assert.Single(results.Where(r => r.StatusCode == HttpStatusCode.Conflict));
 
-        var orders = await ReadAsync(await owner.GetAsync("/api/orders"));
-        Assert.Equal(1, orders.GetProperty("items").GetArrayLength());
+        // Exactly one order exists for the winner, and none for the loser. Other tests in
+        // this collection sell through the same shop, so the count is by this order's number.
+        var created = results.Single(result => result.StatusCode == HttpStatusCode.Created);
+        var number = (await ReadAsync(created)).GetProperty("number").GetString();
+        var orders = await ReadAsync(await owner.GetAsync("/api/orders?limit=200"));
+        Assert.Equal(
+            1,
+            orders.GetProperty("items").EnumerateArray()
+                .Count(row => row.GetProperty("number").GetString() == number));
     }
 
     [Fact]

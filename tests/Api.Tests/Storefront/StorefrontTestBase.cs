@@ -82,6 +82,13 @@ public abstract class StorefrontTestBase : IClassFixture<TenancyApiFactory>
         var variantId = product.GetProperty("variants")[0].GetProperty("id").GetGuid();
 
         var main = await MainBranchAsync(owner);
+
+        // Another test in this collection may have taken the shop offline; a guest can only
+        // buy from a branch that is online, so put this one back the way the shop needs it.
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await owner.PatchJsonAsync($"/api/branches/{main}", new { isOnline = true })).StatusCode);
+
         var receipt = await owner.PostJsonAsync("/api/receipts", new
         {
             branchId = main,

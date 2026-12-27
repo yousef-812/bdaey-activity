@@ -254,7 +254,7 @@ public sealed class StorefrontService
         _db.InTenantAsync(
             async (connection, transaction, ct) =>
             {
-                await ProfileAsync(connection, transaction, ct);
+                await EnsureProfileAsync(connection, transaction, ct);
 
                 var name = CatalogRules.Trimmed(input.Name);
                 if (name is not null && name.Length > 200)
@@ -507,26 +507,16 @@ public sealed class StorefrontService
     // ---- helpers ----
 
     /// <summary>
-    /// The shop's profile, created the first time anyone looks. A shop that has never opened
-    /// its settings still has a storefront, named after the tenant.
+    /// The shop's profile. A shop that has never opened its settings has no row yet, and
+    /// reads never create one: every read here runs in a read-only transaction. The row is
+    /// written the first time the owner saves the settings, or by the migration for the
+    /// tenants that existed when the shop did.
     /// </summary>
     private async Task<StoreProfileView> ProfileAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         CancellationToken cancellationToken)
     {
-        await using (var ensure = connection.CreateCommand())
-        {
-            ensure.Transaction = transaction;
-            ensure.CommandText = """
-                insert into store_profile (tenant_id, name, colors)
-                select @tenantId, t.name, '{}'::jsonb from tenants t where t.id = @tenantId
-                on conflict (tenant_id) do nothing
-                """;
-            ensure.Parameters.AddWithValue("@tenantId", _session.TenantId);
-            await ensure.ExecuteNonQueryAsync(cancellationToken);
-        }
-
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
@@ -536,7 +526,12 @@ public sealed class StorefrontService
         command.Parameters.AddWithValue("@tenantId", _session.TenantId);
 
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        await reader.ReadAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+        {
+            return new StoreProfileView(
+                string.Empty, null, JsonDocument.Parse("{}").RootElement.Clone(), null, null, null, false);
+        }
+
         return new StoreProfileView(
             reader.GetString(0),
             reader.IsDBNull(1) ? null : reader.GetString(1),
@@ -546,6 +541,27 @@ public sealed class StorefrontService
             reader.IsDBNull(5) ? null : reader.GetString(5),
             reader.GetBoolean(6));
     }
+
+    /// <summary>
+    /// The row a write path needs before it can update it, named after the tenant. Only
+    /// called from a write transaction: a read must never try to insert.
+    /// </summary>
+    private async Task EnsureProfileAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        await using var ensure = connection.CreateCommand();
+        ensure.Transaction = transaction;
+        ensure.CommandText = """
+            insert into store_profile (tenant_id, name, colors)
+            select @tenantId, t.name, '{}'::jsonb from tenants t where t.id = @tenantId
+            on conflict (tenant_id) do nothing
+            """;
+        ensure.Parameters.AddWithValue("@tenantId", _session.TenantId);
+        await ensure.ExecuteNonQueryAsync(cancellationToken);
+    }
+
 
     private async Task<StoreProductView?> ProductViewAsync(
         NpgsqlConnection connection,
