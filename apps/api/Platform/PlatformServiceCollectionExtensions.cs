@@ -67,10 +67,9 @@ public static class PlatformServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddBdaeyHostAuthentication(this IServiceCollection services)
     {
+        // The tenant session scheme is registered by AddBdaeyIdentity; adding it again
+        // throws 'Scheme already exists: BdaeySession' when the host starts.
         services.AddAuthentication(PlatformAuthenticationDefaults.HostPolicyScheme)
-            .AddScheme<AuthenticationSchemeOptions, Identity.SessionAuthenticationHandler>(
-                Identity.SessionAuthenticationDefaults.Scheme,
-                _ => { })
             .AddScheme<AuthenticationSchemeOptions, PlatformAuthenticationHandler>(
                 PlatformAuthenticationDefaults.Scheme,
                 _ => { })
