@@ -151,6 +151,25 @@ public sealed class PriceStore
                         "an effective month in the past is refused: a price change never reaches backwards");
                 }
 
+                // The month we are in has already been invoiced at whatever price was in force
+                // when it started, so only a service's very first price may begin in it.
+                // Everything after that takes effect next month or later.
+                if (month == CurrentMonth())
+                {
+                    await using var inForce = connection.CreateCommand();
+                    inForce.Transaction = transaction;
+                    inForce.CommandText =
+                        "select exists (select 1 from service_prices where service_code = @code and effective_month <= @month)";
+                    inForce.Parameters.AddWithValue("@code", serviceCode);
+                    inForce.Parameters.AddWithValue("@month", month);
+                    if ((bool)(await inForce.ExecuteScalarAsync(ct))!)
+                    {
+                        return new PriceVersionResult(
+                            PriceVersionOutcome.Past, null, 0,
+                            "this service already has a price in force: a change takes effect next month at the earliest");
+                    }
+                }
+
                 if (monthlyPrice is < 0 || yearlyPrice is < 0)
                 {
                     return new PriceVersionResult(

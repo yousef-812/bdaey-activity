@@ -234,16 +234,35 @@ Anything that needs the owner's word is listed as an open question.
   administrator" are the same set for now; when platform roles arrive, this is the endpoint
   that needs the narrower check.
 
-- **`notifications` is platform-owned, not row-level secured, and that is deliberate.** The
-  platform writes one notice per active shop in a single statement, so no per-tenant policy
-  can scope it, and nothing in this build runs with `BYPASSRLS`. The table is therefore
-  protected by its grants, exactly as `invoices` is: `bdaey_platform` has full rights, and
-  `bdaey_app` has `SELECT` plus a column-level `UPDATE (read_at)` and nothing else. The
-  isolation that gives up is covered by two tests in
-  `tests/Api.Tests/Billing/BillingPricingTests.cs`:
-  `One_Shops_Notice_List_Is_Not_Another_Shops` proves a shop's account list carries only its
-  own notices while another shop holds one for the same price, and
-  `The_Application_Role_May_Mark_A_Notice_Read_And_Change_Nothing_Else` proves the application
-  role may set `read_at` and is refused with `42501` when it touches `kind` or
-  `subject_tenant_id`. Real row level security here would need a second platform connection
-  that sets a context the policy can read, which is a bigger change than this station.
+- **`notifications` is platform-owned and the application role has no privilege on it.**
+  This corrects an earlier decision on this branch, which granted `bdaey_app` `SELECT` and a
+  column-level `UPDATE (read_at)`. With that grant the application role could read every
+  shop's notices, and the filter in the account endpoint was the only thing between one shop
+  and another. The grant is gone. The platform connection, which only the platform host and
+  the maintenance commands hold, reads and writes the table, and the account store filters on
+  the tenant in the session - never on a request parameter or a body - before anything is
+  returned. Two tests carry it: `One_Shops_Notice_List_Is_Not_Another_Shops`, including a
+  shop whose only notice in the table belongs to somebody else and which gets an empty list,
+  and `The_Application_Role_Has_No_Privilege_On_Notices_At_All`, which expects `42501` on
+  both a select and an update. Real row level security here would need a second platform
+  connection that sets a context a policy can read, which is a bigger change than this
+  station.
+- **A price can start in the current month only when it is the service's first.** The month
+  we are in has already been invoiced at whatever price was in force when it started, so a
+  change takes effect next month or later, and the current month is refused with `past_month`
+  once any version is in force at or before it.
+- **A cycle nobody sells is refused rather than billed monthly**, and a priced invoice of zero
+  or less is refused: a zero invoice would close a period for free.
+- **The profit split floors at zero.** One third to charity and two thirds to the owner and
+  development, the owner's share rounded down and charity taking the remainder so the two add
+  back to the whole. A month that made nothing splits into nothing, because a share of a loss
+  would be a claim on money that was never made. Recorded rather than hidden: a year is the
+  sum of its months only to the cent, and a loss month contributes zero rather than a debt
+  against the next one.
+- **An invoice is paid when the payments against it add up to its total**, not when the last
+  payment does, so a shop can settle in two transfers. **Paying it reopens the shop only when
+  nothing else of its is overdue**, with the same grace arithmetic the overdue job demotes
+  with, so settling one invoice cannot reopen a shop another unpaid one has closed.
+- **The overdue job and the price-notice job are maintenance commands**, `overdue` and
+  `price-notices`, run daily by the production compose beside the purge, and tested under
+  Production the way the purge is.

@@ -122,11 +122,19 @@ public static class BillingRules
     /// Splits a profit into the charity share and the owner-and-development share: one
     /// third and two thirds. The owner's share is rounded down to the cent and charity takes
     /// the remainder, so the two parts always add back to the whole and a rounding cent
-    /// never disappears or doubles.
+    /// never disappears or doubles. A month that made nothing splits into nothing: neither
+    /// share can be negative, because a share of a loss is a claim on money that was never
+    /// made. The consequence is that a year is the sum of its months only to the cent, and a
+    /// loss month contributes zero rather than a debt to the next one.
     /// </summary>
     public static (decimal Charity, decimal OwnerAndDevelopment) SplitProfit(decimal profit)
     {
         var rounded = Math.Round(profit, MoneyScale, MidpointRounding.AwayFromZero);
+        if (rounded <= 0m)
+        {
+            return (0m, 0m);
+        }
+
         var owner = Math.Round(rounded * 2m / 3m, MoneyScale, MidpointRounding.ToZero);
         var charity = Math.Round(rounded - owner, MoneyScale);
         return (charity, owner);

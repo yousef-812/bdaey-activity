@@ -318,8 +318,19 @@ public sealed class BillingStore
                     paymentId = (Guid)(await insert.ExecuteScalarAsync(ct))!;
                 }
 
+                // The invoice is paid when the payments add up to its total, not when this
+                // one does: a shop that pays half now and half next week has still paid it.
+                decimal received;
+                await using (var sum = connection.CreateCommand())
+                {
+                    sum.Transaction = transaction;
+                    sum.CommandText = "select coalesce(sum(amount), 0) from payments where invoice_id = @id";
+                    sum.Parameters.AddWithValue("@id", invoiceId);
+                    received = (decimal)(await sum.ExecuteScalarAsync(ct))!;
+                }
+
                 var paid = false;
-                if (amount >= invoice.Total)
+                if (received >= invoice.Total)
                 {
                     await using var mark = connection.CreateCommand();
                     mark.Transaction = transaction;
@@ -329,15 +340,23 @@ public sealed class BillingStore
                     mark.Parameters.AddWithValue("@id", invoiceId);
                     paid = await mark.ExecuteNonQueryAsync(ct) == 1;
 
-                    // Payment restores a shop that the overdue job put into read_only. Anything
-                    // else is left exactly as the platform set it.
+                    // Payment restores a shop that the overdue job put into read_only, and only
+                    // when nothing else of its is overdue: paying one invoice must not reopen a
+                    // shop that another unpaid one has already closed. The grace arithmetic is
+                    // the one OverdueJob demotes with.
                     await using var restore = connection.CreateCommand();
                     restore.Transaction = transaction;
                     restore.CommandText = """
                         update tenants set status = 'active'
                         where id = @tenant and status = 'read_only'
+                          and not exists (
+                              select 1 from invoices other
+                              where other.subject_tenant_id = @tenant
+                                and other.status = 'open'
+                                and other.due_at + make_interval(days => @grace) <= now())
                         """;
                     restore.Parameters.AddWithValue("@tenant", invoice.SubjectTenantId);
+                    restore.Parameters.AddWithValue("@grace", BillingRules.GraceDays);
                     await restore.ExecuteNonQueryAsync(ct);
                 }
 

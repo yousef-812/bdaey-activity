@@ -11,6 +11,10 @@ namespace Bdaey.Api.Tenancy;
 ///                                  seed when BDAEY_SEED_DEV=1 in Development
 ///   dotnet Bdaey.Api.dll purge     remove expired sessions and reset tokens, every tenant
 ///   dotnet Bdaey.Api.dll expire-orders  cancel unpaid transfer orders whose hold ran out
+///   dotnet Bdaey.Api.dll overdue   remind every overdue invoice, then put the shop that is
+///                                  past its grace into read_only
+///   dotnet Bdaey.Api.dll price-notices  tell every active shop about a price that starts
+///                                  next month, once per shop and version
 ///   dotnet Bdaey.Api.dll platform create-admin --email ...
 ///
 /// They exist so the web process never needs the schema owner's credentials. The
@@ -54,6 +58,16 @@ public static class MaintenanceCli
         if (string.Equals(args[0], "expire-orders", StringComparison.OrdinalIgnoreCase))
         {
             return await ExpireOrdersAsync(configuration, output);
+        }
+
+        if (string.Equals(args[0], "overdue", StringComparison.OrdinalIgnoreCase))
+        {
+            return await OverdueAsync(configuration, output);
+        }
+
+        if (string.Equals(args[0], "price-notices", StringComparison.OrdinalIgnoreCase))
+        {
+            return await PriceNoticesAsync(configuration, output);
         }
 
         return null;
@@ -102,6 +116,36 @@ public static class MaintenanceCli
         var job = new Storefront.OrderExpiryJob(configuration);
         var cancelled = await job.RunAsync(CancellationToken.None);
         await output.WriteLineAsync($"Cancelled {cancelled.Count} expired order(s).");
+        return 0;
+    }
+
+    private static async Task<int> OverdueAsync(IConfiguration configuration, TextWriter output)
+    {
+        if (string.IsNullOrEmpty(configuration.GetConnectionString("Migrations")))
+        {
+            await output.WriteLineAsync("Connection string 'Migrations' is not configured.");
+            return 2;
+        }
+
+        var job = new Billing.OverdueJob(configuration, TimeProvider.System);
+        var outcome = await job.RunAsync(CancellationToken.None);
+        await output.WriteLineAsync(
+            $"Reminded {outcome.Reminded} invoice(s); {outcome.ReadOnlyTenants.Count} shop(s) now read only.");
+        return 0;
+    }
+
+    private static async Task<int> PriceNoticesAsync(IConfiguration configuration, TextWriter output)
+    {
+        if (string.IsNullOrEmpty(configuration.GetConnectionString("Platform")))
+        {
+            await output.WriteLineAsync("Connection string 'Platform' is not configured.");
+            return 2;
+        }
+
+        var store = new Billing.PriceStore(
+            Platform.PlatformDb.ForMaintenance(configuration), TimeProvider.System);
+        var sent = await new Billing.PriceNoticeJob(store).RunAsync(CancellationToken.None);
+        await output.WriteLineAsync($"Sent {sent} price change reminder(s).");
         return 0;
     }
 

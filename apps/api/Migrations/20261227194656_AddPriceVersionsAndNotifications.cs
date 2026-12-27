@@ -90,9 +90,9 @@ namespace Bdaey.Api.Migrations
             // Both tables belong to the platform, which is the only writer: a price is the
             // owner's own number, and a notice is written for every active shop at once, in
             // one statement that no per-tenant policy can scope. Row level security therefore
-            // cannot carry notifications, so the grant is what protects it: the application
-            // role may read a notice and may change nothing but read_at, and the account
-            // endpoint still filters on the shop in the session.
+            // cannot carry notifications, so the application role is given no privilege on the
+            // table at all: the platform connection reads and writes it, and the account
+            // endpoint filters on the shop in the session before anything is returned.
             migrationBuilder.Sql(
                 """
                 DO $$
@@ -105,9 +105,6 @@ namespace Bdaey.Api.Migrations
                   EXECUTE 'GRANT SELECT, INSERT, UPDATE, DELETE ON notifications TO bdaey_platform';
                 END
                 $$;
-
-                GRANT SELECT ON notifications TO bdaey_app;
-                GRANT UPDATE (read_at) ON notifications TO bdaey_app;
                 """);
         }
 

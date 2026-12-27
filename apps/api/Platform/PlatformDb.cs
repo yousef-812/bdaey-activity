@@ -13,14 +13,21 @@ namespace Bdaey.Api.Platform;
 /// </summary>
 public sealed class PlatformDb
 {
-    private readonly PlatformRequestSession _session;
+    private readonly PlatformRequestSession? _session;
     private readonly IConfiguration _configuration;
 
-    public PlatformDb(PlatformRequestSession session, IConfiguration configuration)
+    public PlatformDb(PlatformRequestSession? session, IConfiguration configuration)
     {
         _session = session;
         _configuration = configuration;
     }
+
+    /// <summary>
+    /// A store for a maintenance command: there is no request, so there is no session, and the
+    /// connection comes from the Platform connection string. The operator's jobs use this; a
+    /// request never does.
+    /// </summary>
+    public static PlatformDb ForMaintenance(IConfiguration configuration) => new(null, configuration);
 
     /// <summary>Runs the work in one READ ONLY transaction and commits it.</summary>
     public Task<T> ReadAsync<T>(
@@ -43,14 +50,17 @@ public sealed class PlatformDb
         Func<NpgsqlConnection, NpgsqlTransaction, CancellationToken, Task<T>> work,
         CancellationToken cancellationToken)
     {
-        if (!_session.IsResolved)
+        if (_session is not null && !_session.IsResolved)
         {
             throw new InvalidOperationException(
                 "No platform request is resolved; PlatformMiddleware did not run or rejected the request.");
         }
 
-        if (_session.Connection is { } requestConnection &&
-            _session.Transaction is NpgsqlTransaction requestTransaction)
+        if (_session is
+            {
+                Connection: { } requestConnection,
+                Transaction: NpgsqlTransaction requestTransaction,
+            })
         {
             return await work(requestConnection, requestTransaction, cancellationToken);
         }

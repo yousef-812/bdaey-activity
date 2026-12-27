@@ -167,12 +167,25 @@ public static class BillingEndpoints
                 return Results.BadRequest(new { error = "no price is in force for that service on that date" });
             }
 
+            // An unknown cycle used to fall through to the monthly figure, which would bill a
+            // shop monthly for something nobody sells monthly.
+            if (!SubscriptionCycles.All.Contains(request.Cycle, StringComparer.Ordinal))
+            {
+                return Results.BadRequest(new { error = $"cycle must be one of: {string.Join(", ", SubscriptionCycles.All)}" });
+            }
+
             var amount = string.Equals(request.Cycle, SubscriptionCycles.Yearly, StringComparison.Ordinal)
                 ? version.YearlyPrice
                 : version.MonthlyPrice;
             if (amount is null)
             {
                 return Results.BadRequest(new { error = "that price version has no figure for that cycle" });
+            }
+
+            // A priced invoice of zero is not an invoice: it would close a period for free.
+            if (amount <= 0)
+            {
+                return Results.BadRequest(new { error = "an invoice total must be greater than zero" });
             }
 
             priced = [new InvoiceLine($"{request.ServiceCode} {request.Cycle} {version.EffectiveMonth:yyyy-MM}", amount.Value)];

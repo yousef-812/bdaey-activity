@@ -96,15 +96,35 @@ public sealed class BillingPricingTests : IClassFixture<TenancyApiFactory>
     }
 
     [Fact]
+    public async Task A_Second_Price_Cannot_Start_In_The_Current_Month()
+    {
+        var admin = await AdminAsync("current-month");
+        var code = await NewServiceAsync();
+        var thisMonth = FirstOfMonth(DateTime.UtcNow);
+        var nextMonth = thisMonth.AddMonths(1);
+
+        // A service's first price may start in the month we are in: it has never been billed.
+        Assert.Equal(HttpStatusCode.Created, (await PriceAsync(admin, code, 10m, 100m, thisMonth)).StatusCode);
+
+        // A change to it may not: that month has already been invoiced at the old price.
+        var refused = await PriceAsync(admin, code, 20m, 200m, thisMonth);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Contains("past_month", await refused.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+
+        // The next month is where a change goes.
+        Assert.Equal(HttpStatusCode.Created, (await PriceAsync(admin, code, 20m, 200m, nextMonth)).StatusCode);
+    }
+
+    [Fact]
     public async Task Two_Prices_For_The_Same_Month_Conflict_And_The_First_One_Stands()
     {
         var admin = await AdminAsync("price-duplicate");
         var code = await NewServiceAsync();
-        var thisMonth = FirstOfMonth(DateTime.UtcNow);
+        var nextMonth = FirstOfMonth(DateTime.UtcNow).AddMonths(1);
 
-        Assert.Equal(HttpStatusCode.Created, (await PriceAsync(admin, code, 100m, 1000m, thisMonth)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await PriceAsync(admin, code, 100m, 1000m, nextMonth)).StatusCode);
 
-        var duplicate = await PriceAsync(admin, code, 90m, 900m, thisMonth);
+        var duplicate = await PriceAsync(admin, code, 90m, 900m, nextMonth);
         Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
         Assert.Equal("duplicate_month", (await BodyAsync(duplicate)).GetProperty("error").GetString());
 
@@ -256,10 +276,17 @@ public sealed class BillingPricingTests : IClassFixture<TenancyApiFactory>
         Assert.NotEqual(mine.GetProperty("id").GetGuid(), theirs.GetProperty("id").GetGuid());
         Assert.Equal(TenancyFixture.TenantA, mine.GetProperty("subjectTenantId").GetGuid());
         Assert.Equal(TenancyFixture.TenantB, theirs.GetProperty("subjectTenantId").GetGuid());
+
+        // And a notice only one shop has: the other shop's list is empty, not an error and
+        // not a copy of it. The row is written directly so that no second shop is told.
+        var onlyGlobex = $"svc-{Guid.NewGuid():N}"[..16];
+        await InsertNoticeAsync(TenancyFixture.TenantB, onlyGlobex);
+        Assert.Single(await NotificationsForOwnerAsync(globex, onlyGlobex));
+        Assert.Empty(await NotificationsForOwnerAsync(acme, onlyGlobex));
     }
 
     [Fact]
-    public async Task The_Application_Role_May_Mark_A_Notice_Read_And_Change_Nothing_Else()
+    public async Task The_Application_Role_Has_No_Privilege_On_Notices_At_All()
     {
         var admin = await AdminAsync("notice-grant");
         var code = await NewServiceAsync();
@@ -269,20 +296,22 @@ public sealed class BillingPricingTests : IClassFixture<TenancyApiFactory>
         await using var connection = new NpgsqlConnection(_fixture.AppConnectionString);
         await connection.OpenAsync();
 
-        // read_at is the only column the application role may write on this table.
-        await using (var read = connection.CreateCommand())
+        // The table is the platform's, and the application role has no privilege on it: a
+        // select is refused rather than filtered, so no grant of ours can leak another
+        // shop's notice. The account pages read it on the platform connection, which is the
+        // only place the filter on the session's tenant runs.
+        await using (var select = connection.CreateCommand())
         {
-            read.CommandText = "update notifications set read_at = now() where service_code = @code";
-            read.Parameters.AddWithValue("@code", code);
-            Assert.True(await read.ExecuteNonQueryAsync() >= 1);
+            select.CommandText = "select count(*) from notifications";
+            var error = await Assert.ThrowsAsync<PostgresException>(() => select.ExecuteScalarAsync());
+            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, error.SqlState);
         }
 
-        foreach (var assignment in new[] { "kind = 'price_change_reminder'", "subject_tenant_id = subject_tenant_id" })
+        await using (var update = connection.CreateCommand())
         {
-            await using var refused = connection.CreateCommand();
-            refused.CommandText = "update notifications set " + assignment + " where service_code = @code";
-            refused.Parameters.AddWithValue("@code", code);
-            var error = await Assert.ThrowsAsync<PostgresException>(() => refused.ExecuteNonQueryAsync());
+            update.CommandText = "update notifications set read_at = now() where service_code = @code";
+            update.Parameters.AddWithValue("@code", code);
+            var error = await Assert.ThrowsAsync<PostgresException>(() => update.ExecuteNonQueryAsync());
             Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, error.SqlState);
         }
     }
@@ -349,6 +378,21 @@ public sealed class BillingPricingTests : IClassFixture<TenancyApiFactory>
     {
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         return document.RootElement.Clone();
+    }
+
+    /// <summary>One notice for one shop, written the way the platform writes it.</summary>
+    private async Task InsertNoticeAsync(Guid tenantId, string code)
+    {
+        await using var connection = new NpgsqlConnection(_fixture.PlatformConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            insert into notifications (subject_tenant_id, kind, channel, service_code, body)
+            values (@tenant, 'price_change_announced', 'in_app', @code, 'a notice only one shop has')
+            """;
+        command.Parameters.AddWithValue("@tenant", tenantId);
+        command.Parameters.AddWithValue("@code", code);
+        await command.ExecuteNonQueryAsync();
     }
 
     private static DateOnly FirstOfMonth(DateTime moment) => new(moment.Year, moment.Month, 1);
