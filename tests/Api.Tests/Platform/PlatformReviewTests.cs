@@ -46,9 +46,14 @@ public sealed class PlatformReviewTests : IClassFixture<TenancyApiFactory>
         Assert.Equal(HttpStatusCode.OK, (await second.LoginAsync(victimEmail, PlatformAdminSeeder.Password)).StatusCode);
 
         Assert.Equal(HttpStatusCode.Conflict, (await second.PostJsonAsync(PlatformEndpoints.TotpSetupPath)).StatusCode);
-        Assert.Equal(
-            HttpStatusCode.Conflict,
-            (await second.PostJsonAsync(PlatformEndpoints.TotpConfirmPath, new { code })).StatusCode);
+
+        // Confirm refuses too, either because the account is already enrolled or because the
+        // step that code belonged to was consumed when it was first used. Both are refusals;
+        // what matters is that nothing changed.
+        var secondConfirm = await second.PostJsonAsync(PlatformEndpoints.TotpConfirmPath, new { code });
+        Assert.True(
+            secondConfirm.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.Unauthorized,
+            $"confirm answered {(int)secondConfirm.StatusCode}");
 
         var sealedAfter = await PlatformAdminSeeder.ReadAsync<byte[]>(_fixture, victimId, "totp_secret");
         Assert.Equal(sealedBefore, sealedAfter);
@@ -111,7 +116,8 @@ public sealed class PlatformReviewTests : IClassFixture<TenancyApiFactory>
             ownerEmail = $"owner-{Guid.NewGuid():N}"[..24] + "@review.test",
         });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        var tenantId = (await PlatformTestClient.BodyAsync(created)).GetProperty("id").GetGuid();
+        var tenantId = (await PlatformTestClient.BodyAsync(created))
+            .GetProperty("tenant").GetProperty("id").GetGuid();
 
         var secondHost = $"{host}-2.test";
         Assert.Equal(

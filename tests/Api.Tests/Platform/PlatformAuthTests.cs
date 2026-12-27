@@ -121,17 +121,25 @@ public sealed class PlatformAuthTests : IClassFixture<TenancyApiFactory>
             Assert.Equal(HttpStatusCode.Unauthorized, wrong.StatusCode);
         }
 
-        // Locked: even the correct code is refused now, and so is the password. The
-        // setup consumed the current step, so this is the next one.
+        // The second step is locked: even the correct code is refused. The setup consumed
+        // the current step, so this is the next one.
         var code = Totp.Compute(secret, Totp.StepAt(DateTimeOffset.UtcNow) + 1);
         Assert.Equal(
             HttpStatusCode.Unauthorized,
             (await client.PostJsonAsync(PlatformEndpoints.TotpPath, new { code })).StatusCode);
 
+        // The password is not locked, and that is on purpose: the code has its own counter
+        // and its own lock, so a correct password starts a session that still cannot get
+        // past the second step. Locking the password too would turn five bad codes into a
+        // denial of service against the administrator who owns the account.
         var relogin = PlatformTestClient.Create(_factory);
         Assert.Equal(
-            HttpStatusCode.Unauthorized,
+            HttpStatusCode.OK,
             (await relogin.LoginAsync(email, PlatformAdminSeeder.Password)).StatusCode);
+
+        Assert.Equal(
+            HttpStatusCode.Unauthorized,
+            (await relogin.PostJsonAsync(PlatformEndpoints.TotpPath, new { code })).StatusCode);
     }
 
     [Fact]
