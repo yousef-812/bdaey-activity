@@ -68,10 +68,21 @@ public sealed class TenantDb
         CancellationToken cancellationToken) =>
         RunAsync(readOnly: false, work, cancellationToken);
 
+    /// <summary>
+    /// Runs bookkeeping in a transaction of its own, never the request's. A touch that loses
+    /// a race, times out, or hits any other error rolls back this transaction alone: the
+    /// request's transaction is still usable, so bookkeeping cannot fail the request.
+    /// </summary>
+    public Task<T> InTenantWriteOfItsOwnAsync<T>(
+        Func<NpgsqlConnection, NpgsqlTransaction, CancellationToken, Task<T>> work,
+        CancellationToken cancellationToken) =>
+        RunAsync(readOnly: false, work, cancellationToken, ownTransaction: true);
+
     private async Task<T> RunAsync<T>(
         bool readOnly,
         Func<NpgsqlConnection, NpgsqlTransaction, CancellationToken, Task<T>> work,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool ownTransaction = false)
     {
         if (!_session.IsResolved)
         {
@@ -85,7 +96,8 @@ public sealed class TenantDb
         // Opening another connection here would take two per request, and enough
         // concurrent authenticated writes would exhaust the pool with every request
         // waiting for a connection only it could release.
-        if (_session.Connection is { } requestConnection &&
+        if (!ownTransaction &&
+            _session.Connection is { } requestConnection &&
             _session.Transaction is NpgsqlTransaction requestTransaction)
         {
             return await work(requestConnection, requestTransaction, cancellationToken);

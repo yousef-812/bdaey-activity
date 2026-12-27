@@ -209,9 +209,12 @@ public sealed class IdentityStore
     /// one write each.
     /// </summary>
     public Task TouchSessionAsync(byte[] tokenHash, TimeSpan interval, CancellationToken cancellationToken) =>
-        // Its own short write transaction, committed immediately: bookkeeping that must
-        // neither join the request's transaction nor extend a read transaction.
-        _db.InTenantWriteAsync(
+        // A transaction of its own, never the request's. A request that is already writing
+        // holds a transaction, and bookkeeping that joined it would take the whole request
+        // down with it: one lock timeout here and the business write behind it answers
+        // "current transaction is aborted". Its own transaction rolls back alone, and the
+        // caller logs the miss and carries on.
+        _db.InTenantWriteOfItsOwnAsync(
             async (connection, transaction, ct) =>
             {
                 await using var command = connection.CreateCommand();
