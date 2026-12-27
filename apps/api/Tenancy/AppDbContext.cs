@@ -1,3 +1,4 @@
+using Bdaey.Api.Billing;
 using Bdaey.Api.Catalog;
 using Bdaey.Api.Inventory;
 using Bdaey.Api.Storefront;
@@ -109,13 +110,35 @@ public class AppDbContext : DbContext
     public DbSet<PlatformRecoveryCode> PlatformRecoveryCodes => Set<PlatformRecoveryCode>();
 
     public DbSet<PlatformAuditLog> PlatformAuditLogs => Set<PlatformAuditLog>();
+    // Billing and platform operations: the services the platform sells, what a tenant owes,
+    // the money that arrived, what the platform spends, and the support and feedback tables.
+    public DbSet<Service> Services => Set<Service>();
+
+    public DbSet<Subscription> Subscriptions => Set<Subscription>();
+
+    public DbSet<Invoice> Invoices => Set<Invoice>();
+
+    public DbSet<Payment> Payments => Set<Payment>();
+
+    public DbSet<Expense> Expenses => Set<Expense>();
+
+    public DbSet<Ticket> Tickets => Set<Ticket>();
+
+    public DbSet<TicketMessage> TicketMessages => Set<TicketMessage>();
+
+    public DbSet<Feedback> Feedback => Set<Feedback>();
+
+    // Tenant tables: which services this shop may use, and what it used.
+    public DbSet<TenantService> TenantServices => Set<TenantService>();
+
+    public DbSet<UsageRecord> UsageRecords => Set<UsageRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Tenant>(e =>
         {
             e.ToTable("tenants", table => table.HasCheckConstraint(
-                "CK_tenants_status", "status IN ('active', 'suspended')"));
+                "CK_tenants_status", "status IN ('active', 'read_only', 'suspended', 'closed')"));
             e.HasKey(t => t.Id);
             e.Property(t => t.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
             e.Property(t => t.Name).HasColumnName("name").HasMaxLength(200).IsRequired();
@@ -857,6 +880,159 @@ public class AppDbContext : DbContext
             e.Property(c => c.Name).HasColumnName("name").HasMaxLength(40).IsRequired();
             e.Property(c => c.Value).HasColumnName("value").HasDefaultValue(0);
             e.HasOne<Tenant>().WithMany().HasForeignKey(c => c.TenantId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Service>(e =>
+        {
+            e.ToTable("services", table =>
+            {
+                table.HasCheckConstraint("CK_services_code", "code <> ''");
+                table.HasCheckConstraint("CK_services_prices", "monthly_price >= 0 AND yearly_price >= 0");
+            });
+            e.HasKey(s => s.Code);
+            e.Property(s => s.Code).HasColumnName("code").HasMaxLength(50).IsRequired();
+            e.Property(s => s.Name).HasColumnName("name").HasMaxLength(200).IsRequired();
+            e.Property(s => s.MonthlyPrice).HasColumnName("monthly_price").HasColumnType("numeric(12,2)");
+            e.Property(s => s.YearlyPrice).HasColumnName("yearly_price").HasColumnType("numeric(12,2)");
+            e.Property(s => s.IsActive).HasColumnName("is_active").HasDefaultValue(true);
+            e.Property(s => s.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+        });
+
+        modelBuilder.Entity<Subscription>(e =>
+        {
+            e.ToTable("subscriptions", table =>
+            {
+                table.HasCheckConstraint("CK_subscriptions_cycle", "cycle IN ('monthly', 'yearly')");
+                table.HasCheckConstraint("CK_subscriptions_status", "status IN ('active', 'past_due', 'cancelled')");
+                table.HasCheckConstraint("CK_subscriptions_period", "period_end > period_start");
+            });
+            e.HasKey(s => s.Id);
+            e.Property(s => s.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(s => s.SubjectTenantId).HasColumnName("subject_tenant_id");
+            e.Property(s => s.ServiceCode).HasColumnName("service_code").HasMaxLength(50).IsRequired();
+            e.Property(s => s.Cycle).HasColumnName("cycle").HasMaxLength(20).IsRequired();
+            e.Property(s => s.Status).HasColumnName("status").HasMaxLength(20).IsRequired();
+            e.Property(s => s.PeriodStart).HasColumnName("period_start");
+            e.Property(s => s.PeriodEnd).HasColumnName("period_end");
+            e.Property(s => s.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.HasIndex(s => new { s.SubjectTenantId, s.ServiceCode }).IsUnique();
+            e.HasOne<Tenant>().WithMany().HasForeignKey(s => s.SubjectTenantId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Service>().WithMany().HasForeignKey(s => s.ServiceCode).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Invoice>(e =>
+        {
+            e.ToTable("invoices", table =>
+            {
+                table.HasCheckConstraint("CK_invoices_total", "total >= 0");
+                table.HasCheckConstraint("CK_invoices_status", "status IN ('open', 'paid', 'void')");
+            });
+            e.HasKey(i => i.Id);
+            e.Property(i => i.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(i => i.Number).HasColumnName("number").HasMaxLength(40).IsRequired();
+            e.Property(i => i.SubjectTenantId).HasColumnName("subject_tenant_id");
+            e.Property(i => i.Lines).HasColumnName("lines").HasColumnType("jsonb").IsRequired();
+            e.Property(i => i.Total).HasColumnName("total").HasColumnType("numeric(12,2)");
+            e.Property(i => i.DueAt).HasColumnName("due_at");
+            e.Property(i => i.Status).HasColumnName("status").HasMaxLength(20).IsRequired();
+            e.Property(i => i.IssuedAt).HasColumnName("issued_at").HasDefaultValueSql("now()");
+            e.Property(i => i.RemindedAt).HasColumnName("reminded_at");
+            e.Property(i => i.PaidAt).HasColumnName("paid_at");
+            e.HasIndex(i => i.Number).IsUnique();
+            e.HasOne<Tenant>().WithMany().HasForeignKey(i => i.SubjectTenantId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Payment>(e =>
+        {
+            e.ToTable("payments", table =>
+            {
+                table.HasCheckConstraint("CK_payments_amount", "amount > 0");
+                table.HasCheckConstraint("CK_payments_method", "method IN ('cash', 'bank_transfer', 'wallet')");
+            });
+            e.HasKey(p => p.Id);
+            e.Property(p => p.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(p => p.InvoiceId).HasColumnName("invoice_id");
+            e.Property(p => p.Method).HasColumnName("method").HasMaxLength(20).IsRequired();
+            e.Property(p => p.Reference).HasColumnName("reference").HasMaxLength(120).IsRequired();
+            e.Property(p => p.Amount).HasColumnName("amount").HasColumnType("numeric(12,2)");
+            e.Property(p => p.ConfirmedBy).HasColumnName("confirmed_by");
+            e.Property(p => p.At).HasColumnName("at").HasDefaultValueSql("now()");
+            e.HasIndex(p => new { p.Method, p.Reference }).IsUnique();
+            e.HasOne<Invoice>().WithMany().HasForeignKey(p => p.InvoiceId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Expense>(e =>
+        {
+            e.ToTable("expenses", table => table.HasCheckConstraint("CK_expenses_amount", "amount > 0"));
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(x => x.Category).HasColumnName("category").HasMaxLength(50).IsRequired();
+            e.Property(x => x.Description).HasColumnName("description").HasMaxLength(300).IsRequired();
+            e.Property(x => x.Amount).HasColumnName("amount").HasColumnType("numeric(12,2)");
+            e.Property(x => x.IncurredOn).HasColumnName("incurred_on");
+            e.Property(x => x.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+        });
+
+        modelBuilder.Entity<Ticket>(e =>
+        {
+            e.ToTable("tickets", table => table.HasCheckConstraint("CK_tickets_status", "status IN ('open', 'pending', 'closed')"));
+            e.HasKey(t => t.Id);
+            e.Property(t => t.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(t => t.SubjectTenantId).HasColumnName("subject_tenant_id");
+            e.Property(t => t.Subject).HasColumnName("subject").HasMaxLength(200).IsRequired();
+            e.Property(t => t.Status).HasColumnName("status").HasMaxLength(20).IsRequired();
+            e.Property(t => t.OpenedBy).HasColumnName("opened_by");
+            e.Property(t => t.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.Property(t => t.UpdatedAt).HasColumnName("updated_at").HasDefaultValueSql("now()");
+            e.HasOne<Tenant>().WithMany().HasForeignKey(t => t.SubjectTenantId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<TicketMessage>(e =>
+        {
+            e.ToTable("ticket_messages", table => table.HasCheckConstraint("CK_ticket_messages_author", "author_kind IN ('tenant', 'platform')"));
+            e.HasKey(m => m.Id);
+            e.Property(m => m.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(m => m.TicketId).HasColumnName("ticket_id");
+            e.Property(m => m.AuthorKind).HasColumnName("author_kind").HasMaxLength(20).IsRequired();
+            e.Property(m => m.AuthorId).HasColumnName("author_id");
+            e.Property(m => m.Body).HasColumnName("body").HasColumnType("text").IsRequired();
+            e.Property(m => m.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.HasOne<Ticket>().WithMany().HasForeignKey(m => m.TicketId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Feedback>(e =>
+        {
+            e.ToTable("feedback", table => table.HasCheckConstraint("CK_feedback_rating", "rating IS NULL OR (rating BETWEEN 1 AND 5)"));
+            e.HasKey(f => f.Id);
+            e.Property(f => f.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(f => f.SubjectTenantId).HasColumnName("subject_tenant_id");
+            e.Property(f => f.Rating).HasColumnName("rating");
+            e.Property(f => f.Body).HasColumnName("body").HasColumnType("text").IsRequired();
+            e.Property(f => f.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.HasOne<Tenant>().WithMany().HasForeignKey(f => f.SubjectTenantId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<TenantService>(e =>
+        {
+            e.ToTable("tenant_services", table => table.HasCheckConstraint("CK_tenant_services_code", "service_code <> ''"));
+            e.HasKey(s => new { s.TenantId, s.ServiceCode });
+            e.Property(s => s.TenantId).HasColumnName("tenant_id");
+            e.Property(s => s.ServiceCode).HasColumnName("service_code").HasMaxLength(50).IsRequired();
+            e.Property(s => s.Enabled).HasColumnName("enabled").HasDefaultValue(false);
+            e.Property(s => s.Quota).HasColumnName("quota").HasColumnType("jsonb").IsRequired();
+            e.Property(s => s.UpdatedAt).HasColumnName("updated_at").HasDefaultValueSql("now()");
+            e.HasOne<Tenant>().WithMany().HasForeignKey(s => s.TenantId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<UsageRecord>(e =>
+        {
+            e.ToTable("usage_records", table => table.HasCheckConstraint("CK_usage_records_quantity", "quantity >= 0"));
+            e.HasKey(u => new { u.TenantId, u.Day, u.Metric });
+            e.Property(u => u.TenantId).HasColumnName("tenant_id");
+            e.Property(u => u.Day).HasColumnName("day");
+            e.Property(u => u.Metric).HasColumnName("metric").HasMaxLength(50).IsRequired();
+            e.Property(u => u.Quantity).HasColumnName("quantity").HasDefaultValue(0L);
+            e.HasOne<Tenant>().WithMany().HasForeignKey(u => u.TenantId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<PlatformAdmin>(e =>
