@@ -221,10 +221,15 @@ public sealed class PlatformStore
             cancellationToken);
 
     /// <summary>
-    /// A wrong code counts toward the same lockout as a wrong password: otherwise the
-    /// second factor would be the cheapest thing to brute-force.
+    /// Takes one attempt from the second step's own budget, before the code is checked.
+    ///
+    /// The attempt is reserved by the same statement that decides whether there is one
+    /// left, so parallel guesses cannot all pass a check that only reads: the first to
+    /// arrive takes the last attempt and the rest find the counter at the limit. A correct
+    /// password does not give this counter back - only a correct code does - which is what
+    /// stops "four guesses, log in again" from never locking.
     /// </summary>
-    public Task RegisterTotpFailureAsync(Guid adminId, CancellationToken cancellationToken) =>
+    public Task<bool> ReserveTotpAttemptAsync(Guid adminId, CancellationToken cancellationToken) =>
         _db.WriteAsync(
             async (connection, transaction, ct) =>
             {
@@ -232,17 +237,53 @@ public sealed class PlatformStore
                 command.Transaction = transaction;
                 command.CommandText = """
                     update platform_admins
-                    set failed_login_count = failed_login_count + 1,
-                        locked_until = case
-                            when failed_login_count + 1 >= @max then now() + @lockout
-                            else locked_until
+                    set totp_failed_count = totp_failed_count + 1,
+                        totp_locked_until = case
+                            when totp_failed_count + 1 >= @max then now() + @lockout
+                            else totp_locked_until
                         end
                     where id = @adminId
+                      and (totp_locked_until is null or totp_locked_until <= now())
+                      and totp_failed_count < @max
+                    returning totp_failed_count
                     """;
                 command.Parameters.AddWithValue("@adminId", adminId);
                 command.Parameters.AddWithValue("@max", MaxFailedAttempts);
                 command.Parameters.AddWithValue("@lockout", LockoutDuration);
+                return await command.ExecuteScalarAsync(ct) is not null;
+            },
+            cancellationToken);
+
+    /// <summary>The second step succeeded: the code budget starts again.</summary>
+    public Task RecordMfaSuccessAsync(Guid adminId, CancellationToken cancellationToken) =>
+        _db.WriteAsync(
+            async (connection, transaction, ct) =>
+            {
+                await using var command = connection.CreateCommand();
+                command.Transaction = transaction;
+                command.CommandText = """
+                    update platform_admins
+                    set totp_failed_count = 0, totp_locked_until = null
+                    where id = @adminId
+                    """;
+                command.Parameters.AddWithValue("@adminId", adminId);
                 return await command.ExecuteNonQueryAsync(ct);
+            },
+            cancellationToken);
+
+    /// <summary>True while the second step is locked out.</summary>
+    public Task<bool> IsTotpLockedAsync(Guid adminId, CancellationToken cancellationToken) =>
+        _db.ReadAsync(
+            async (connection, transaction, ct) =>
+            {
+                await using var command = connection.CreateCommand();
+                command.Transaction = transaction;
+                command.CommandText =
+                    "select totp_locked_until is not null and totp_locked_until > now() " +
+                    "from platform_admins where id = @adminId";
+                command.Parameters.AddWithValue("@adminId", adminId);
+                var value = await command.ExecuteScalarAsync(ct);
+                return value is true;
             },
             cancellationToken);
 
@@ -293,11 +334,13 @@ public sealed class PlatformStore
             cancellationToken);
 
     /// <summary>
-    /// Stores a new, unconfirmed secret. The account is not protected by it until a code
-    /// from it has been confirmed, and confirming replaces it again, so a setup that is
-    /// abandoned half way leaves no second factor to get wrong.
+    /// Stores a new, unconfirmed secret, and only while the account has no confirmed second
+    /// factor. An account that is already enrolled cannot be re-enrolled by whoever holds
+    /// its password: setup then confirm would otherwise hand out a fresh secret, a fresh
+    /// confirmation and ten new recovery codes, which is the whole of two-factor defeated by
+    /// a password. Returns false when the account is already enrolled.
     /// </summary>
-    public Task SetPendingSecretAsync(Guid adminId, byte[] sealedSecret, CancellationToken cancellationToken) =>
+    public Task<bool> SetPendingSecretAsync(Guid adminId, byte[] sealedSecret, CancellationToken cancellationToken) =>
         _db.WriteAsync(
             async (connection, transaction, ct) =>
             {
@@ -309,10 +352,11 @@ public sealed class PlatformStore
                         totp_confirmed_at = null,
                         last_totp_step = null
                     where id = @adminId
+                      and totp_confirmed_at is null
                     """;
                 command.Parameters.AddWithValue("@adminId", adminId);
                 command.Parameters.AddWithValue("@secret", sealedSecret);
-                return await command.ExecuteNonQueryAsync(ct);
+                return await command.ExecuteNonQueryAsync(ct) == 1;
             },
             cancellationToken);
 
@@ -320,7 +364,7 @@ public sealed class PlatformStore
     /// Confirms the second factor with the step of the code that proved it, so that same
     /// code cannot then be used to sign in.
     /// </summary>
-    public Task ConfirmTotpAsync(Guid adminId, long step, CancellationToken cancellationToken) =>
+    public Task<bool> ConfirmTotpAsync(Guid adminId, long step, CancellationToken cancellationToken) =>
         _db.WriteAsync(
             async (connection, transaction, ct) =>
             {
@@ -332,10 +376,11 @@ public sealed class PlatformStore
                         last_totp_step = @step
                     where id = @adminId
                       and totp_secret is not null
+                      and totp_confirmed_at is null
                     """;
                 command.Parameters.AddWithValue("@adminId", adminId);
                 command.Parameters.AddWithValue("@step", step);
-                return await command.ExecuteNonQueryAsync(ct);
+                return await command.ExecuteNonQueryAsync(ct) == 1;
             },
             cancellationToken);
 

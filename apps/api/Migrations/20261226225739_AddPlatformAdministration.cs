@@ -116,15 +116,20 @@ namespace Bdaey.Api.Migrations
             // was never granted anything on them, and what keeps the platform role out of
             // the rest is that it is granted only this.
             //
-            // Guarded on the role existing: 01-roles.sh creates bdaey_platform only when
-            // BDAEY_PLATFORM_PASSWORD is set, and an environment with no platform host
-            // should still be able to migrate. A deployment that does have a platform
-            // host fails loudly at runtime, not silently here, if the role is missing.
+            // The grants are not optional, so this fails rather than skipping them. A
+            // migration that quietly recorded itself while granting nothing would leave the
+            // platform role unusable for good: the migration is marked applied, and running
+            // it again does nothing. A deployment with no platform role creates it first
+            // (docker/postgres/init/01-roles.sh does) and then migrates.
             migrationBuilder.Sql(
                 """
                 DO $$
                 BEGIN
-                  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'bdaey_platform') THEN
+                  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'bdaey_platform') THEN
+                    RAISE EXCEPTION 'the role bdaey_platform does not exist: create it before migrating';
+                  END IF;
+
+                  BEGIN
                     -- Its own tables: it runs them.
                     EXECUTE 'GRANT SELECT, INSERT, UPDATE, DELETE ON platform_admins TO bdaey_platform';
                     EXECUTE 'GRANT SELECT, INSERT, UPDATE, DELETE ON platform_sessions TO bdaey_platform';
@@ -142,7 +147,7 @@ namespace Bdaey.Api.Migrations
                     EXECUTE 'GRANT SELECT, INSERT, UPDATE, DELETE ON domains TO bdaey_platform';
                     EXECUTE 'GRANT SELECT, INSERT ON users TO bdaey_platform';
                     EXECUTE 'GRANT SELECT, INSERT ON audit_logs TO bdaey_platform';
-                  END IF;
+                  END;
                 END
                 $$;
                 """);
@@ -157,12 +162,16 @@ namespace Bdaey.Api.Migrations
                 """
                 DO $$
                 BEGIN
-                  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'bdaey_platform') THEN
+                  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'bdaey_platform') THEN
+                    RAISE EXCEPTION 'the role bdaey_platform does not exist: create it before migrating';
+                  END IF;
+
+                  BEGIN
                     EXECUTE 'REVOKE SELECT, INSERT, UPDATE ON tenants FROM bdaey_platform';
                     EXECUTE 'REVOKE SELECT, INSERT, UPDATE, DELETE ON domains FROM bdaey_platform';
                     EXECUTE 'REVOKE SELECT, INSERT ON users FROM bdaey_platform';
                     EXECUTE 'REVOKE SELECT, INSERT ON audit_logs FROM bdaey_platform';
-                  END IF;
+                  END;
                 END
                 $$;
                 """);

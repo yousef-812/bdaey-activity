@@ -49,6 +49,11 @@ public static class IdentityServiceCollectionExtensions
         services.AddScoped<IdentityStore>();
         services.AddScoped<UserAdminStore>();
 
+        services.AddAuthentication(SessionAuthenticationDefaults.Scheme)
+            .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(
+                SessionAuthenticationDefaults.Scheme,
+                _ => { });
+
         // Deny by default: every endpoint requires a session unless it says
         // AllowAnonymous, and that list is short and reviewed in Program.cs.
         // The permission map is the only source of authority: an endpoint names a
@@ -57,9 +62,11 @@ public static class IdentityServiceCollectionExtensions
         // PasswordChangeGateMiddleware.
         services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
 
-        // The default and fallback policies are set where the platform is wired, because
-        // they have to be host aware; these are the tenant permissions.
         services.AddAuthorizationBuilder()
+            .SetFallbackPolicy(new AuthorizationPolicyBuilder()
+                .AddAuthenticationSchemes(SessionAuthenticationDefaults.Scheme)
+                .RequireAuthenticatedUser()
+                .Build())
             .AddPolicy(Permissions.UsersRead, policy => policy
                 .RequireAuthenticatedUser()
                 .AddRequirements(new PermissionRequirement(Permissions.UsersRead)))
@@ -114,10 +121,27 @@ public static class IdentityServiceCollectionExtensions
             }
         });
 
+        // The platform's second-factor budget is a setting so a test can raise it: every
+        // request in a test server comes from one address, and ten of them is a suite.
+        var totpLimit = configuration.GetValue("Platform:TotpRateLimitPer5Minutes", 10);
+
         services.AddRateLimiter(options =>
         {
             // An empty body: the limiter says nothing about the account behind the IP.
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+            // The platform's second factor: a six-digit code with nothing counting the
+            // guesses is a code worth guessing, so the routes carry their own budget,
+            // partitioned by host and address like login.
+            options.AddPolicy(Platform.PlatformEndpoints.TotpRateLimitPolicy, httpContext =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey: $"totp|{httpContext.Request.Host.Host}|{httpContext.Connection.RemoteIpAddress}",
+                    factory: _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = totpLimit,
+                        Window = TimeSpan.FromMinutes(5),
+                        QueueLimit = 0,
+                    }));
 
             // Changing a password is the one endpoint where the attacker already holds a
             // session: the budget belongs to the session, not to the address, and the host

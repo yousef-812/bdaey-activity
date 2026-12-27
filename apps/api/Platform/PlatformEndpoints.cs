@@ -25,9 +25,14 @@ public static class PlatformEndpoints
     public const string MePath = "/api/platform/auth/me";
 
     /// <summary>The policy every endpoint in the platform group requires.</summary>
+    public const string TenantsPath = "/api/platform/tenants";
+
     public const string MfaPolicy = "platform-mfa";
 
     private const int MaxBodyBytes = 4096;
+
+    /// <summary>The second step's own budget, separate from login's.</summary>
+    public const string TotpRateLimitPolicy = "platform-totp";
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -38,9 +43,18 @@ public static class PlatformEndpoints
         // out of the fallback policy, which requires the second factor on this host.
         endpoints.MapPost(LoginPath, LoginAsync).AllowAnonymous().RequireRateLimiting("login");
         endpoints.MapPost(LogoutPath, LogoutAsync).RequireAuthorization(PlatformPolicies.Authenticated);
-        endpoints.MapPost(TotpPath, TotpAsync).RequireAuthorization(PlatformPolicies.Authenticated);
-        endpoints.MapPost(TotpSetupPath, TotpSetupAsync).RequireAuthorization(PlatformPolicies.Authenticated);
-        endpoints.MapPost(TotpConfirmPath, TotpConfirmAsync).RequireAuthorization(PlatformPolicies.Authenticated);
+        // The second factor's own routes are limited like login: a six-digit code is worth
+        // guessing if nothing counts the guesses, and the counter alone answers too slowly
+        // when a hundred requests arrive together.
+        endpoints.MapPost(TotpPath, TotpAsync)
+            .RequireAuthorization(PlatformPolicies.Authenticated)
+            .RequireRateLimiting(TotpRateLimitPolicy);
+        endpoints.MapPost(TotpSetupPath, TotpSetupAsync)
+            .RequireAuthorization(PlatformPolicies.Authenticated)
+            .RequireRateLimiting(TotpRateLimitPolicy);
+        endpoints.MapPost(TotpConfirmPath, TotpConfirmAsync)
+            .RequireAuthorization(PlatformPolicies.Authenticated)
+            .RequireRateLimiting(TotpRateLimitPolicy);
 
         // Everything else: authenticated and past the second factor.
         var group = endpoints.MapGroup("/api/platform").RequireAuthorization(MfaPolicy);
@@ -151,7 +165,9 @@ public static class PlatformEndpoints
             ? recoveryElement.GetString()
             : null;
 
-        if (await store.IsLockedAsync(adminId.Value, cancellationToken))
+        // The attempt is taken before the code is looked at: two parallel guesses cannot both
+        // find the budget open, because the reservation is the same statement that counts.
+        if (!await store.ReserveTotpAttemptAsync(adminId.Value, cancellationToken))
         {
             return InvalidCredentials();
         }
@@ -168,7 +184,6 @@ public static class PlatformEndpoints
 
             if (!await store.ConsumeRecoveryCodeAsync(adminId.Value, hash, cancellationToken))
             {
-                await store.RegisterTotpFailureAsync(adminId.Value, cancellationToken);
                 await store.WriteAuditAsync(
                     PlatformAuditActions.TotpFailed, adminId, null, new { method = "recovery_code" }, cancellationToken);
                 store.CommitOnClientError();
@@ -189,7 +204,6 @@ public static class PlatformEndpoints
         var secret = new SecretBox(secretsKey).Open(state.SealedSecret);
         if (!Totp.TryVerify(secret, code ?? string.Empty, DateTimeOffset.UtcNow, out var step))
         {
-            await store.RegisterTotpFailureAsync(adminId.Value, cancellationToken);
             await store.WriteAuditAsync(
                 PlatformAuditActions.TotpFailed, adminId, null, new { method = "totp" }, cancellationToken);
             store.CommitOnClientError();
@@ -225,7 +239,12 @@ public static class PlatformEndpoints
         }
 
         var secret = Totp.CreateSecret();
-        await store.SetPendingSecretAsync(adminId.Value, new SecretBox(secretsKey).Seal(secret), cancellationToken);
+        if (!await store.SetPendingSecretAsync(adminId.Value, new SecretBox(secretsKey).Seal(secret), cancellationToken))
+        {
+            // Already enrolled: a password alone does not get to replace the second factor.
+            return Results.Conflict(new { error = "this account already has a second factor" });
+        }
+
         await store.WriteAuditAsync(
             PlatformAuditActions.TotpSetupStarted, adminId, null, new { }, cancellationToken);
 
@@ -257,7 +276,7 @@ public static class PlatformEndpoints
             return Results.Unauthorized();
         }
 
-        if (await store.IsLockedAsync(adminId.Value, cancellationToken))
+        if (!await store.ReserveTotpAttemptAsync(adminId.Value, cancellationToken))
         {
             return InvalidCredentials();
         }
@@ -283,7 +302,6 @@ public static class PlatformEndpoints
         var secret = new SecretBox(secretsKey).Open(state.SealedSecret);
         if (!Totp.TryVerify(secret, code, DateTimeOffset.UtcNow, out var step))
         {
-            await store.RegisterTotpFailureAsync(adminId.Value, cancellationToken);
             await store.WriteAuditAsync(
                 PlatformAuditActions.TotpFailed, adminId, null, new { method = "confirm" }, cancellationToken);
             store.CommitOnClientError();
@@ -295,7 +313,14 @@ public static class PlatformEndpoints
             return InvalidCredentials();
         }
 
-        await store.ConfirmTotpAsync(adminId.Value, step, cancellationToken);
+        if (!await store.ConfirmTotpAsync(adminId.Value, step, cancellationToken))
+        {
+            // The account was enrolled between the read and the write: the confirmation is
+            // refused rather than replacing the factor that is already in use.
+            return Results.Conflict(new { error = "this account already has a second factor" });
+        }
+
+        await store.RecordMfaSuccessAsync(adminId.Value, cancellationToken);
 
         var codes = PlatformStore.CreateRecoveryCodes();
         var hashes = codes.Select(PlatformStore.HashRecoveryCode).ToList();
@@ -559,6 +584,9 @@ public static class PlatformEndpoints
         Guid adminId,
         CancellationToken cancellationToken)
     {
+        // A correct code is the only thing that gives the attempts back.
+        await store.RecordMfaSuccessAsync(adminId, cancellationToken);
+
         var token = await RotateToMfaAsync(context, store, adminId, cancellationToken);
         return Results.Ok(new
         {

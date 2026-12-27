@@ -80,8 +80,7 @@ public sealed class PlatformTenantStore
                 command.CommandText = """
                     select t.id, t.name, t.status, t.created_at,
                            coalesce((select array_agg(d.host order by d.host)
-                                     from domains d where d.tenant_id = t.id), '{}'),
-                           (select count(*) from users u where u.tenant_id = t.id)
+                                     from domains d where d.tenant_id = t.id), '{}')
                     from tenants t
                     order by t.created_at desc, t.id
                     limit @limit offset @offset
@@ -90,10 +89,20 @@ public sealed class PlatformTenantStore
                 command.Parameters.AddWithValue("@offset", offset);
 
                 var tenants = new List<PlatformTenantRecord>();
-                await using var reader = await command.ExecuteReaderAsync(ct);
-                while (await reader.ReadAsync(ct))
+                await using (var reader = await command.ExecuteReaderAsync(ct))
                 {
-                    tenants.Add(ReadTenant(reader));
+                    while (await reader.ReadAsync(ct))
+                    {
+                        tenants.Add(ReadTenant(reader, userCount: 0));
+                    }
+                }
+
+                // The counts are read after the reader is closed, one tenant at a time and
+                // each inside its own scope, because the connection carries one context.
+                for (var index = 0; index < tenants.Count; index++)
+                {
+                    var count = await CountUsersAsync(connection, transaction, tenants[index].Id, ct);
+                    tenants[index] = tenants[index] with { UserCount = count };
                 }
 
                 return tenants;
@@ -109,15 +118,21 @@ public sealed class PlatformTenantStore
                 command.CommandText = """
                     select t.id, t.name, t.status, t.created_at,
                            coalesce((select array_agg(d.host order by d.host)
-                                     from domains d where d.tenant_id = t.id), '{}'),
-                           (select count(*) from users u where u.tenant_id = t.id)
+                                     from domains d where d.tenant_id = t.id), '{}')
                     from tenants t
                     where t.id = @id
                     """;
                 command.Parameters.AddWithValue("@id", tenantId);
 
-                await using var reader = await command.ExecuteReaderAsync(ct);
-                return await reader.ReadAsync(ct) ? ReadTenant(reader) : null;
+                PlatformTenantRecord? record;
+                await using (var reader = await command.ExecuteReaderAsync(ct))
+                {
+                    record = await reader.ReadAsync(ct) ? ReadTenant(reader, userCount: 0) : null;
+                }
+
+                return record is null
+                    ? null
+                    : record with { UserCount = await CountUsersAsync(connection, transaction, record.Id, ct) };
             },
             cancellationToken);
 
@@ -328,6 +343,20 @@ public sealed class PlatformTenantStore
         _db.WriteAsync(
             async (connection, transaction, ct) =>
             {
+                // The tenant row is locked before its domains are read. Two removals of two
+                // different domains would otherwise both see two domains and both proceed,
+                // and the tenant would be left with none.
+                await using (var lockTenant = connection.CreateCommand())
+                {
+                    lockTenant.Transaction = transaction;
+                    lockTenant.CommandText = "select 1 from tenants where id = @id for update";
+                    lockTenant.Parameters.AddWithValue("@id", tenantId);
+                    if (await lockTenant.ExecuteScalarAsync(ct) is null)
+                    {
+                        return new PlatformWriteResult(PlatformWriteOutcome.NotFound);
+                    }
+                }
+
                 var tenant = await ReadAsync(connection, transaction, tenantId, ct);
                 if (tenant is null)
                 {
@@ -440,7 +469,9 @@ public sealed class PlatformTenantStore
             audit.Parameters.AddWithValue("@tenantId", tenantId);
             audit.Parameters.AddWithValue("@action", AuditActions.UserCreated);
             audit.Parameters.AddWithValue("@userId", userId);
-            audit.Parameters.AddWithValue("@details", $$"""{"email":"{{email}}","role":"owner","source":"platform"}""");
+            audit.Parameters.AddWithValue(
+                "@details",
+                System.Text.Json.JsonSerializer.Serialize(new { email, role = "owner", source = "platform" }));
             await audit.ExecuteNonQueryAsync(cancellationToken);
         }
 
@@ -488,25 +519,57 @@ public sealed class PlatformTenantStore
         command.CommandText = """
             select t.id, t.name, t.status, t.created_at,
                    coalesce((select array_agg(d.host order by d.host)
-                             from domains d where d.tenant_id = t.id), '{}'),
-                   (select count(*) from users u where u.tenant_id = t.id)
+                             from domains d where d.tenant_id = t.id), '{}')
             from tenants t
             where t.id = @id
             """;
         command.Parameters.AddWithValue("@id", tenantId);
 
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        return await reader.ReadAsync(cancellationToken) ? ReadTenant(reader) : null;
+        PlatformTenantRecord? record;
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
+        {
+            record = await reader.ReadAsync(cancellationToken) ? ReadTenant(reader, userCount: 0) : null;
+        }
+
+        return record is null
+            ? null
+            : record with { UserCount = await CountUsersAsync(connection, transaction, record.Id, cancellationToken) };
     }
 
-    private static PlatformTenantRecord ReadTenant(NpgsqlDataReader reader) =>
+    private static PlatformTenantRecord ReadTenant(NpgsqlDataReader reader, int userCount) =>
         new(
             reader.GetGuid(0),
             reader.GetString(1),
             reader.GetString(2),
             reader.GetDateTime(3),
             reader.GetFieldValue<string[]>(4),
-            Convert.ToInt32(reader.GetInt64(5)));
+            userCount);
+
+    /// <summary>
+    /// How many users a tenant has, counted with that tenant's context set. users is
+    /// under FORCE row level security, so a count without app.tenant_id is a count of
+    /// nothing: every tenant would have reported zero.
+    /// </summary>
+    private static async Task<int> CountUsersAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid tenantId,
+        CancellationToken cancellationToken)
+    {
+        await using (var scope = connection.CreateCommand())
+        {
+            scope.Transaction = transaction;
+            scope.CommandText = "select set_config('app.tenant_id', @tenantId, true)";
+            scope.Parameters.AddWithValue("@tenantId", tenantId.ToString());
+            await scope.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await using var count = connection.CreateCommand();
+        count.Transaction = transaction;
+        count.CommandText = "select count(*) from users where tenant_id = @tenantId";
+        count.Parameters.AddWithValue("@tenantId", tenantId);
+        return Convert.ToInt32((long)(await count.ExecuteScalarAsync(cancellationToken))!);
+    }
 
     /// <summary>
     /// A client host: lower-cased, DNS labels only, at least two labels, no reserved
