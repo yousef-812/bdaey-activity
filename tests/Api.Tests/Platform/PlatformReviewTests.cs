@@ -86,20 +86,20 @@ public sealed class PlatformReviewTests : IClassFixture<TenancyApiFactory>
         var results = await Task.WhenAll(attempts);
         Assert.All(results, response => Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode));
 
-        var counted = await PlatformAdminSeeder.ReadAsync<int>(_fixture, adminId, "totp_failed_count");
+        var counted = await PlatformAdminSeeder.ReadAsync<int>(_fixture, adminId, "failed_login_count");
         Assert.InRange(counted, 1, 5);
 
-        var lockedUntil = await PlatformAdminSeeder.ReadAsync<DateTime?>(_fixture, adminId, "totp_locked_until");
+        var lockedUntil = await PlatformAdminSeeder.ReadAsync<DateTime?>(_fixture, adminId, "locked_until");
         Assert.NotNull(lockedUntil);
 
-        // A correct password does not give the guesses back: the lock is still there.
+        // A correct password does not give the guesses back, and the lock is the same lock
+        // the password step uses: while it is set, no session is issued at all.
         var again = PlatformTestClient.Create(_factory);
-        Assert.Equal(HttpStatusCode.OK, (await again.LoginAsync(email, PlatformAdminSeeder.Password)).StatusCode);
         Assert.Equal(
             HttpStatusCode.Unauthorized,
-            (await again.PostJsonAsync(PlatformEndpoints.TotpPath, new { code = "999999" })).StatusCode);
+            (await again.LoginAsync(email, PlatformAdminSeeder.Password)).StatusCode);
 
-        var stillLocked = await PlatformAdminSeeder.ReadAsync<DateTime?>(_fixture, adminId, "totp_locked_until");
+        var stillLocked = await PlatformAdminSeeder.ReadAsync<DateTime?>(_fixture, adminId, "locked_until");
         Assert.NotNull(stillLocked);
     }
 
