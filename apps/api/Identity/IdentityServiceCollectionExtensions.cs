@@ -108,7 +108,9 @@ public static class IdentityServiceCollectionExtensions
                 .AddRequirements(new PermissionRequirement(Permissions.OrdersManage)))
             .AddPolicy(Permissions.StoreManage, policy => policy
                 .RequireAuthenticatedUser()
-                .AddRequirements(new PermissionRequirement(Permissions.StoreManage)));
+                .AddRequirements(new PermissionRequirement(Permissions.StoreManage)))
+            .AddPolicy(Permissions.AccountRead, policy => policy
+                .AddRequirements(new PermissionRequirement(Permissions.AccountRead)));
 
         services.Configure<ForwardedHeadersOptions>(options =>
         {

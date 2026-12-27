@@ -1,4 +1,5 @@
 using Bdaey.Api;
+using Bdaey.Api.Billing;
 using Bdaey.Api.Catalog;
 using Bdaey.Api.Inventory;
 using Bdaey.Api.Storefront;
@@ -74,6 +75,14 @@ builder.Services.AddScoped<InventoryService>();
 builder.Services.AddScoped<StorefrontService>();
 builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<OrderExpiryJob>();
+// Billing and platform operations: what the platform sells, what a shop owes, and the gate
+// that decides which modules a shop may use at all.
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<BillingStore>();
+builder.Services.AddScoped<AccountStore>();
+builder.Services.AddScoped<OverdueJob>();
+builder.Services.AddScoped<PriceStore>();
+builder.Services.AddScoped<PriceNoticeJob>();
 
 // Identity: password hashing, session authentication, deny-by-default authorization,
 // the login rate limiter and the forwarded-header rules the limiter depends on.
@@ -140,6 +149,7 @@ app.UseAuthentication();
 app.UseMiddleware<PasswordChangeGateMiddleware>();
 app.UseMiddleware<CsrfProtectionMiddleware>();
 app.UseAuthorization();
+app.UseMiddleware<ServiceGateMiddleware>();
 
 // Anonymous on purpose, and this is the whole list: the health probe, the root
 // greeting, the tenancy host probe CI depends on, and login itself (mapped with its
@@ -160,6 +170,9 @@ app.MapCatalogEndpoints();
 app.MapInventoryEndpoints();
 app.MapStorefrontEndpoints();
 app.MapPlatformEndpoints();
+app.MapBillingEndpoints();
+app.MapAccountEndpoints();
+app.MapBillingPricingEndpoints();
 
 app.Run();
 return 0;

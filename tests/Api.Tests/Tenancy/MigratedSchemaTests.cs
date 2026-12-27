@@ -101,7 +101,9 @@ public sealed class MigratedSchemaTests
         await using var tx = await conn.BeginTransactionAsync();
         await using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = "insert into tenants (name, status) values ('invalid status probe', 'read_only')";
+        // The four statuses are the whole set: active, read_only, suspended and closed. A
+        // value the platform cannot set is refused by the constraint, not silently stored.
+        cmd.CommandText = "insert into tenants (name, status) values ('invalid status probe', 'free')";
 
         var failure = await Assert.ThrowsAsync<PostgresException>(() => cmd.ExecuteNonQueryAsync());
         Assert.Equal(PostgresErrorCodes.CheckViolation, failure.SqlState);

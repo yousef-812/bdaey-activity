@@ -210,3 +210,59 @@ Anything that needs the owner's word is listed as an open question.
 - **Expired reservations are not swept.** `expires_at` is recorded and honoured by nothing
   yet: a hold that expires stays counted as reserved until it is released or consumed. The
   expiry job belongs with the POS station, where the timeout has a meaning.
+### Billing: prices, versions and notices
+
+- **A price is a row per service per month, not a column.** `services` no longer carries a
+  price at all; `service_prices` holds the monthly and yearly figure, the month it takes
+  effect, who set it and when. The price in force on a date is the newest version whose month
+  has started, so an invoice can be priced from the version that was in force when its period
+  started and never changes afterwards.
+- **An effective month in the past is refused**, and so is a second version for the same
+  service and month. Both are 400/409 rather than an update: a price change that reached
+  backwards would rewrite what a shop was already told, and a silent replace would let two
+  administrators overwrite each other.
+- **The notice is part of the change.** Creating a future version writes one notice per active
+  tenant in the same transaction, and the reminder job writes one more exactly a month before
+  the effective month. The unique index on (tenant, kind, version) is what makes a second run
+  a no-op, so the reminder cannot go out twice.
+- **Notices are rows, not a broadcast.** Each one belongs to a tenant and carries a channel
+  column that is `in_app` today; an email channel is another value and another sender, not a
+  change to the rule. The tenant reads them at `/api/account/notifications` and the platform
+  sees the delivery state at `/api/platform/notifications`.
+- **Only a platform administrator can set a price.** The platform has one role today - the
+  administrator created by `platform create-admin` - so "the owner" and "a platform
+  administrator" are the same set for now; when platform roles arrive, this is the endpoint
+  that needs the narrower check.
+
+- **`notifications` is platform-owned and the application role has no privilege on it.**
+  This corrects an earlier decision on this branch, which granted `bdaey_app` `SELECT` and a
+  column-level `UPDATE (read_at)`. With that grant the application role could read every
+  shop's notices, and the filter in the account endpoint was the only thing between one shop
+  and another. The grant is gone. The platform connection, which only the platform host and
+  the maintenance commands hold, reads and writes the table, and the account store filters on
+  the tenant in the session - never on a request parameter or a body - before anything is
+  returned. Two tests carry it: `One_Shops_Notice_List_Is_Not_Another_Shops`, including a
+  shop whose only notice in the table belongs to somebody else and which gets an empty list,
+  and `The_Application_Role_Has_No_Privilege_On_Notices_At_All`, which expects `42501` on
+  both a select and an update. Real row level security here would need a second platform
+  connection that sets a context a policy can read, which is a bigger change than this
+  station.
+- **A price can start in the current month only when it is the service's first.** The month
+  we are in has already been invoiced at whatever price was in force when it started, so a
+  change takes effect next month or later, and the current month is refused with `past_month`
+  once any version is in force at or before it.
+- **A cycle nobody sells is refused rather than billed monthly**, and a priced invoice of zero
+  or less is refused: a zero invoice would close a period for free.
+- **The profit split floors at zero.** One third to charity and two thirds to the owner and
+  development, the owner's share rounded down and charity taking the remainder so the two add
+  back to the whole. A month that made nothing splits into nothing, because a share of a loss
+  would be a claim on money that was never made. Recorded rather than hidden: a year is the
+  sum of its months only to the cent, and a loss month contributes zero rather than a debt
+  against the next one.
+- **An invoice is paid when the payments against it add up to its total**, not when the last
+  payment does, so a shop can settle in two transfers. **Paying it reopens the shop only when
+  nothing else of its is overdue**, with the same grace arithmetic the overdue job demotes
+  with, so settling one invoice cannot reopen a shop another unpaid one has closed.
+- **The overdue job and the price-notice job are maintenance commands**, `overdue` and
+  `price-notices`, run daily by the production compose beside the purge, and tested under
+  Production the way the purge is.

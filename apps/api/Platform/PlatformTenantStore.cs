@@ -226,6 +226,21 @@ public sealed class PlatformTenantStore
                     await branch.ExecuteNonQueryAsync(ct);
                 }
 
+                // A new shop starts with every service the platform currently offers. From
+                // here on, withdrawing one is an explicit row: the gate refuses whatever has
+                // no enabled row, so nothing arrives by default after this point.
+                await using (var services = connection.CreateCommand())
+                {
+                    services.Transaction = transaction;
+                    services.CommandText = """
+                        insert into tenant_services (tenant_id, service_code, enabled, quota)
+                        select @tenantId, code, true, '{}'::jsonb from services where is_active
+                        on conflict (tenant_id, service_code) do nothing
+                        """;
+                    services.Parameters.AddWithValue("@tenantId", tenantId);
+                    await services.ExecuteNonQueryAsync(ct);
+                }
+
                 var (userId, temporaryPassword) = await InsertOwnerAsync(
                     connection, transaction, tenantId, normalizedOwner, ct);
 
