@@ -26,6 +26,7 @@ services:
       BDAEY_OWNER_PASSWORD: ${BDAEY_OWNER_PASSWORD:?BDAEY_OWNER_PASSWORD is required}
       BDAEY_APP_PASSWORD: ${BDAEY_APP_PASSWORD:?BDAEY_APP_PASSWORD is required}
       BDAEY_PLATFORM_PASSWORD: ${BDAEY_PLATFORM_PASSWORD:?BDAEY_PLATFORM_PASSWORD is required}
+      BDAEY_BACKUP_PASSWORD: ${BDAEY_BACKUP_PASSWORD:?BDAEY_BACKUP_PASSWORD is required}
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
@@ -54,6 +55,36 @@ services:
       # Never seeds: the development seed refuses to run outside Development anyway.
       BDAEY_SEED_DEV: "0"
       ConnectionStrings__Migrations: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=bdaey_owner;Password=${BDAEY_OWNER_PASSWORD:?BDAEY_OWNER_PASSWORD is required}
+
+  # The daily dump, in the one role that can see the rows: FORCE row level security applies
+  # to the table owner too, so a dump taken as bdaey_owner fails outright, and one that
+  # somehow succeeded would carry no tenant rows. It keeps BACKUP_KEEP_DAYS of them; where
+  # they go off this server is still the owner's decision, recorded in docs/QUESTIONS.md.
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - bdaey
+    environment:
+      PGHOST: postgres
+      PGUSER: bdaey_backup
+      PGPASSWORD: ${BDAEY_BACKUP_PASSWORD:?BDAEY_BACKUP_PASSWORD is required}
+      PGDATABASE: ${POSTGRES_DB:?POSTGRES_DB is required}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      # The product images, archived straight from the mounted volume: this image has no
+      # docker command, so the script cannot reach the volume by name from in here.
+      STORAGE_DIR: /storage
+    entrypoint:
+      - /bin/sh
+      - -c
+      - 'while true; do for attempt in 1 2 3 4 5; do /scripts/backup.sh /backups && break; echo backup failed, retrying in 5 minutes >&2; sleep 300; done; find /backups -maxdepth 1 -type f \( -name "bdaey-*.dump" -o -name "bdaey-roles-*.sql" -o -name "bdaey-images-*.tar.gz" -o -name "bdaey-*.part" \) -mtime +$${BACKUP_KEEP_DAYS} -delete; sleep 86400; done'
+    volumes:
+      - ./scripts:/scripts:ro
+      - backups:/backups
+      - storage:/storage:ro
 
   # The scheduled maintenance, in one service because it is one owner credential: expired
   # sessions and reset tokens, the overdue invoices and the price-change reminders daily, and
@@ -161,3 +192,4 @@ networks:
 volumes:
   pgdata:
   storage:
+  backups:

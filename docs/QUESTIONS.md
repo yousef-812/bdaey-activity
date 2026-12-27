@@ -266,3 +266,24 @@ Anything that needs the owner's word is listed as an open question.
 - **The overdue job and the price-notice job are maintenance commands**, `overdue` and
   `price-notices`, run daily by the production compose beside the purge, and tested under
   Production the way the purge is.
+
+## Backups
+
+- **A backup must run as `bdaey_backup`, not as the schema owner.** FORCE row level security
+  applies to the owner too, so `pg_dump` as `bdaey_owner` fails outright on the first tenant
+  table ("query would be affected by row-level security policy"), and a role that could read
+  the tables but not bypass the policy would produce a dump with no tenant rows in it.
+  `bdaey_backup` is the only role with `BYPASSRLS`, it has `SELECT` on tables and sequences and
+  nothing else, and `scripts/backup.sh` refuses to run as anything that cannot bypass the
+  policy. Proven live on the dev stack: the owner dump errors, the `bdaey_backup` dump
+  restores into a scratch database with the same row counts (3 tenants, 2 tenant_settings).
+- **Open question for the owner: where do the dumps go off this server?** The `backup` service
+  in `docker-compose.prod.yml` takes a daily dump and keeps `BACKUP_KEEP_DAYS` of them (14 by
+  default) on a volume on the same machine. That survives a bad migration and a fat-fingered
+  delete, and it does not survive losing the server, which is what "off-server" means. The
+  options are Cloudflare R2 (named in CLAUDE.md, but it needs an account and credentials we do
+  not have), a bucket elsewhere, or Google Drive under his account. Until he chooses, nothing
+  leaves the machine, and no upload code has been written against a destination nobody picked.
+  Whatever the destination, the dumps should be encrypted before they leave: they carry every
+  shop's rows and the roles' grants, so an unencrypted copy in a bucket is a copy that
+  anyone who can read that bucket can restore.

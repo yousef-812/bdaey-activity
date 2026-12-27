@@ -69,3 +69,30 @@ END
 GRANT USAGE ON schema public TO bdaey_platform;
 SQL
 fi
+
+if [ -n "${BDAEY_BACKUP_PASSWORD:-}" ]; then
+  psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<SQL
+DO \$\$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'bdaey_backup') THEN
+    CREATE ROLE bdaey_backup
+      LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE BYPASSRLS NOREPLICATION
+      PASSWORD '${BDAEY_BACKUP_PASSWORD}';
+  ELSE
+    ALTER ROLE bdaey_backup PASSWORD '${BDAEY_BACKUP_PASSWORD}';
+  END IF;
+END
+\$\$;
+
+-- FORCE row level security applies to the table owner as well, so the backup role needs to
+-- see rows it does not own: BYPASSRLS is the whole reason this role exists, and it is the
+-- only role that has it. It gets SELECT and nothing else.
+GRANT USAGE ON schema public TO bdaey_backup;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO bdaey_backup;
+GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO bdaey_backup;
+ALTER DEFAULT PRIVILEGES FOR ROLE bdaey_owner IN SCHEMA public
+  GRANT SELECT ON TABLES TO bdaey_backup;
+ALTER DEFAULT PRIVILEGES FOR ROLE bdaey_owner IN SCHEMA public
+  GRANT SELECT ON SEQUENCES TO bdaey_backup;
+SQL
+fi
