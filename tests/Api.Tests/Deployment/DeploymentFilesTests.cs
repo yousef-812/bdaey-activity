@@ -103,6 +103,38 @@ public sealed class DeploymentFilesTests
         Assert.Contains("rolsuper", restore, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void The_Image_Storage_Survives_A_Deploy_And_The_Edge_Routes_It()
+    {
+        // The images are files on disk, so they need somewhere that outlives the container.
+        // Both compose files mount one named volume, and it is declared at the top level.
+        foreach (var file in new[] { "docker-compose.yml", "docker-compose.prod.yml" })
+        {
+            var compose = ReadRepositoryFile(file).Replace("\r\n", "\n", StringComparison.Ordinal);
+            var api = ServiceBlock(compose, "api");
+
+            Assert.Contains("- storage:/var/lib/bdaey/storage", api, StringComparison.Ordinal);
+            Assert.Contains("\n  storage:", compose, StringComparison.Ordinal);
+        }
+
+        // The directory exists in the image and the app user owns it, so a fresh volume
+        // mounted there inherits an owner that can write.
+        var dockerfile = ReadRepositoryFile("apps/api/Dockerfile");
+        Assert.Contains("ENV Storage__Root=/var/lib/bdaey/storage", dockerfile, StringComparison.Ordinal);
+        Assert.Contains("chown -R app:app /var/lib/bdaey/storage", dockerfile, StringComparison.Ordinal);
+
+        // The edge forwards the images to the API. A route for /api/ alone leaves every
+        // product image 404 behind TLS.
+        var nginx = ReadRepositoryFile("docker/proxy/nginx.conf");
+        Assert.Contains("location /images/", nginx, StringComparison.Ordinal);
+
+        // The backup covers them too: a restore without the files is a database full of
+        // rows pointing at nothing.
+        var backup = ReadRepositoryFile("scripts/backup.sh");
+        Assert.Contains("STORAGE_VOLUME", backup, StringComparison.Ordinal);
+        Assert.Contains("tar -czf", backup, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// One service's block from a compose file: from its name to the next line that starts
     /// a new service. Enough for these assertions, and no YAML parser in the test project.

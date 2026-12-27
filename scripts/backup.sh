@@ -19,6 +19,8 @@ mkdir -p "$directory"
 
 database="$directory/bdaey-$stamp.dump"
 roles="$directory/bdaey-roles-$stamp.sql"
+images="$directory/bdaey-images-$stamp.tar.gz"
+storage_volume="${STORAGE_VOLUME:-}"
 
 # Custom format: compressed, and restorable table by table. Privileges are kept: the
 # grants are half of what protects the data, and a dump without them restores a database
@@ -29,6 +31,21 @@ pg_dump --format=custom --file "$database"
 
 # Roles carry the grants' meaning: a restore into a fresh cluster needs them.
 pg_dumpall --roles-only --no-role-passwords --file "$roles"
+
+# The product images are files in a named volume, and pg_dump knows nothing about them. A
+# restore that brings the database back without them leaves rows pointing at files nobody
+# has, so the volume is archived beside the dump when its name is given:
+#
+#   STORAGE_VOLUME=bdaey_storage scripts/backup.sh /var/backups/bdaey
+if [ -n "$storage_volume" ]; then
+  docker run --rm \
+    --volume "$storage_volume:/data:ro" \
+    --volume "$directory:/backup" \
+    alpine:3 tar -czf "/backup/$(basename "$images")" -C /data .
+  printf '%s\n' "$images"
+else
+  printf '%s\n' "STORAGE_VOLUME is not set: product images are NOT in this backup." >&2
+fi
 
 printf '%s\n' "$database"
 printf '%s\n' "$roles"
