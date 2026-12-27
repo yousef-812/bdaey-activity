@@ -43,6 +43,85 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  backup-restore:
+    name: backup and restore
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: bdaey
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_DB: bdaey
+      BDAEY_OWNER_PASSWORD: owner_test
+      BDAEY_APP_PASSWORD: app_test
+      BDAEY_PLATFORM_PASSWORD: platform_test
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Roles and schema
+        run: |
+          set -euo pipefail
+          bash docker/postgres/init/01-roles.sh
+          dotnet build apps/api/Bdaey.Api.csproj -c Release
+          PGDATABASE=bdaey ASPNETCORE_ENVIRONMENT=Development \
+            ConnectionStrings__Migrations="Host=localhost;Port=5432;Database=bdaey;Username=bdaey_owner;Password=owner_test" \
+            dotnet apps/api/bin/Release/net10.0/Bdaey.Api.dll migrate
+
+      - name: Backup
+        run: PGDATABASE=bdaey scripts/backup.sh "$RUNNER_TEMP/backup" | tee "$RUNNER_TEMP/backup-files"
+
+      - name: Restore into an empty database
+        run: |
+          set -euo pipefail
+          createdb bdaey_restored
+          PGDATABASE=bdaey_restored scripts/restore.sh "$(head -1 "$RUNNER_TEMP/backup-files")"
+
+      - name: The restored database matches
+        run: |
+          set -euo pipefail
+          compare() {
+            local label="$1" sql="$2" original restored
+            original=$(psql -X -t -A -d bdaey -c "$sql")
+            restored=$(psql -X -t -A -d bdaey_restored -c "$sql")
+            echo "$label: $original vs $restored"
+            if [ "$original" != "$restored" ]; then
+              echo "::error::$label differs after restore ($original vs $restored)"
+              exit 1
+            fi
+          }
+          compare "tables" "select count(*) from information_schema.tables where table_schema = 'public'"
+          compare "row level security" "select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relrowsecurity"
+          compare "policies" "select count(*) from pg_policies where schemaname = 'public'"
+          compare "grants" "select count(*) from information_schema.role_table_grants where grantee in ('bdaey_app', 'bdaey_platform')"
+          compare "migrations" "select count(*) from \"__EFMigrationsHistory\""
+
+      - name: The restore refuses a database that is not empty
+        run: |
+          set -euo pipefail
+          if PGDATABASE=bdaey scripts/restore.sh "$(head -1 "$RUNNER_TEMP/backup-files")"; then
+            echo "::error::the restore accepted a database that already had tables"
+            exit 1
+          fi
+          echo "Refused, as it should."
+
   docker:
     name: docker compose build
     runs-on: ubuntu-latest

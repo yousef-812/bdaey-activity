@@ -22,20 +22,29 @@ public sealed class SecurityHeadersMiddleware
 
     public async Task InvokeAsync(HttpContext context)
     {
-        var headers = context.Response.Headers;
+        // Applied when the response starts, not when this middleware runs: a later
+        // middleware that rejects a request may clear the response, and a 404 for a host
+        // that is not this one must still carry the headers.
+        context.Response.OnStarting(
+            () =>
+            {
+                var headers = context.Response.Headers;
 
-        headers["X-Content-Type-Options"] = "nosniff";
-        headers["X-Frame-Options"] = "DENY";
-        headers["Referrer-Policy"] = "no-referrer";
-        headers["Cross-Origin-Opener-Policy"] = "same-origin";
-        headers["Cross-Origin-Resource-Policy"] = "same-origin";
-        headers["Content-Security-Policy"] = ContentSecurityPolicy;
+                headers["X-Content-Type-Options"] = "nosniff";
+                headers["X-Frame-Options"] = "DENY";
+                headers["Referrer-Policy"] = "no-referrer";
+                headers["Cross-Origin-Opener-Policy"] = "same-origin";
+                headers["Cross-Origin-Resource-Policy"] = "same-origin";
+                headers["Content-Security-Policy"] = ContentSecurityPolicy;
 
-        if (_hsts)
-        {
-            // One year, subdomains included: a tenant host is a subdomain.
-            headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
-        }
+                if (_hsts)
+                {
+                    // One year, subdomains included: a tenant host is a subdomain.
+                    headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
+                }
+
+                return Task.CompletedTask;
+            });
 
         await _next(context);
     }

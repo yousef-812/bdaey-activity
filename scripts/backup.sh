@@ -20,8 +20,11 @@ mkdir -p "$directory"
 database="$directory/bdaey-$stamp.dump"
 roles="$directory/bdaey-roles-$stamp.sql"
 
-# Custom format: compressed, and restorable table by table.
-pg_dump --format=custom --no-owner --no-privileges --file "$database"
+# Custom format: compressed, and restorable table by table. Privileges are kept: the
+# grants are half of what protects the data, and a dump without them restores a database
+# where every role can read everything. Ownership is not kept, because the restore may
+# land in a cluster with different role names.
+pg_dump --format=custom --no-owner --file "$database"
 
 # Roles carry the grants' meaning: a restore into a fresh cluster needs them.
 pg_dumpall --roles-only --no-role-passwords --file "$roles"

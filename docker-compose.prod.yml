@@ -57,9 +57,9 @@ services:
       BDAEY_SECRETS_KEY: ${BDAEY_SECRETS_KEY:?BDAEY_SECRETS_KEY is required}
       BDAEY_PLATFORM_HOST: ${BDAEY_PLATFORM_HOST:?BDAEY_PLATFORM_HOST is required}
       BDAEY_KNOWN_PROXIES: ${BDAEY_KNOWN_PROXIES:-}
-      # No ConnectionStrings__Migrations here, on purpose: the web process never holds
-      # the owner's password, and StartupRequirements refuses to start without App and
-      # Platform.
+      # The owner's connection string is deliberately absent here: the web process holds
+      # only the application's and the platform's, and StartupRequirements refuses to
+      # start without both.
       ConnectionStrings__App: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=bdaey_app;Password=${BDAEY_APP_PASSWORD:?BDAEY_APP_PASSWORD is required}
       ConnectionStrings__Platform: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=bdaey_platform;Password=${BDAEY_PLATFORM_PASSWORD:?BDAEY_PLATFORM_PASSWORD is required}
 

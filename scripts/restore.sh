@@ -29,5 +29,7 @@ if [ "$existing" != "0" ]; then
   exit 3
 fi
 
-pg_restore --no-owner --no-privileges --exit-on-error --dbname "$PGDATABASE" "$dump"
+# Ownership is dropped because the roles may differ; privileges are restored,
+# which is what puts row level security and the grants back.
+pg_restore --no-owner --exit-on-error --dbname "$PGDATABASE" "$dump"
 echo "Restored $dump into $PGDATABASE."
