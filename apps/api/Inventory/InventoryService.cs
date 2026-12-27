@@ -860,6 +860,29 @@ public sealed class InventoryService
 
     // ---- counts ----
 
+    /// <summary>
+    /// Locks one count row for the rest of the transaction. A scan and an apply on the same
+    /// count serialize here, so neither can act on a picture of the lines that is already
+    /// stale, and a scan that arrives after the apply is refused rather than lost.
+    /// </summary>
+    private async Task<bool> LockCountRowAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            select 1 from stock_counts
+            where tenant_id = @tenantId and id = @id
+            for update
+            """;
+        command.Parameters.AddWithValue("@tenantId", _session.TenantId);
+        command.Parameters.AddWithValue("@id", id);
+        return await command.ExecuteScalarAsync(cancellationToken) is not null;
+    }
+
     public Task<InventoryResult<CountRecord>> CreateCountAsync(
         CountInput input,
         Guid actorUserId,
@@ -878,8 +901,9 @@ public sealed class InventoryService
                 }
 
                 var id = Guid.NewGuid();
-                await using (var insert = connection.CreateCommand())
+                try
                 {
+                    await using var insert = connection.CreateCommand();
                     insert.Transaction = transaction;
                     insert.CommandText = """
                         insert into stock_counts (tenant_id, id, branch_id, status, created_by)
@@ -890,6 +914,14 @@ public sealed class InventoryService
                     insert.Parameters.AddWithValue("@branchId", branchId);
                     insert.Parameters.AddWithValue("@createdBy", actorUserId);
                     await insert.ExecuteNonQueryAsync(ct);
+                }
+                catch (PostgresException exception)
+                    when (exception.SqlState == PostgresErrorCodes.UniqueViolation
+                          && exception.ConstraintName == "ux_stock_counts_one_open_per_branch")
+                {
+                    // One open count per branch: a second one would apply the same correction
+                    // twice, so it is refused rather than recorded.
+                    return InventoryResult<CountRecord>.Conflict("this branch already has an open count");
                 }
 
                 return InventoryResult<CountRecord>.Ok(
@@ -905,6 +937,13 @@ public sealed class InventoryService
         _db.InTenantAsync(
             async (connection, transaction, ct) =>
             {
+                // The row is locked before it is read: a scan and an apply on one count take
+                // turns, so whoever arrives second sees what the first one left behind.
+                if (!await LockCountRowAsync(connection, transaction, id, ct))
+                {
+                    return InventoryResult<CountRecord>.NotFound("no such count");
+                }
+
                 var count = await LoadCountAsync(connection, transaction, id, ct);
                 if (count is null)
                 {
@@ -965,6 +1004,13 @@ public sealed class InventoryService
         _db.InTenantAsync(
             async (connection, transaction, ct) =>
             {
+                // The row is locked before it is read: a scan and an apply on one count take
+                // turns, so whoever arrives second sees what the first one left behind.
+                if (!await LockCountRowAsync(connection, transaction, id, ct))
+                {
+                    return InventoryResult<CountRecord>.NotFound("no such count");
+                }
+
                 var count = await LoadCountAsync(connection, transaction, id, ct);
                 if (count is null)
                 {
@@ -982,10 +1028,15 @@ public sealed class InventoryService
                     return InventoryResult<CountRecord>.Conflict("the count is no longer open");
                 }
 
-                await LockAsync(connection, transaction, count.BranchId,
-                    count.Lines.Select(line => line.VariantId), ct);
+                // The lines are read after the status moved and after the lock, so a scan that
+                // committed before this point is included, and one that arrives later waits on
+                // the lock and is then refused instead of being silently dropped.
+                var lines = (await LoadCountAsync(connection, transaction, id, ct))!.Lines;
 
-                foreach (var line in count.Lines)
+                await LockAsync(connection, transaction, count.BranchId,
+                    lines.Select(line => line.VariantId), ct);
+
+                foreach (var line in lines)
                 {
                     var delta = line.Counted - line.OnHandAtScan;
                     if (delta == 0)
@@ -1000,7 +1051,7 @@ public sealed class InventoryService
                 }
 
                 await AuditAsync(connection, transaction, actorUserId, AuditActions.CountApplied,
-                    AuditTargets.Branch, count.BranchId, new { countId = id, lines = count.Lines.Count }, ct);
+                    AuditTargets.Branch, count.BranchId, new { countId = id, lines = lines.Count }, ct);
 
                 return InventoryResult<CountRecord>.Ok(
                     (await LoadCountAsync(connection, transaction, id, ct))!);
