@@ -104,6 +104,22 @@ internal sealed class AuthTestClient
         return await _http.SendAsync(request);
     }
 
+    /// <summary>A DELETE carrying the CSRF token, the way the session list ends a session.</summary>
+    public async Task<HttpResponseMessage> DeleteAsync(
+        string path,
+        bool withCsrf = true,
+        string? host = null)
+    {
+        var request = NewRequest(HttpMethod.Delete, path, host);
+
+        if (withCsrf && CsrfToken is not null)
+        {
+            request.Headers.Add(CsrfProtectionMiddleware.HeaderName, CsrfToken);
+        }
+
+        return await _http.SendAsync(request);
+    }
+
     /// <summary>A JSON PATCH carrying the CSRF token, the way the dashboard edits a user.</summary>
     public async Task<HttpResponseMessage> PatchJsonAsync(
         string path,

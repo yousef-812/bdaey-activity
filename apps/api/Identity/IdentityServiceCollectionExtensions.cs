@@ -37,6 +37,11 @@ public static class IdentityServiceCollectionExtensions
         return Convert.ToHexString(hash)[..16];
     }
 
+    /// <summary>Ten reset attempts per address per fifteen minutes: guessing is hopeless.</summary>
+    private const int ResetPermitLimit = 10;
+
+    private static readonly TimeSpan ResetWindow = TimeSpan.FromMinutes(15);
+
     public static IServiceCollection AddBdaeyIdentity(
         this IServiceCollection services,
         IConfiguration configuration,
@@ -48,6 +53,7 @@ public static class IdentityServiceCollectionExtensions
         services.AddSingleton(CsrfKey.Resolve(configuration, environment));
         services.AddScoped<IdentityStore>();
         services.AddScoped<UserAdminStore>();
+        services.AddScoped<RecoveryStore>();
 
         services.AddAuthentication(SessionAuthenticationDefaults.Scheme)
             .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(
@@ -160,8 +166,15 @@ public static class IdentityServiceCollectionExtensions
                         Window = PasswordChangeWindow,
                         QueueLimit = 0,
                     }));
-
-
+            options.AddPolicy(IdentityEndpoints.ResetRateLimitPolicy, httpContext =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey: $"reset|{httpContext.Connection.RemoteIpAddress}",
+                    factory: _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = ResetPermitLimit,
+                        Window = ResetWindow,
+                        QueueLimit = 0,
+                    }));
             options.AddPolicy(IdentityEndpoints.LoginRateLimitPolicy, httpContext =>
                 RateLimitPartition.GetFixedWindowLimiter(
                     // The partition key is the lower-cased request host plus the client

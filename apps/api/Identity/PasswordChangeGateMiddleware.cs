@@ -18,6 +18,7 @@ public sealed class PasswordChangeGateMiddleware
         // entry a person on a temporary password could not sign in as anybody, including
         // themselves with their new one.
         IdentityEndpoints.LoginPath,
+        IdentityEndpoints.ResetPath,
         IdentityEndpoints.MePath,
         IdentityEndpoints.PasswordPath,
         IdentityEndpoints.LogoutPath,

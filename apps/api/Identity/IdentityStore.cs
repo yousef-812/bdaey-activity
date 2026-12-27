@@ -136,6 +136,8 @@ public sealed class IdentityStore
         Guid userId,
         byte[] tokenHash,
         TimeSpan lifetime,
+        System.Net.IPAddress? ip,
+        string? userAgent,
         CancellationToken cancellationToken)
     {
         var (connection, transaction) = Open();
@@ -143,13 +145,19 @@ public sealed class IdentityStore
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            insert into sessions (tenant_id, token_hash, user_id, created_at, last_seen_at, expires_at)
-            values (@tenantId, @tokenHash, @userId, now(), now(), now() + @lifetime)
+            insert into sessions (tenant_id, token_hash, user_id, created_at, last_seen_at, expires_at, ip, user_agent)
+            values (@tenantId, @tokenHash, @userId, now(), now(), now() + @lifetime, @ip, @userAgent)
             """;
         command.Parameters.AddWithValue("@tenantId", _session.TenantId);
         command.Parameters.AddWithValue("@tokenHash", tokenHash);
         command.Parameters.AddWithValue("@userId", userId);
         command.Parameters.AddWithValue("@lifetime", lifetime);
+        command.Parameters.AddWithValue("@ip", (object?)ip ?? DBNull.Value);
+        // The column holds 300 characters; a longer agent is truncated rather than
+        // refused, because a session must never fail to start over its header.
+        command.Parameters.AddWithValue(
+            "@userAgent",
+            (object?)(userAgent is { Length: > 300 } ? userAgent[..300] : userAgent) ?? DBNull.Value);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 

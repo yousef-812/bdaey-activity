@@ -17,9 +17,6 @@ public static class UserEndpoints
 
     private const int MaxPageSize = 200;
 
-    /// <summary>Short enough to be practical, long enough not to be guessed from a screen.</summary>
-    private const int MinPasswordLength = 12;
-
     private const int MaxDisplayNameLength = 200;
 
     private const int MaxEmailLength = 254;
@@ -38,6 +35,11 @@ public static class UserEndpoints
             .RequireAuthorization(Permissions.UsersWrite);
 
         users.MapPost("/{id:guid}/password", ResetPasswordAsync)
+            .RequireAuthorization(Permissions.UsersWrite);
+
+        // The owner clearing a lockout: the person cannot do it themselves, and waiting
+        // out fifteen minutes is not always an option.
+        users.MapPost("/{id:guid}/unlock", UnlockAsync)
             .RequireAuthorization(Permissions.UsersWrite);
 
         endpoints.MapGet(AuditPath, ListAuditAsync)
@@ -73,9 +75,9 @@ public static class UserEndpoints
             return Results.BadRequest(new { error = $"role must be one of: {string.Join(", ", Roles.All)}" });
         }
 
-        if (request.Password is null || request.Password.Length < MinPasswordLength)
+        if (PasswordPolicy.Check(request.Password, email) is { } problem)
         {
-            return Results.BadRequest(new { error = $"password must be at least {MinPasswordLength} characters" });
+            return Results.BadRequest(new { error = problem });
         }
 
         if (request.Password.Length > IdentityEndpoints.MaxPasswordLength)
@@ -160,6 +162,15 @@ public static class UserEndpoints
             UserWriteOutcome.NotFound => Results.NotFound(),
             _ => Results.Conflict(new { error = result.Message }),
         };
+    }
+
+    private static async Task<IResult> UnlockAsync(
+        Guid id, HttpContext context, RecoveryStore store, CancellationToken cancellationToken)
+    {
+        var actor = Guid.Parse(context.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        return await store.UnlockAsync(id, actor, cancellationToken)
+            ? Results.NoContent()
+            : Results.NotFound();
     }
 
     private static async Task<IResult> ListAuditAsync(

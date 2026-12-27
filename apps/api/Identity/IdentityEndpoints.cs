@@ -23,6 +23,14 @@ public static class IdentityEndpoints
 
     public const string LogoutPath = "/api/auth/logout";
 
+    /// <summary>Consumes a reset link. Anonymous by design: the token is the credential.</summary>
+    public const string ResetPath = "/api/auth/reset";
+
+    public const string SessionsPath = "/api/auth/sessions";
+
+    /// <summary>Ten attempts per fifteen minutes per client address.</summary>
+    public const string ResetRateLimitPolicy = "reset";
+
     /// <summary>Name of the fixed-window policy applied to login only.</summary>
     /// <summary>Five wrong current passwords per quarter hour, per account.</summary>
     public const string PasswordChangeRateLimitPolicy = "password-change";
@@ -30,7 +38,7 @@ public static class IdentityEndpoints
     public const string LoginRateLimitPolicy = "login";
 
     /// <summary>Same floor as the admin endpoints: a new password is not a guessable one.</summary>
-    private const int MinPasswordLength = 12;
+    private const int MinPasswordLength = PasswordPolicy.MinLength;
 
     /// <summary>
     /// Long enough for a passphrase, short enough that the body stays inside the same limit
@@ -65,6 +73,18 @@ public static class IdentityEndpoints
         // limited per account, not per address, because the attacker already holds a session.
         group.MapPost("/password", ChangePasswordAsync)
             .RequireRateLimiting(PasswordChangeRateLimitPolicy);
+
+        // The account's own sessions: see them, end one, end all the others.
+        group.MapGet("/sessions", ListSessionsAsync);
+        group.MapDelete("/sessions/{id:guid}", RevokeSessionAsync);
+        group.MapDelete("/sessions", RevokeOtherSessionsAsync);
+
+        // Consuming a reset link: anonymous, because whoever holds the token has no
+        // session by definition. It is rate limited per address, and every failure is the
+        // same answer.
+        endpoints.MapPost(ResetPath, ResetAsync)
+            .AllowAnonymous()
+            .RequireRateLimiting(ResetRateLimitPolicy);
 
         return endpoints;
     }
@@ -157,6 +177,8 @@ public static class IdentityEndpoints
             attempt.UserId,
             SessionToken.Hash(sessionToken),
             IdentityStore.SessionLifetime,
+            context.Connection.RemoteIpAddress,
+            context.Request.Headers.UserAgent.ToString(),
             cancellationToken);
 
         context.Response.Cookies.Append(SessionCookie.Name, sessionToken, SessionCookie.Options());
@@ -230,9 +252,10 @@ public static class IdentityEndpoints
         ChangePasswordRequest request,
         CancellationToken cancellationToken)
     {
-        if (request.NewPassword is null || request.NewPassword.Length < MinPasswordLength)
+        var email = context.User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
+        if (PasswordPolicy.Check(request.NewPassword, email) is { } problem)
         {
-            return Results.BadRequest(new { error = $"the new password must be at least {MinPasswordLength} characters" });
+            return Results.BadRequest(new { error = problem });
         }
 
         if (request.NewPassword.Length > MaxPasswordLength)
@@ -265,6 +288,84 @@ public static class IdentityEndpoints
             UserWriteOutcome.NotFound => Results.NotFound(),
             _ => Results.BadRequest(new { error = result.Message }),
         };
+    }
+
+    /// <summary>
+    /// Consumes a reset token and sets the new password. The response never says why a
+    /// token was refused: unknown, expired, already used, superseded and another tenant's
+    /// token are one answer, so the endpoint cannot be used to test guesses.
+    /// </summary>
+    private static async Task<IResult> ResetAsync(
+        HttpContext context,
+        RecoveryStore store,
+        ResetRequest request,
+        CancellationToken cancellationToken)
+    {
+        // The route is used from a mail client by someone who may already be signed in, so
+        // it cannot require a CSRF token. It carries the checks login carries instead: a
+        // JSON body only, and an Origin, when one is sent, that is this very host.
+        if (!IsJsonContentType(context.Request.ContentType))
+        {
+            return Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+        }
+
+        if (!RequestOrigin.Matches(context.Request))
+        {
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Token))
+        {
+            return InvalidToken();
+        }
+
+        var result = await store.ConsumeResetTokenAsync(request.Token, request.NewPassword, cancellationToken);
+
+        return result.Outcome switch
+        {
+            // No session is created: the person signs in with the new password.
+            ResetOutcome.Ok => Results.NoContent(),
+            ResetOutcome.WeakPassword => Results.BadRequest(new { error = result.Message }),
+            _ => InvalidToken(),
+        };
+    }
+
+    private static IResult InvalidToken() =>
+        Results.BadRequest(new { error = "invalid_or_expired_token" });
+
+    /// <summary>The caller's own sessions, with the one making this request marked.</summary>
+    private static async Task<IResult> ListSessionsAsync(
+        HttpContext context, RecoveryStore store, CancellationToken cancellationToken)
+    {
+        var userId = Guid.Parse(context.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var current = context.Request.Cookies[SessionCookie.Name];
+
+        var sessions = await store.ListSessionsAsync(
+            userId, string.IsNullOrEmpty(current) ? null : SessionToken.Hash(current), cancellationToken);
+
+        return Results.Ok(sessions);
+    }
+
+    private static async Task<IResult> RevokeSessionAsync(
+        Guid id, HttpContext context, RecoveryStore store, CancellationToken cancellationToken)
+    {
+        var userId = Guid.Parse(context.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        return await store.RevokeSessionAsync(userId, id, cancellationToken)
+            ? Results.NoContent()
+            : Results.NotFound();
+    }
+
+    /// <summary>Ends every session except this one, which is the "I lost a device" button.</summary>
+    private static async Task<IResult> RevokeOtherSessionsAsync(
+        HttpContext context, RecoveryStore store, CancellationToken cancellationToken)
+    {
+        var userId = Guid.Parse(context.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var current = context.Request.Cookies[SessionCookie.Name];
+
+        var revoked = await store.RevokeOtherSessionsAsync(
+            userId, string.IsNullOrEmpty(current) ? null : SessionToken.Hash(current), cancellationToken);
+
+        return Results.Ok(new { revoked });
     }
 
     /// <summary>
@@ -334,4 +435,6 @@ public static class IdentityEndpoints
     private sealed record LoginRequest(string Email, string Password);
 
     private sealed record ChangePasswordRequest(string? CurrentPassword, string? NewPassword);
+
+    private sealed record ResetRequest(string? Token, string? NewPassword);
 }

@@ -66,3 +66,34 @@ Anything that needs the owner's word is listed as an open question.
   so the platform never knows a working password for a tenant account.
 - **No tenant deletion, and no way for a platform administrator to open a tenant session**:
   suspension is the offline switch, and impersonation is not in the product.
+
+## 3.4 recovery and session control (station `recovery`)
+
+- **The purge runs with the migrations connection, not the app connection.** The spec
+  gives `bdaey_app` no `DELETE` on `password_reset_tokens` (it may only stamp `used_at`),
+  so expired tokens cannot be removed by the request role. The daily purge therefore runs
+  as the schema owner, the same role that already migrates at startup, and it logs an
+  error instead of skipping silently when that connection is not configured. Station 3.6
+  moves the owner credential out of the web process, so the purge has to move into the
+  one-shot migrate container then; this is written down here so it is not forgotten.
+- **A reset link carries its token in the URL fragment.** The fragment never reaches a
+  server, so the token is not in the access log, the referrer, or the proxy's records.
+  The API returns the link once, to the person who asked for it, and never stores it.
+- **One error for every bad token.** Unknown, expired, already used, superseded and
+  another tenant's token all answer the same 400 with the same body, so the endpoint
+  cannot be used to learn whether a token ever existed.
+- **The password rules moved into one place** (`PasswordPolicy`): 10 to 128 characters,
+  and never the account's own email address. Every path that sets a password uses it.
+
+### 3.4 grants: one narrow deviation
+
+- **`bdaey_platform` also gets `UPDATE (used_at)` on `password_reset_tokens`.** The spec
+  gives the platform `INSERT` only, but "a new token voids older ones" cannot be done by
+  insert alone: issuing a link has to stamp the older ones, and `used_at` is the stamp.
+  The grant stays on that single column, so the platform still cannot rewrite a token's
+  hash, owner or expiry, and it still cannot delete a row.
+- **The platform also gets `SELECT` on `password_reset_tokens`**, which the spec did not
+  list. It is not optional: the voiding UPDATE has a WHERE clause, and PostgreSQL requires
+  SELECT on the columns it reads, so without it the stamp fails with "permission denied
+  for table". What the platform can read is a SHA-256 hash it cannot invert, and only for
+  a tenant whose context it has already set.

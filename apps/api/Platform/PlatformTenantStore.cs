@@ -442,6 +442,85 @@ public sealed class PlatformTenantStore
             cancellationToken);
 
     /// <summary>
+    /// A reset link for one of a tenant's users, produced by a platform administrator.
+    /// The token is written with the tenant's context set (row level security applies to
+    /// this role exactly as it does to the app), any unused token that user had is
+    /// voided, and the link carries the token in the fragment so it never reaches a
+    /// server, a log or a referrer.
+    /// </summary>
+    public Task<(string Link, DateTime ExpiresAt)?> CreateResetLinkAsync(
+        Guid tenantId,
+        Guid userId,
+        Guid adminId,
+        CancellationToken cancellationToken) =>
+        _db.WriteAsync(
+            async (connection, transaction, ct) =>
+            {
+                var tenant = await ReadAsync(connection, transaction, tenantId, ct);
+                if (tenant is null || tenant.Domains.Count == 0)
+                {
+                    return ((string, DateTime)?)null;
+                }
+
+                await SetTenantContextAsync(connection, transaction, tenantId, ct);
+
+                await using (var exists = connection.CreateCommand())
+                {
+                    exists.Transaction = transaction;
+                    exists.CommandText =
+                        "select count(*) from users where tenant_id = @tenantId and id = @id";
+                    exists.Parameters.AddWithValue("@tenantId", tenantId);
+                    exists.Parameters.AddWithValue("@id", userId);
+                    if (Convert.ToInt32(await exists.ExecuteScalarAsync(ct)) == 0)
+                    {
+                        return ((string, DateTime)?)null;
+                    }
+                }
+
+                await using (var void_ = connection.CreateCommand())
+                {
+                    void_.Transaction = transaction;
+                    void_.CommandText = """
+                        update password_reset_tokens
+                        set used_at = now()
+                        where tenant_id = @tenantId and user_id = @userId and used_at is null
+                        """;
+                    void_.Parameters.AddWithValue("@tenantId", tenantId);
+                    void_.Parameters.AddWithValue("@userId", userId);
+                    await void_.ExecuteNonQueryAsync(ct);
+                }
+
+                var token = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32))
+                    .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+                var expiresAt = DateTime.UtcNow.Add(Identity.RecoveryStore.ResetTokenLifetime);
+
+                await using (var insert = connection.CreateCommand())
+                {
+                    insert.Transaction = transaction;
+                    insert.CommandText = """
+                        insert into password_reset_tokens
+                            (tenant_id, user_id, token_hash, created_by_platform, expires_at)
+                        values (@tenantId, @userId, @hash, true, @expiresAt)
+                        """;
+                    insert.Parameters.AddWithValue("@tenantId", tenantId);
+                    insert.Parameters.AddWithValue("@userId", userId);
+                    insert.Parameters.AddWithValue("@hash", Identity.RecoveryStore.HashToken(token));
+                    insert.Parameters.AddWithValue("@expiresAt", expiresAt);
+                    await insert.ExecuteNonQueryAsync(ct);
+                }
+
+                await _store.WriteAuditAsync(
+                    PlatformAuditActions.TenantUserResetLink,
+                    adminId,
+                    tenantId,
+                    new { userId },
+                    ct);
+
+                return ($"https://{tenant.Domains[0]}/reset#token={token}", expiresAt);
+            },
+            cancellationToken);
+
+    /// <summary>
     /// One owner row, with a temporary password and the change forced on first sign-in.
     /// It is written in the tenant's own audit trail too, so the shop sees who created
     /// the account.

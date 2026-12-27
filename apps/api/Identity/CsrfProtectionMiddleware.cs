@@ -35,7 +35,7 @@ public sealed class CsrfProtectionMiddleware
     public async Task InvokeAsync(HttpContext context)
     {
         if (IsSafeMethod(context.Request.Method) ||
-            IsLogin(context.Request.Path) ||
+            IsTokenExempt(context.Request.Path) ||
             context.User.Identity?.IsAuthenticated is not true)
         {
             await _next(context);
@@ -69,8 +69,16 @@ public sealed class CsrfProtectionMiddleware
         await _next(context);
     }
 
-    private static bool IsLogin(PathString path) =>
+    /// <summary>
+    /// Requests that are let through without a token even when the browser still holds a
+    /// session: login, which revokes the session that cookie pointed at anyway, and the
+    /// reset link, which arrives in a mail client and is used by someone who may well be
+    /// signed in in the same browser. Each does the checks the token would have covered
+    /// itself: JSON only, and an Origin that is this very host.
+    /// </summary>
+    private static bool IsTokenExempt(PathString path) =>
         path.Equals(IdentityEndpoints.LoginPath, StringComparison.OrdinalIgnoreCase) ||
+        path.Equals(IdentityEndpoints.ResetPath, StringComparison.OrdinalIgnoreCase) ||
         path.Equals(Platform.PlatformEndpoints.LoginPath, StringComparison.OrdinalIgnoreCase);
 
     private static bool IsSafeMethod(string method) =>

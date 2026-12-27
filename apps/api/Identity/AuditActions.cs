@@ -16,6 +16,12 @@ public static class AuditActions
 
     /// <summary>A wrong current password on the change-password endpoint. Kept, not rolled back.</summary>
     public const string PasswordChangeFailed = "auth.password_change_failed";
+
+    /// <summary>A password set through a reset link, by whoever held the link.</summary>
+    public const string PasswordReset = "auth.password_reset";
+
+    /// <summary>An owner clearing a lockout.</summary>
+    public const string UserUnlocked = "user.unlocked";
 }
 
 /// <summary>What an audit row points at.</summary>

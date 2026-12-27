@@ -257,6 +257,7 @@ public sealed class UserAdminStore
                 {
                     // Deactivation ends access now, not when the cookie expires.
                     await DeleteSessionsAsync(connection, transaction, targetUserId, ct);
+                    await InvalidateResetTokensAsync(connection, transaction, targetUserId, ct);
                 }
 
                 return new UserWriteResult(UserWriteOutcome.Ok, updated);
@@ -315,6 +316,7 @@ public sealed class UserAdminStore
                 // A reset is how a compromised account is taken back: the sessions it had
                 // must not outlive the old password.
                 await DeleteSessionsAsync(connection, transaction, targetUserId, ct);
+                await InvalidateResetTokensAsync(connection, transaction, targetUserId, ct);
 
                 return new UserWriteResult(UserWriteOutcome.Ok, current, temporaryPassword);
             },
@@ -391,6 +393,7 @@ public sealed class UserAdminStore
                 // change is worthless afterwards; the session that made the change is the one
                 // the person is sitting in front of, and it stays.
                 await DeleteSessionsAsync(connection, transaction, userId, currentSessionToken, ct);
+                await InvalidateResetTokensAsync(connection, transaction, userId, ct);
 
                 return new UserWriteResult(UserWriteOutcome.Ok, current);
             },
@@ -523,6 +526,29 @@ public sealed class UserAdminStore
         var value = await command.ExecuteScalarAsync(cancellationToken);
         return value as string
             ?? throw new InvalidOperationException("The user disappeared while changing its password.");
+    }
+
+    /// <summary>
+    /// Spends every reset link that user still has. A link is a way into the account, so it
+    /// cannot outlive a password change, an admin reset or a deactivation: `used_at` is what
+    /// the consume path checks, and the grant on the table is SELECT, INSERT and UPDATE (used_at).
+    /// </summary>
+    private async Task InvalidateResetTokensAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            update password_reset_tokens
+            set used_at = now()
+            where tenant_id = @tenantId and user_id = @id and used_at is null
+            """;
+        command.Parameters.AddWithValue("@tenantId", _session.TenantId);
+        command.Parameters.AddWithValue("@id", userId);
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     private async Task DeleteSessionsAsync(
