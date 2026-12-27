@@ -104,6 +104,34 @@ internal sealed class AuthTestClient
         return await _http.SendAsync(request);
     }
 
+    /// <summary>A JSON PATCH carrying the CSRF token, the way the dashboard edits a user.</summary>
+    public async Task<HttpResponseMessage> PatchJsonAsync(
+        string path,
+        object? body = null,
+        bool withCsrf = true,
+        string? origin = null,
+        string? host = null)
+    {
+        var request = NewRequest(HttpMethod.Patch, path, host);
+
+        if (body is not null)
+        {
+            request.Content = JsonContent.Create(body);
+        }
+
+        if (withCsrf && CsrfToken is not null)
+        {
+            request.Headers.Add(CsrfProtectionMiddleware.HeaderName, CsrfToken);
+        }
+
+        if (origin is not null)
+        {
+            request.Headers.Add("Origin", origin);
+        }
+
+        return await _http.SendAsync(request);
+    }
+
     /// <summary>
     /// A JSON login whose length the client never declares (chunked), so the server
     /// cannot take the size from Content-Length.

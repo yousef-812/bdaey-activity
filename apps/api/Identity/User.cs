@@ -24,8 +24,17 @@ public class User
     /// <summary>ASP.NET Core Identity V3 password hash.</summary>
     public required string PasswordHash { get; set; }
 
-    /// <summary>owner or staff (CK_users_role).</summary>
+    /// <summary>owner, cashier or orders (CK_users_role). See <see cref="Roles"/>.</summary>
     public required string Role { get; set; }
+
+    /// <summary>What the shop calls this person. Null until somebody sets it.</summary>
+    public string? DisplayName { get; set; }
+
+    /// <summary>
+    /// Set when an admin created the account or reset its password: the session may only
+    /// read /api/auth/me, change the password, or log out until it is cleared.
+    /// </summary>
+    public bool MustChangePassword { get; set; }
 
     /// <summary>
     /// Checked on every request: a deactivated user's sessions stop authenticating

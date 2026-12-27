@@ -168,7 +168,7 @@ public sealed class IdentityStore
                 await using var command = connection.CreateCommand();
                 command.Transaction = transaction;
                 command.CommandText = """
-                    select u.id, u.email, u.role, s.last_seen_at
+                    select u.id, u.email, u.role, u.display_name, u.must_change_password, s.last_seen_at
                     from sessions s
                     join users u on u.tenant_id = s.tenant_id and u.id = s.user_id
                     where s.tenant_id = @tenantId
@@ -186,7 +186,12 @@ public sealed class IdentityStore
                 }
 
                 return new SessionUser(
-                    reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetDateTime(3));
+                    reader.GetGuid(0),
+                    reader.GetString(1),
+                    reader.GetString(2),
+                    reader.IsDBNull(3) ? null : reader.GetString(3),
+                    reader.GetBoolean(4),
+                    reader.GetDateTime(5));
             },
             cancellationToken);
 
@@ -291,4 +296,10 @@ public sealed record LoginAttempt(Guid UserId, string PasswordHash, string Role,
 /// comes back with the lookup so the handler can skip the bookkeeping write when the
 /// value is already fresh, instead of writing on every request.
 /// </summary>
-public sealed record SessionUser(Guid UserId, string Email, string Role, DateTime LastSeenAt);
+public sealed record SessionUser(
+    Guid UserId,
+    string Email,
+    string Role,
+    string? DisplayName,
+    bool MustChangePassword,
+    DateTime LastSeenAt);

@@ -29,6 +29,8 @@ public class AppDbContext : DbContext
 
     public DbSet<Session> Sessions => Set<Session>();
 
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Tenant>(e =>
@@ -74,7 +76,7 @@ public class AppDbContext : DbContext
             e.ToTable("users", table =>
             {
                 table.HasCheckConstraint("CK_users_email_lowercase", "email = lower(btrim(email))");
-                table.HasCheckConstraint("CK_users_role", "role IN ('owner', 'staff')");
+                table.HasCheckConstraint("CK_users_role", "role IN ('owner', 'cashier', 'orders')");
                 table.HasCheckConstraint("CK_users_failed_login_count", "failed_login_count >= 0");
             });
             e.HasKey(u => new { u.TenantId, u.Id });
@@ -83,6 +85,8 @@ public class AppDbContext : DbContext
             e.Property(u => u.Email).HasColumnName("email").HasMaxLength(254).IsRequired();
             e.Property(u => u.PasswordHash).HasColumnName("password_hash").IsRequired();
             e.Property(u => u.Role).HasColumnName("role").HasMaxLength(20).IsRequired();
+            e.Property(u => u.DisplayName).HasColumnName("display_name").HasMaxLength(200);
+            e.Property(u => u.MustChangePassword).HasColumnName("must_change_password").HasDefaultValue(false);
             e.Property(u => u.IsActive).HasColumnName("is_active").HasDefaultValue(true);
             e.Property(u => u.FailedLoginCount).HasColumnName("failed_login_count").HasDefaultValue(0);
             e.Property(u => u.LockedUntil).HasColumnName("locked_until");
@@ -118,6 +122,31 @@ public class AppDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(s => new { s.TenantId, s.UserId })
                 .HasDatabaseName("ix_sessions_tenant_id_user_id");
+        });
+
+        modelBuilder.Entity<AuditLog>(e =>
+        {
+            e.ToTable("audit_logs", table =>
+            {
+                table.HasCheckConstraint("CK_audit_logs_action", "action <> ''");
+                table.HasCheckConstraint("CK_audit_logs_target_type", "target_type <> ''");
+            });
+            e.HasKey(a => new { a.TenantId, a.Id });
+            e.Property(a => a.TenantId).HasColumnName("tenant_id");
+            e.Property(a => a.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(a => a.ActorUserId).HasColumnName("actor_user_id");
+            e.Property(a => a.Action).HasColumnName("action").HasMaxLength(100).IsRequired();
+            e.Property(a => a.TargetType).HasColumnName("target_type").HasMaxLength(50).IsRequired();
+            e.Property(a => a.TargetId).HasColumnName("target_id");
+            e.Property(a => a.Details).HasColumnName("details").HasColumnType("jsonb").IsRequired();
+            e.Property(a => a.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.HasOne<Tenant>()
+                .WithMany()
+                .HasForeignKey(a => a.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(a => new { a.TenantId, a.CreatedAt })
+                .IsDescending(false, true)
+                .HasDatabaseName("ix_audit_logs_tenant_id_created_at");
         });
     }
 }

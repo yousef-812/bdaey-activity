@@ -77,7 +77,9 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
         [
             new Claim(ClaimTypes.NameIdentifier, found.UserId.ToString()),
             new Claim(ClaimTypes.Email, found.Email),
+            new Claim(ClaimTypes.Name, found.DisplayName ?? found.Email),
             new Claim(ClaimTypes.Role, found.Role),
+            new Claim(IdentityClaims.MustChangePassword, found.MustChangePassword ? "true" : "false"),
         ], SessionAuthenticationDefaults.Scheme);
 
         return AuthenticateResult.Success(

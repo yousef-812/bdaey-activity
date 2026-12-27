@@ -1,0 +1,67 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
+
+namespace Bdaey.Api.Identity;
+
+/// <summary>The permission names this build knows. They are strings, not rows.</summary>
+public static class Permissions
+{
+    public const string UsersRead = "users:read";
+
+    public const string UsersWrite = "users:write";
+
+    public const string AuditRead = "audit:read";
+}
+
+/// <summary>
+/// The fixed role to permission map. It lives in code on purpose: a permission change is
+/// a reviewed code change and a deployment, never a row somebody can edit, and the same
+/// build always answers the same way for the same role.
+///
+/// cashier and orders carry no administrative permission today; the POS and orders
+/// stations add theirs here, with their endpoints.
+/// </summary>
+public static class RolePermissions
+{
+    private static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> Map =
+        new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+        {
+            [Roles.Owner] = [Permissions.UsersRead, Permissions.UsersWrite, Permissions.AuditRead],
+            [Roles.Cashier] = [],
+            [Roles.Orders] = [],
+        };
+
+    /// <summary>Every permission the role grants. Unknown roles grant nothing.</summary>
+    public static IReadOnlyList<string> For(string? role) =>
+        role is not null && Map.TryGetValue(role, out var permissions) ? permissions : [];
+
+    public static bool Allows(string? role, string permission) =>
+        For(role).Contains(permission, StringComparer.Ordinal);
+}
+
+/// <summary>An endpoint requires a named permission from <see cref="Permissions"/>.</summary>
+public sealed class PermissionRequirement(string permission) : IAuthorizationRequirement
+{
+    public string Permission { get; } = permission;
+}
+
+/// <summary>
+/// Grants the requirement when the caller's role carries that permission in the fixed map.
+/// The role comes from the session lookup, which reads it from the user row on every
+/// request, so a role change takes effect on the very next request.
+/// </summary>
+public sealed class PermissionAuthorizationHandler : AuthorizationHandler<PermissionRequirement>
+{
+    protected override Task HandleRequirementAsync(
+        AuthorizationHandlerContext context,
+        PermissionRequirement requirement)
+    {
+        var role = context.User.FindFirst(ClaimTypes.Role)?.Value;
+        if (RolePermissions.Allows(role, requirement.Permission))
+        {
+            context.Succeed(requirement);
+        }
+
+        return Task.CompletedTask;
+    }
+}
