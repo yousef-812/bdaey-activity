@@ -12,8 +12,10 @@
 #   bdaey_platform  the platform administration's user: no superuser, no BYPASSRLS,
 #                   no grant on any tenant table except the two it needs, and no
 #                   privilege at all on audit_logs' sibling tables it does not own.
-#                   Created only when BDAEY_PLATFORM_PASSWORD is set, so an
-#                   environment that has no platform host needs no platform role.
+#                   Mandatory: the migrations grant to this role and refuse to run
+#                   without it, so a database initialised without it cannot be
+#                   migrated at all. The development compose file supplies a
+#                   documented default (bdaey_platform_dev) for exactly that reason.
 #
 # Table grants are not in this script: they are in the EF migrations, so they also
 # apply to databases this script never touched. This file only creates the roles.
@@ -26,7 +28,10 @@ set -euo pipefail
 : "${BDAEY_OWNER_PASSWORD:?BDAEY_OWNER_PASSWORD is required}"
 : "${BDAEY_APP_PASSWORD:?BDAEY_APP_PASSWORD is required}"
 
-PLATFORM_PASSWORD="${BDAEY_PLATFORM_PASSWORD:-}"
+# Required, not optional. Treating it as optional is what produced a dev database that
+# could not be migrated: the role is missing, and every migration that grants to it fails.
+: "${BDAEY_PLATFORM_PASSWORD:?BDAEY_PLATFORM_PASSWORD is required}"
+PLATFORM_PASSWORD="$BDAEY_PLATFORM_PASSWORD"
 
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<SQL
 DO \$\$
