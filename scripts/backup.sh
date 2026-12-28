@@ -48,7 +48,9 @@ write_status() {
 # minutes would fill the backup volume with full dumps nothing can use. The stamp is this
 # run's own, so this can never touch an earlier backup.
 discard_parts() {
-  rm -f "$database.part" "$roles.part" "$images.part" 2>/dev/null || true
+  # ${name:-}: a refusal can happen before the artefact names are assigned, and set -u
+  # would turn that into an unbound-variable exit that hides the real reason.
+  rm -f "${database:-}.part" "${roles:-}.part" "${images:-}.part" 2>/dev/null || true
 }
 
 # Any exit that is not the successful one at the bottom counts as a failure, so the count
