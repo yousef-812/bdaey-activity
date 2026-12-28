@@ -60,6 +60,44 @@ public sealed class InternalTenantHeaderTests : IClassFixture<TenancyApiFactory>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
+    [Theory]
+    [InlineData("short")]
+    [InlineData("four")]
+    public void A_Token_Shorter_Than_Thirty_Two_Bytes_Is_Refused(string token)
+    {
+        var configuration = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["BDAEY_INTERNAL_TOKEN"] = token })
+            .Build();
+
+        var refused = Assert.Throws<InvalidOperationException>(
+            () => Bdaey.Api.Tenancy.InternalTenantHeader.ResolveToken(configuration, isDevelopment: false));
+
+        Assert.Contains("at least 32", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_Published_Development_Token_Is_Refused_Outside_Development()
+    {
+        var configuration = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["BDAEY_INTERNAL_TOKEN"] = Bdaey.Api.Tenancy.InternalTenantHeader.DevelopmentDefault,
+            })
+            .Build();
+
+        Assert.Throws<InvalidOperationException>(
+            () => Bdaey.Api.Tenancy.InternalTenantHeader.ResolveToken(configuration, isDevelopment: false));
+    }
+
+    [Fact]
+    public void A_Missing_Token_Is_Refused_Outside_Development()
+    {
+        var configuration = new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build();
+
+        Assert.Throws<InvalidOperationException>(
+            () => Bdaey.Api.Tenancy.InternalTenantHeader.ResolveToken(configuration, isDevelopment: false));
+    }
+
     [Fact]
     public async Task The_Header_Cannot_Name_A_Host_That_Is_Not_A_Host()
     {

@@ -369,18 +369,30 @@ jobs:
             exit 1
           fi
 
-      # A browser must not be able to name a tenant. The edge strips both headers, so a
-      # request that sets them itself arrives without them and resolves from Host: 404.
-      - name: The edge strips the internal headers a client sets
+      # A browser must not be able to name a tenant. Asserting only that the edge answers 404
+      # would pass for the wrong reason if the API stopped honouring the header at all, so
+      # the same request is sent twice: straight at the API, where the token makes it resolve
+      # acme, and through the edge, where the headers are stripped and it must not.
+      - name: The API honours the tenant header, and the edge never lets it arrive
         run: |
           set -uo pipefail
-          code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' \
-            -H 'Host: unknown-tenant.localhost' \
-            -H 'X-Bdaey-Internal: bdaey-development-internal-token-not-a-secret' \
-            -H 'X-Bdaey-Tenant-Host: acme.localhost' \
-            http://127.0.0.1/api/tenancy/me || true)
-          echo "unknown host with internal headers -> $code (expected 404)"
-          if [ "$code" != "404" ]; then
+          token=bdaey-development-internal-token-not-a-secret
+          headers=(-H 'Host: unknown-tenant.localhost'
+                   -H "X-Bdaey-Internal: $token"
+                   -H 'X-Bdaey-Tenant-Host: acme.localhost')
+
+          direct=$(curl -s -o /tmp/direct.json -m 10 -w '%{http_code}' \
+            "${headers[@]}" http://127.0.0.1:18080/api/tenancy/me || true)
+          echo "straight at the API, with the token -> $direct (expected 200); body: $(head -c 200 /tmp/direct.json)"
+          if [ "$direct" != "200" ]; then
+            echo "::error::the API did not honour a tenant header carrying the right token, so the edge check below would prove nothing"
+            exit 1
+          fi
+
+          through=$(curl -s -o /tmp/through.json -m 10 -w '%{http_code}' \
+            "${headers[@]}" http://127.0.0.1/api/tenancy/me || true)
+          echo "through the edge, with the same headers -> $through (expected 404); body: $(head -c 200 /tmp/through.json)"
+          if [ "$through" != "404" ]; then
             echo "::error::the edge passed the internal headers through: a client could pick a tenant"
             exit 1
           fi
