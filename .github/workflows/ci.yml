@@ -153,10 +153,10 @@ jobs:
           set -euo pipefail
           createdb bdaey_restored
           mkdir -p "$RUNNER_TEMP/restored-storage"
+          dump=$(grep '\.dump$' "$RUNNER_TEMP/backup-files")
+          images=$(grep '\.tar\.gz$' "$RUNNER_TEMP/backup-files")
           STORAGE_DIR="$RUNNER_TEMP/restored-storage" \
-            PGDATABASE=bdaey_restored scripts/restore.sh \
-            --images "$(sed -n '3p' "$RUNNER_TEMP/backup-files")" \
-            "$(head -1 "$RUNNER_TEMP/backup-files")"
+            PGDATABASE=bdaey_restored scripts/restore.sh --images "$images" "$dump"
           test -f "$RUNNER_TEMP/restored-storage/product.jpg"
 
       - name: The restored database matches
