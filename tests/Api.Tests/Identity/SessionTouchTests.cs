@@ -80,19 +80,15 @@ public sealed class SessionTouchTests : IClassFixture<TenancyApiFactory>
             (await owner.LoginAsync(TenancyFixture.AcmeOwnerEmail, TenancyFixture.Password)).StatusCode);
 
         await ExecAsync("update sessions set last_seen_at = now() - interval '1 hour'");
+        var before = await NewestSeenAsync();
 
         var name = "Pool " + Guid.NewGuid().ToString("N")[..8];
         var created = await owner.PostJsonAsync("/api/branches", new { name, isOnline = false });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
 
         // And the touch really ran: the session that made the request moved its timestamp.
-        await using var connection = new NpgsqlConnection(_fixture.OwnerConnectionString);
-        await connection.OpenAsync();
-        await using var command = connection.CreateCommand();
-        command.CommandText =
-            "select count(*) from sessions where tenant_id = @tenant and last_seen_at > now() - interval '5 minutes'";
-        command.Parameters.AddWithValue("@tenant", TenancyFixture.TenantA);
-        Assert.True((long)(await command.ExecuteScalarAsync())! >= 1);
+        var after = await NewestSeenAsync();
+        Assert.True(after > before, $"the touch did not move last_seen_at: before={before:O} after={after:O}");
     }
 
     /// <summary>The same host, with the application's connection pool held to one connection.</summary>
@@ -119,6 +115,32 @@ public sealed class SessionTouchTests : IClassFixture<TenancyApiFactory>
         }
     }
 
+    /// <summary>
+    /// The newest last_seen_at among this shop's sessions. The owner's connection is under
+    /// FORCE row level security too, so the tenant has to be set before anything is visible:
+    /// without it this reads nothing and reports success for a touch that never happened.
+    /// </summary>
+    private async Task<DateTime> NewestSeenAsync()
+    {
+        await using var connection = new NpgsqlConnection(_fixture.OwnerConnectionString);
+        await connection.OpenAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+
+        await using (var context = connection.CreateCommand())
+        {
+            context.Transaction = transaction;
+            context.CommandText = "select set_config('app.tenant_id', @tenantId, true)";
+            context.Parameters.AddWithValue("@tenantId", TenancyFixture.TenantA.ToString());
+            await context.ExecuteNonQueryAsync();
+        }
+
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "select max(last_seen_at) from sessions";
+        var seen = await command.ExecuteScalarAsync();
+        await transaction.CommitAsync();
+        return seen is DateTime value ? value : DateTime.MinValue;
+    }
     /// <summary>Runs one statement as the schema owner with this shop's context set.</summary>
     private async Task ExecAsync(string sql)
     {
