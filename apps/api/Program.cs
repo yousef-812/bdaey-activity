@@ -194,6 +194,7 @@ app.MapPlatformEndpoints();
 app.MapBillingEndpoints();
 app.MapAccountEndpoints();
 app.MapBillingPricingEndpoints();
+app.MapBillingVersionEndpoints();
 
 app.Run();
 return 0;
