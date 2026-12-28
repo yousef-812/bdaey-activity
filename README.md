@@ -67,6 +67,33 @@ ends the session.
   `BDAEY_SEED_DEV_PASSWORD` (compose default `bdaey_dev_password`). No password and
   no hash is ever committed.
 
+## Production
+
+The production compose file needs these in its env file, and refuses to start without them:
+
+- `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` - the database itself.
+- `BDAEY_OWNER_PASSWORD` - the schema owner, used by the migrate, purge and backup-adjacent
+  maintenance containers only.
+- `BDAEY_APP_PASSWORD` - the role the API runs as.
+- `BDAEY_PLATFORM_PASSWORD` - **required**: the migrations grant to `bdaey_platform`, so a
+  deployment without it cannot migrate. The platform administration, the billing maintenance
+  commands and the price notices all connect as this role.
+- `BDAEY_BACKUP_PASSWORD` - the role the daily backup runs as. It is the only role with
+  `BYPASSRLS`, because `pg_dump` as the owner sees no tenant rows under FORCE row level
+  security.
+- `BDAEY_CSRF_KEY` and `BDAEY_SECRETS_KEY` - 32 bytes or more each; the API refuses to start
+  without them outside Development.
+- `BDAEY_PLATFORM_HOST` - the host the platform administration answers on.
+- `BDAEY_KNOWN_PROXIES` - the proxy addresses whose forwarded headers are trusted.
+
+`docker/postgres/init/01-roles.sh` is an init script, so it runs only against an empty
+database volume. An existing volume needs it run by hand, with the same passwords set:
+
+    bash docker/postgres/init/01-roles.sh
+
+That is also how `bdaey_platform` and `bdaey_backup` come to exist on a database that was
+created before them.
+
 ## Tests
 
 ```bash
