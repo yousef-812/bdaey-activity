@@ -287,3 +287,19 @@ Anything that needs the owner's word is listed as an open question.
   Whatever the destination, the dumps should be encrypted before they leave: they carry every
   shop's rows and the roles' grants, so an unencrypted copy in a bucket is a copy that
   anyone who can read that bucket can restore.
+
+## Session bookkeeping and the connection pool
+
+- **The session touch runs in a transaction of its own** (`TenantDb.InTenantWriteOfItsOwnAsync`),
+  so a touch that loses a race or times out cannot leave the request's transaction aborted,
+  which is what used to turn the business write behind it into a 500.
+- **`TenantMiddleware` runs before authentication and has already opened the request's
+  connection and begun its transaction**, so anything in the authentication path that needs a
+  transaction of its own would need a second connection. The session touch therefore runs in a
+  savepoint on the request's transaction: a failed touch rolls back to the savepoint, the
+  request's transaction stays usable, and no second connection is taken. This was a real
+  defect before the savepoint, and a silent one - with the application pool held to one
+  connection the touch waited the full pool timeout and was swallowed by its own catch, so
+  `last_seen_at` simply stopped moving while every request still answered normally. The
+  pool-of-one test in `SessionTouchTests` is what exposed it. The own-transaction path is kept
+  only for a caller with no request transaction.

@@ -68,10 +68,31 @@ public sealed class TenantDb
         CancellationToken cancellationToken) =>
         RunAsync(readOnly: false, work, cancellationToken);
 
+    /// <summary>
+    /// Runs bookkeeping in a transaction of its own, never the request's. A touch that loses
+    /// a race, times out, or hits any other error rolls back this transaction alone: the
+    ///
+    /// When the request already holds a transaction - which it does from TenantMiddleware
+    /// onwards, before authentication even runs - this runs in a savepoint on that transaction
+    /// rather than in a second one: a failure rolls back to the savepoint and the request's
+    /// transaction stays usable, and it takes no second connection, so a small pool cannot
+    /// turn bookkeeping into a request waiting for a connection only it could release. With no
+    /// request transaction it opens its own, as it always did.
+    /// request's transaction is still usable, so bookkeeping cannot fail the request.
+    /// </summary>
+    public Task<T> InTenantWriteOfItsOwnAsync<T>(
+        Func<NpgsqlConnection, NpgsqlTransaction, CancellationToken, Task<T>> work,
+        CancellationToken cancellationToken) =>
+        RunAsync(readOnly: false, work, cancellationToken, ownTransaction: true);
+
+    /// <summary>The savepoint bookkeeping runs in when the request already holds a transaction.</summary>
+    private const string BookkeepingSavepoint = "bookkeeping";
+
     private async Task<T> RunAsync<T>(
         bool readOnly,
         Func<NpgsqlConnection, NpgsqlTransaction, CancellationToken, Task<T>> work,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool ownTransaction = false)
     {
         if (!_session.IsResolved)
         {
@@ -88,7 +109,38 @@ public sealed class TenantDb
         if (_session.Connection is { } requestConnection &&
             _session.Transaction is NpgsqlTransaction requestTransaction)
         {
-            return await work(requestConnection, requestTransaction, cancellationToken);
+            if (!ownTransaction)
+            {
+                return await work(requestConnection, requestTransaction, cancellationToken);
+            }
+
+            // Bookkeeping that must be able to fail alone, on the request's own transaction:
+            // a savepoint. A failure here rolls back to the savepoint and leaves the request's
+            // transaction usable, which is what the separate transaction was for - and it
+            // takes no second connection. TenantMiddleware runs before authentication and has
+            // already opened the request's connection, so an own transaction here would wait
+            // for a connection only this request could release.
+            requestTransaction.Save(BookkeepingSavepoint);
+            try
+            {
+                var result = await work(requestConnection, requestTransaction, cancellationToken);
+                requestTransaction.Release(BookkeepingSavepoint);
+                return result;
+            }
+            catch
+            {
+                try
+                {
+                    requestTransaction.Rollback(BookkeepingSavepoint);
+                }
+                catch
+                {
+                    // The connection itself is gone: the request is already failing, and the
+                    // savepoint cannot be rolled back on a dead connection.
+                }
+
+                throw;
+            }
         }
 
         var connectionString = _configuration.GetConnectionString("App");
