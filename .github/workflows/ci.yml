@@ -114,12 +114,19 @@ jobs:
         run: |
           set -euo pipefail
           if PGUSER=bdaey_backup PGPASSWORD=backup_test PGDATABASE=bdaey \
-            scripts/backup.sh "$RUNNER_TEMP/database-only" >/dev/null 2>&1; then
+            scripts/backup.sh "$RUNNER_TEMP/database-only" > "$RUNNER_TEMP/database-only-files" 2>/dev/null; then
             echo "::error::a backup with no images reported success"
             exit 1
           fi
           grep -qx 'complete=database-only' "$RUNNER_TEMP/database-only/.backup-status"
-          echo "Refused, and the status file says database-only."
+          # It still hands over a usable dump: the files take their real names, not .part.
+          dump=$(grep '\.dump$' "$RUNNER_TEMP/database-only-files")
+          test -f "$dump"
+          if ls "$RUNNER_TEMP/database-only"/*.part >/dev/null 2>&1; then
+            echo "::error::a failed run left .part files behind"
+            exit 1
+          fi
+          echo "Refused, kept a named dump, and left nothing partial."
 
       - name: A wrong password is reported as a connection failure
         run: |

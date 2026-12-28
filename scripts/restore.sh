@@ -65,8 +65,25 @@ fi
 # through with an owner that does not exist and leaves a half-restored database behind. The
 # check names what is missing and the step that creates it, rather than letting an operator
 # discover it in the middle of a restore.
-missing_roles="$(psql --no-psqlrc --tuples-only --no-align --command \
-  "select coalesce(string_agg(r.rolname, ', ' order by r.rolname), '') from (values ('bdaey_owner'), ('bdaey_app'), ('bdaey_platform'), ('bdaey_backup')) as r(rolname) where not exists (select 1 from pg_roles where rolname = r.rolname)")"
+# The names come from the roles artefact that sits beside the dump when it is there, so a
+# role added to 01-roles.sh later is checked without this script being edited. Without it,
+# the four roles 01-roles.sh creates are the list.
+roles_file="$(dirname "$dump")/$(basename "$dump" | sed -e 's/^bdaey-/bdaey-roles-/' -e 's/\.dump$/.sql/')"
+if [ -f "$roles_file" ]; then
+  role_names="$(sed -n 's/^CREATE ROLE \([A-Za-z_][A-Za-z0-9_]*\).*/\1/p' "$roles_file" | sort -u)"
+fi
+if [ -z "${role_names:-}" ]; then
+  role_names="$(printf '%s\n' bdaey_owner bdaey_app bdaey_platform bdaey_backup)"
+fi
+
+missing_roles=""
+for role_name in $role_names; do
+  if [ -z "$(psql --no-psqlrc --tuples-only --no-align --command \
+    "select 1 from pg_roles where rolname = '$role_name'")" ]; then
+    missing_roles="$missing_roles $role_name"
+  fi
+done
+missing_roles="${missing_roles# }"
 
 if [ -n "$missing_roles" ]; then
   echo "Refusing to restore: these roles do not exist: $missing_roles" >&2

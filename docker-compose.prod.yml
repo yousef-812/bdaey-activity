@@ -84,7 +84,7 @@ services:
       # password, a full volume, the row level security guard refusing the role — keeps
       # every file it already has and retries in five minutes, so a broken backup can never
       # prune its way to no backups at all while the container still looks healthy.
-      - 'while true; do if /scripts/backup.sh /backups; then find /backups -maxdepth 1 -type f \( -name "bdaey-*.dump" -o -name "bdaey-roles-*.sql" -o -name "bdaey-images-*.tar.gz" -o -name "bdaey-*.part" \) -mtime +$${BACKUP_KEEP_DAYS} -delete; sleep 86400; else echo "backup failed: keeping every existing backup, retrying in 5 minutes" >&2; sleep 300; fi; done'
+      - 'while true; do if /scripts/backup.sh /backups; then find /backups -maxdepth 1 -type f \( -name "bdaey-*.dump" -o -name "bdaey-roles-*.sql" -o -name "bdaey-images-*.tar.gz" -o -name "bdaey-*.part" \) -mtime +$${BACKUP_KEEP_DAYS} -delete; sleep 86400; else echo "backup failed: keeping every existing backup, retrying in 15 minutes" >&2; sleep 900; fi; done'
     # The health of this container is whether backups are actually being written, not
     # whether the process is alive. backup.sh writes .backup-status on every run, so a
     # stale timestamp or a failure count above zero marks the container unhealthy and shows

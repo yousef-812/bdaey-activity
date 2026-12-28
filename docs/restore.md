@@ -46,7 +46,8 @@ the database and the schema is at the latest migration.
     consecutive_failures=0
     complete=full
 
-`complete=database-only` means that run carried no images: the dump is real, the product
-pictures are not in it. `consecutive_failures` above zero means that many runs in a row have
+`complete=database-only` means that run carried no images: the dump and the roles are real
+and were handed over with their names, and the product pictures are not in it. A run that
+failed outright keeps nothing: its `.part` files are deleted and the count goes up. `consecutive_failures` above zero means that many runs in a row have
 failed since the last complete one, and the compose healthcheck marks the container
 unhealthy for both of those.

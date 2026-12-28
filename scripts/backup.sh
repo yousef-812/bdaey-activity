@@ -43,10 +43,19 @@ write_status() {
   mv "$status_file.part" "$status_file"
 }
 
+# A run that fails leaves nothing behind. Every artefact is written under a .part name, and
+# retention only runs after a successful backup, so an unfixed stack retrying every few
+# minutes would fill the backup volume with full dumps nothing can use. The stamp is this
+# run's own, so this can never touch an earlier backup.
+discard_parts() {
+  rm -f "$database.part" "$roles.part" "$images.part" 2>/dev/null || true
+}
+
 # Any exit that is not the successful one at the bottom counts as a failure, so the count
 # moves whether the dump was refused, interrupted, or died half way.
 on_error() {
   local code=$?
+  discard_parts
   write_status "$last_success" "$last_success_epoch" "$((failures + 1))" incomplete || true
   exit "$code"
 }
@@ -59,6 +68,7 @@ fail_with() {
   local code=$1
   shift
   echo "$*" >&2
+  discard_parts
   write_status "$last_success" "$last_success_epoch" "$((failures + 1))" incomplete || true
   exit "$code"
 }
@@ -148,7 +158,14 @@ else
   # run that failed on its own), the status file says what this run actually carries, and
   # the run fails so the container retries and never prunes on a database-only run.
   echo "Neither STORAGE_DIR nor a usable STORAGE_VOLUME is set: this run carries the database only, NOT the product images. Refusing to record it as a complete backup." >&2
+  # The database and the roles are finished, so they take their real names and are printed:
+  # an operator gets a usable dump, and the status file is telling the truth when it says
+  # database-only.
+  mv "$database.part" "$database"
+  mv "$roles.part" "$roles"
   write_status "$last_success" "$last_success_epoch" "$failures" database-only
+  printf '%s\n' "$database"
+  printf '%s\n' "$roles"
   exit 7
 fi
 
