@@ -46,7 +46,7 @@ BEGIN
     -- The platform's own record of what it sold follows the entitlement, so the panel shows the
     -- same thing the gate enforces instead of an empty list.
     INSERT INTO tenant_services (tenant_id, service_code, enabled, quota)
-    SELECT e.tenant_id, e.service_code, e.state = 'granted', '{}'::jsonb
+    SELECT e.tenant_id, e.service_code, e.state = 'granted', jsonb_build_object()
     FROM entitlements e
     WHERE e.tenant_id = t
     ON CONFLICT (tenant_id, service_code) DO UPDATE
