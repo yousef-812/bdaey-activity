@@ -680,6 +680,59 @@ public sealed class BillingStore
             cancellationToken);
 
     /// <summary>
+    /// Every service with what this shop has of it: the platform's record and the row the gate
+    /// reads, side by side. A service with no entitlement row has never been granted, and comes
+    /// back with a null state rather than a made-up one, so the panel can tell the two apart.
+    /// </summary>
+    public Task<List<GrantView>> ListGrantsAsync(Guid tenantId, CancellationToken cancellationToken) =>
+        _db.ReadAsync(
+            async (connection, transaction, ct) =>
+            {
+                // tenant_services and entitlements are tenant tables under FORCE row level
+                // security, and this runs on the platform connection: without the tenant set
+                // for this transaction both joins see nothing and every service would read as
+                // never granted.
+                await using (var scope = connection.CreateCommand())
+                {
+                    scope.Transaction = transaction;
+                    scope.CommandText = "select set_config('app.tenant_id', @tenant, true)";
+                    scope.Parameters.AddWithValue("@tenant", tenantId.ToString());
+                    await scope.ExecuteNonQueryAsync(ct);
+                }
+
+                await using var command = connection.CreateCommand();
+                command.Transaction = transaction;
+                command.CommandText = """
+                    select s.code, s.name, coalesce(ts.enabled, false),
+                           e.state, e.quantity, e.period_end, e.expires_at, e.grace_days, e.updated_at
+                    from services s
+                    left join tenant_services ts on ts.service_code = s.code and ts.tenant_id = @tenant
+                    left join entitlements e on e.service_code = s.code and e.tenant_id = @tenant
+                    order by s.code
+                    """;
+                command.Parameters.AddWithValue("@tenant", tenantId);
+
+                var rows = new List<GrantView>();
+                await using var reader = await command.ExecuteReaderAsync(ct);
+                while (await reader.ReadAsync(ct))
+                {
+                    rows.Add(new GrantView(
+                        reader.GetString(0),
+                        reader.GetString(1),
+                        reader.GetBoolean(2),
+                        reader.IsDBNull(3) ? null : reader.GetString(3),
+                        reader.IsDBNull(4) ? null : reader.GetInt32(4),
+                        reader.IsDBNull(5) ? null : reader.GetDateTime(5),
+                        reader.IsDBNull(6) ? null : reader.GetDateTime(6),
+                        reader.IsDBNull(7) ? null : reader.GetInt32(7),
+                        reader.IsDBNull(8) ? null : reader.GetDateTime(8)));
+                }
+
+                return rows;
+            },
+            cancellationToken);
+
+    /// <summary>
     /// Grants or withdraws one service for one tenant, and nothing else: the statement names a
     /// single service code, so enabling catalog can never enable inventory as a side effect.
     /// </summary>
@@ -688,6 +741,7 @@ public sealed class BillingStore
         string serviceCode,
         bool enabled,
         string quota,
+        int? quantity,
         Guid? actorAdminId,
         CancellationToken cancellationToken) =>
         _db.WriteAsync<bool>(
@@ -728,21 +782,23 @@ public sealed class BillingStore
                     entitlement.Transaction = transaction;
                     entitlement.CommandText = """
                         insert into entitlements (tenant_id, service_code, quantity, state, granted_by)
-                        values (@tenant, @code, 1, case when @enabled then 'granted' else 'revoked' end, @actor)
+                        values (@tenant, @code, coalesce(@quantity, 1), case when @enabled then 'granted' else 'revoked' end, @actor)
                         on conflict (tenant_id, service_code) do update
                         set state = case when @enabled then 'granted' else 'revoked' end,
+                            quantity = coalesce(@quantity, entitlements.quantity),
                             granted_by = @actor,
                             updated_at = now()
                         """;
                     entitlement.Parameters.AddWithValue("@tenant", tenantId);
                     entitlement.Parameters.AddWithValue("@code", serviceCode);
                     entitlement.Parameters.AddWithValue("@enabled", enabled);
+                    entitlement.Parameters.AddWithValue("@quantity", (object?)quantity ?? DBNull.Value);
                     entitlement.Parameters.AddWithValue("@actor", (object?)actorAdminId ?? DBNull.Value);
                     await entitlement.ExecuteNonQueryAsync(ct);
                 }
 
                 await AuditAsync(connection, transaction, actorAdminId, "billing.service_granted", tenantId,
-                    new { serviceCode, enabled }, ct);
+                    new { serviceCode, enabled, quantity }, ct);
                 return true;
             },
             cancellationToken);

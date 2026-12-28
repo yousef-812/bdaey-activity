@@ -47,6 +47,7 @@ public static class BillingEndpoints
         // A tenant's service grants: the gate every module endpoint reads.
         group.MapGet("/tenants/{tenantId:guid}/services", ListTenantServicesAsync);
         group.MapPut("/tenants/{tenantId:guid}/services/{code}", SetTenantServiceAsync);
+        group.MapGet("/tenants/{tenantId:guid}/grants", ListGrantsAsync);
 
         return endpoints;
     }
@@ -439,6 +440,17 @@ public static class BillingEndpoints
     private static async Task<IResult> ListFeedbackAsync(Guid? tenantId, BillingStore store, CancellationToken ct) =>
         Results.Json(await store.ListFeedbackAsync(tenantId, ct), Json);
 
+    /// <summary>
+    /// What this shop has of every service: the platform's record, the gate's row, and the dates
+    /// the invoice armed. Read only; the write is the route above, which is the only one that
+    /// touches either table.
+    /// </summary>
+    private static async Task<IResult> ListGrantsAsync(
+        Guid tenantId,
+        BillingStore store,
+        CancellationToken ct) =>
+        Results.Json(await store.ListGrantsAsync(tenantId, ct), Json);
+
     private static async Task<IResult> ListTenantServicesAsync(
         Guid tenantId,
         BillingStore store,
@@ -470,8 +482,19 @@ public static class BillingEndpoints
             return Results.BadRequest(new { error = "quota must be a JSON object" });
         }
 
-        await store.SetTenantServiceAsync(tenantId, code.Trim(), request.Enabled, quota, CurrentAdminId(context), ct);
-        return Results.Json(new { tenantId, code = code.Trim(), enabled = request.Enabled }, Json);
+        // A quantity is how many of the thing the shop may have: the offline branches, today.
+        // Left out, the row keeps the number it has, so re-granting a service never silently
+        // takes branches away from a shop that paid for them.
+        if (request.Quantity is { } quantity && (quantity < 0 || quantity > 1000))
+        {
+            return Results.BadRequest(new { error = "quantity must be between 0 and 1000" });
+        }
+
+        await store.SetTenantServiceAsync(
+            tenantId, code.Trim(), request.Enabled, quota, request.Quantity, CurrentAdminId(context), ct);
+
+        return Results.Json(
+            new { tenantId, code = code.Trim(), enabled = request.Enabled, quantity = request.Quantity }, Json);
     }
 
     /// <summary>
@@ -519,5 +542,5 @@ public static class BillingEndpoints
 
     private sealed record TicketStatusInput(string Status);
 
-    private sealed record TenantServiceInput(bool Enabled, string? Quota);
+    private sealed record TenantServiceInput(bool Enabled, string? Quota, int? Quantity);
 }
