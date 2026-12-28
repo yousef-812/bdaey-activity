@@ -102,6 +102,7 @@ builder.Services.AddScoped<AccountStore>();
 builder.Services.AddScoped<OverdueJob>();
 builder.Services.AddScoped<PriceStore>();
 builder.Services.AddScoped<BillingVersionStore>();
+builder.Services.AddScoped<InvoiceRunStore>();
 builder.Services.AddScoped<PriceNoticeJob>();
 
 // Identity: password hashing, session authentication, deny-by-default authorization,

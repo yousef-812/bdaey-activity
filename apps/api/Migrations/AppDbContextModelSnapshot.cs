@@ -267,6 +267,10 @@ namespace Bdaey.Api.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("paid_at");
 
+                    b.Property<DateOnly?>("PeriodMonth")
+                        .HasColumnType("date")
+                        .HasColumnName("period_month");
+
                     b.Property<DateTime?>("RemindedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("reminded_at");
@@ -290,7 +294,9 @@ namespace Bdaey.Api.Migrations
                     b.HasIndex("Number")
                         .IsUnique();
 
-                    b.HasIndex("SubjectTenantId");
+                    b.HasIndex("SubjectTenantId", "PeriodMonth")
+                        .IsUnique()
+                        .HasFilter("period_month IS NOT NULL");
 
                     b.ToTable("invoices", null, t =>
                         {
