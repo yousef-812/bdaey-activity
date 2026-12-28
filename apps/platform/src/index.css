@@ -7,3 +7,22 @@ body {
   margin: 0;
   padding: 2rem;
 }
+
+/* The two screens: a page of panels, each one a question with its answer under it. */
+main { max-width: 60rem; margin: 0 auto; padding: 2rem 1rem; }
+main.centered { max-width: 26rem; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+nav button[aria-pressed='true'] { font-weight: 700; }
+.panel { border: 1px solid #d8d8d8; border-radius: 8px; padding: 1rem; margin: 1rem 0; }
+.panel h2, .panel h3 { margin-top: 0; }
+label { display: block; margin: 0.75rem 0; }
+label input, label select { display: block; width: 100%; padding: 0.4rem; margin-top: 0.25rem; }
+table { width: 100%; border-collapse: collapse; margin-top: 0.75rem; }
+th, td { text-align: start; padding: 0.4rem; border-bottom: 1px solid #ececec; }
+.numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0.5rem; }
+.numbers dt { font-size: 0.85rem; color: #555; }
+.numbers dd { margin: 0; font-weight: 600; }
+.muted { color: #666; }
+.ok { color: #146c2e; }
+.bad { color: #a4262c; }
+button { cursor: pointer; padding: 0.4rem 0.8rem; margin-inline-end: 0.4rem; }

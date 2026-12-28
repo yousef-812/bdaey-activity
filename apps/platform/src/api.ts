@@ -1,0 +1,116 @@
+/**
+ * The platform API, from the browser that is already on the platform host.
+ *
+ * Every call carries the session cookie and, for anything that writes, the CSRF token the
+ * login handed back. A failure is an ApiError carrying the status, because the screens show
+ * the server's reason rather than inventing one.
+ */
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string | null;
+
+  constructor(status: number, code: string | null, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+let csrfToken: string | null = null;
+
+export function setCsrfToken(token: string | null): void {
+  csrfToken = token;
+}
+
+type RequestInitLite = {
+  method?: string;
+  body?: unknown;
+};
+
+async function request<T>(path: string, init: RequestInitLite = {}): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json' };
+
+  if (init.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+
+  if (csrfToken !== null && init.method !== undefined && init.method !== 'GET') {
+    headers['X-CSRF-Token'] = csrfToken;
+  }
+
+  const response = await fetch(path, {
+    method: init.method ?? 'GET',
+    headers,
+    credentials: 'include',
+    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+  });
+
+  const text = await response.text();
+  const body = text.length > 0 ? (JSON.parse(text) as unknown) : null;
+
+  if (!response.ok) {
+    const error = body as { error?: string } | null;
+    throw new ApiError(response.status, error?.error ?? null, error?.error ?? response.statusText);
+  }
+
+  return body as T;
+}
+
+export type LoginResult = { mfaRequired: boolean; totpSetUp: boolean; csrfToken: string };
+export type Session = { email?: string; mfaPassed?: boolean };
+
+export type Terms = {
+  id: string;
+  effectiveMonth: string;
+  baseMonthlyPrice: number;
+  commissionRatePercent: number;
+  extraBranchMonthlyPrice: number;
+  facebookMonthlyPrice: number;
+  onlineGraceDays: number;
+  offlineGraceDays: number;
+  createdAt: string;
+};
+
+export type TermsInput = {
+  baseMonthlyPrice: number;
+  commissionRatePercent: number;
+  extraBranchMonthlyPrice: number;
+  facebookMonthlyPrice: number;
+  onlineGraceDays: number;
+  offlineGraceDays: number;
+  effectiveYear: number;
+  effectiveMonthOfYear: number;
+};
+
+export type Grant = {
+  code: string;
+  name: string;
+  enabled: boolean;
+  state: 'granted' | 'revoked' | null;
+  quantity: number | null;
+  periodEnd: string | null;
+  expiresAt: string | null;
+  graceDays: number | null;
+};
+
+export type Tenant = { id: string; name: string; status: string };
+
+export const api = {
+  login: (email: string, password: string) =>
+    request<LoginResult>('/api/platform/auth/login', { method: 'POST', body: { email, password } }),
+  totp: (code: string) =>
+    request<{ csrfToken: string }>('/api/platform/auth/totp', { method: 'POST', body: { code } }),
+  me: () => request<Session>('/api/platform/auth/me'),
+  logout: () => request<unknown>('/api/platform/auth/logout', { method: 'POST', body: {} }),
+
+  terms: () => request<Terms[]>('/api/platform/billing/versions'),
+  currentTerms: () => request<Terms>('/api/platform/billing/versions/current'),
+  createTerms: (input: TermsInput) =>
+    request<Terms>('/api/platform/billing/versions', { method: 'POST', body: input }),
+
+  tenants: () => request<Tenant[]>('/api/platform/tenants'),
+  grants: (tenantId: string) => request<Grant[]>(`/api/platform/tenants/${tenantId}/grants`),
+  setGrant: (tenantId: string, code: string, body: { enabled: boolean; quota?: string; quantity?: number }) =>
+    request<unknown>(`/api/platform/tenants/${tenantId}/services/${code}`, { method: 'PUT', body }),
+};
