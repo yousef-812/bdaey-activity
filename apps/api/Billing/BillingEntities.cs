@@ -72,6 +72,12 @@ public class Invoice
     public DateTime? RemindedAt { get; set; }
 
     public DateTime? PaidAt { get; set; }
+
+    /// <summary>
+    /// The commercial terms this invoice was priced from, so a later question about an old
+    /// amount is answered by the row that produced it and not by today's numbers.
+    /// </summary>
+    public Guid? BillingVersionId { get; set; }
 }
 
 /// <summary>

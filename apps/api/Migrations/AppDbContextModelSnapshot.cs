@@ -23,6 +23,134 @@ namespace Bdaey.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Bdaey.Api.Billing.BillingVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasDefaultValueSql("gen_random_uuid()");
+
+                    b.Property<decimal>("BaseMonthlyPrice")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("base_monthly_price");
+
+                    b.Property<decimal>("CommissionRatePercent")
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("commission_rate_percent");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateOnly>("EffectiveMonth")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_month");
+
+                    b.Property<decimal>("ExtraBranchMonthlyPrice")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("extra_branch_monthly_price");
+
+                    b.Property<decimal>("FacebookMonthlyPrice")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("facebook_monthly_price");
+
+                    b.Property<int>("OfflineGraceDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("offline_grace_days");
+
+                    b.Property<int>("OnlineGraceDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("online_grace_days");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EffectiveMonth")
+                        .IsUnique();
+
+                    b.ToTable("billing_versions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_billing_versions_amounts", "base_monthly_price >= 0 and commission_rate_percent >= 0 and extra_branch_monthly_price >= 0 and facebook_monthly_price >= 0");
+
+                            t.HasCheckConstraint("CK_billing_versions_grace", "online_grace_days >= 0 and offline_grace_days >= 0");
+
+                            t.HasCheckConstraint("CK_billing_versions_month", "date_part('day', effective_month) = 1");
+                        });
+                });
+
+            modelBuilder.Entity("Bdaey.Api.Billing.Entitlement", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("ServiceCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("service_code");
+
+                    b.Property<DateTime?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<int?>("GraceDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("grace_days");
+
+                    b.Property<DateTime>("GrantedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("granted_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<Guid?>("GrantedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("granted_by");
+
+                    b.Property<DateTime?>("PeriodEnd")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("period_end");
+
+                    b.Property<int>("Quantity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("quantity");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("granted")
+                        .HasColumnName("state");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.HasKey("TenantId", "ServiceCode");
+
+                    b.ToTable("entitlements", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_entitlements_code", "service_code <> ''");
+
+                            t.HasCheckConstraint("CK_entitlements_grace", "grace_days IS NULL OR grace_days >= 0");
+
+                            t.HasCheckConstraint("CK_entitlements_quantity", "quantity >= 0");
+
+                            t.HasCheckConstraint("CK_entitlements_state", "state IN ('granted', 'revoked')");
+                        });
+                });
+
             modelBuilder.Entity("Bdaey.Api.Billing.Expense", b =>
                 {
                     b.Property<Guid>("Id")
@@ -109,6 +237,10 @@ namespace Bdaey.Api.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id")
                         .HasDefaultValueSql("gen_random_uuid()");
+
+                    b.Property<Guid?>("BillingVersionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("billing_version_id");
 
                     b.Property<DateTime>("DueAt")
                         .HasColumnType("timestamp with time zone")
@@ -2349,6 +2481,49 @@ namespace Bdaey.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Bdaey.Api.Storefront.SalesLedgerEntry", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.HasKey("TenantId", "Id");
+
+                    b.ToTable("sales_ledger", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_sales_ledger_amount", "amount >= 0");
+
+                            t.HasCheckConstraint("CK_sales_ledger_kind", "kind IN ('sale', 'return', 'void')");
+                        });
+                });
+
             modelBuilder.Entity("Bdaey.Api.Storefront.ShippingZone", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -2547,6 +2722,15 @@ namespace Bdaey.Api.Migrations
                     b.HasKey("TenantId", "Key");
 
                     b.ToTable("tenant_settings", (string)null);
+                });
+
+            modelBuilder.Entity("Bdaey.Api.Billing.Entitlement", b =>
+                {
+                    b.HasOne("Bdaey.Api.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Bdaey.Api.Billing.Feedback", b =>
@@ -3016,6 +3200,15 @@ namespace Bdaey.Api.Migrations
                         .WithMany()
                         .HasForeignKey("TenantId", "VariantId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Bdaey.Api.Storefront.SalesLedgerEntry", b =>
+                {
+                    b.HasOne("Bdaey.Api.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

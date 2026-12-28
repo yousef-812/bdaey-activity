@@ -319,9 +319,10 @@ public sealed class TenancyFixture : IAsyncLifetime
     }
 
     /// <summary>
-    /// Gives one shop every service, the way provisioning does. tenant_services is under FORCE
-    /// row level security and the grant is per shop, so this cannot be one statement across
-    /// tenants: the context is set inside the same transaction as the insert.
+    /// Gives one shop every service, the way provisioning does: the grant the modules read and
+    /// the entitlement the gate reads. Both tables are under FORCE row level security and the
+    /// grant is per shop, so this cannot be one statement across tenants: the context is set
+    /// inside the same transaction as the inserts.
     /// </summary>
     private async Task SeedServiceGrantsAsync(Guid tenantId)
     {
@@ -347,6 +348,25 @@ public sealed class TenancyFixture : IAsyncLifetime
                 """;
             grant.Parameters.AddWithValue("@tid", tenantId);
             await grant.ExecuteNonQueryAsync();
+        }
+
+        // The gate reads entitlements, not tenant_services, so provisioning has to write both
+        // while the two exist. A grant with no period does not expire, which is what a fixture
+        // wants: these shops are paid up for the length of the run.
+        await using (var entitlements = conn.CreateCommand())
+        {
+            entitlements.Transaction = tx;
+            entitlements.CommandText = """
+                insert into entitlements (tenant_id, service_code, quantity, state)
+                select @tid, s.code, 1, 'granted' from services s where s.code <> 'branches'
+                on conflict (tenant_id, service_code) do nothing;
+
+                insert into entitlements (tenant_id, service_code, quantity, state)
+                values (@tid, 'base', 1, 'granted'), (@tid, 'branches', 50, 'granted')
+                on conflict (tenant_id, service_code) do nothing;
+                """;
+            entitlements.Parameters.AddWithValue("@tid", tenantId);
+            await entitlements.ExecuteNonQueryAsync();
         }
 
         await tx.CommitAsync();

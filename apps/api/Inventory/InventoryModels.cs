@@ -119,11 +119,20 @@ public enum InventoryOutcome
 
     /// <summary>There is not enough stock to do it. A conflict of fact, not of input.</summary>
     Insufficient,
+
+    /// <summary>
+    /// The plan does not allow another one of these: the shop has used the branches it was
+    /// granted. A conflict with the subscription, not with the request.
+    /// </summary>
+    Limited,
 }
 
 /// <summary>The result of an inventory write.</summary>
 public sealed record InventoryResult<T>(InventoryOutcome Outcome, T? Value, string? Message)
 {
+    /// <summary>With <see cref="InventoryOutcome.Limited"/>: the number the plan allows, so the answer can say it.</summary>
+    public int? Granted { get; init; }
+
     public static InventoryResult<T> Ok(T value) => new(InventoryOutcome.Ok, value, null);
 
     public static InventoryResult<T> NotFound(string message) => new(InventoryOutcome.NotFound, default, message);
@@ -133,6 +142,9 @@ public sealed record InventoryResult<T>(InventoryOutcome Outcome, T? Value, stri
     public static InventoryResult<T> Rejected(string message) => new(InventoryOutcome.Rejected, default, message);
 
     public static InventoryResult<T> Insufficient(string message) => new(InventoryOutcome.Insufficient, default, message);
+
+    public static InventoryResult<T> Limited(int granted, string message) =>
+        new(InventoryOutcome.Limited, default, message) { Granted = granted };
 }
 
 /// <summary>The rules the inventory enforces, in one place.</summary>

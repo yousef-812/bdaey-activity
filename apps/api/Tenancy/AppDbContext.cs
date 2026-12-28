@@ -97,6 +97,9 @@ public class AppDbContext : DbContext
 
     public DbSet<OrderEvent> OrderEvents => Set<OrderEvent>();
 
+    // What the online shop sold, append only: a refund is a second row, never an edit.
+    public DbSet<SalesLedgerEntry> SalesLedgerEntries => Set<SalesLedgerEntry>();
+
     public DbSet<TenantCounter> TenantCounters => Set<TenantCounter>();
 
     // The platform administration's tables. They belong to no tenant, they carry no
@@ -121,6 +124,10 @@ public class AppDbContext : DbContext
     public DbSet<Payment> Payments => Set<Payment>();
 public DbSet<ServicePrice> ServicePrices => Set<ServicePrice>();
 
+    // The commercial terms, one row per month they take effect. Platform table, like the
+    // price list it replaces: no tenant to scope it to, protected by the grant.
+    public DbSet<BillingVersion> BillingVersions => Set<BillingVersion>();
+
     public DbSet<Notification> Notifications => Set<Notification>();
 
     public DbSet<Expense> Expenses => Set<Expense>();
@@ -133,6 +140,11 @@ public DbSet<ServicePrice> ServicePrices => Set<ServicePrice>();
 
     // Tenant tables: which services this shop may use, and what it used.
     public DbSet<TenantService> TenantServices => Set<TenantService>();
+
+    // The services a shop may use, each with the period it is paid to. Tenant table: the
+    // application role reads it and only the platform writes it, so a shop cannot grant
+    // itself a service, and the gate refuses anything not granted or past its grace.
+    public DbSet<Entitlement> Entitlements => Set<Entitlement>();
 
     public DbSet<UsageRecord> UsageRecords => Set<UsageRecord>();
 
@@ -944,6 +956,7 @@ public DbSet<ServicePrice> ServicePrices => Set<ServicePrice>();
             e.Property(i => i.IssuedAt).HasColumnName("issued_at").HasDefaultValueSql("now()");
             e.Property(i => i.RemindedAt).HasColumnName("reminded_at");
             e.Property(i => i.PaidAt).HasColumnName("paid_at");
+            e.Property(i => i.BillingVersionId).HasColumnName("billing_version_id");
             e.HasIndex(i => i.Number).IsUnique();
             e.HasOne<Tenant>().WithMany().HasForeignKey(i => i.SubjectTenantId).OnDelete(DeleteBehavior.Cascade);
         });
@@ -1088,6 +1101,79 @@ public DbSet<ServicePrice> ServicePrices => Set<ServicePrice>();
             e.Property(u => u.Metric).HasColumnName("metric").HasMaxLength(50).IsRequired();
             e.Property(u => u.Quantity).HasColumnName("quantity").HasDefaultValue(0L);
             e.HasOne<Tenant>().WithMany().HasForeignKey(u => u.TenantId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // The services a shop may use, each with the period it is paid to and the grace that
+        // was frozen when that period was billed. Expiry is per service, so one late service
+        // stops while the rest of the shop keeps working.
+        modelBuilder.Entity<Entitlement>(e =>
+        {
+            e.ToTable("entitlements", table =>
+            {
+                table.HasCheckConstraint("CK_entitlements_code", "service_code <> ''");
+                table.HasCheckConstraint("CK_entitlements_quantity", "quantity >= 0");
+                table.HasCheckConstraint("CK_entitlements_state", "state IN ('granted', 'revoked')");
+                table.HasCheckConstraint("CK_entitlements_grace", "grace_days IS NULL OR grace_days >= 0");
+            });
+            e.HasKey(x => new { x.TenantId, x.ServiceCode });
+            e.Property(x => x.TenantId).HasColumnName("tenant_id");
+            e.Property(x => x.ServiceCode).HasColumnName("service_code").HasMaxLength(50).IsRequired();
+            e.Property(x => x.Quantity).HasColumnName("quantity").HasDefaultValue(1);
+            e.Property(x => x.PeriodEnd).HasColumnName("period_end");
+            e.Property(x => x.ExpiresAt).HasColumnName("expires_at");
+            e.Property(x => x.GraceDays).HasColumnName("grace_days");
+            e.Property(x => x.State).HasColumnName("state").HasMaxLength(20).HasDefaultValue("granted").IsRequired();
+            e.Property(x => x.GrantedBy).HasColumnName("granted_by");
+            e.Property(x => x.GrantedAt).HasColumnName("granted_at").HasDefaultValueSql("now()");
+            e.Property(x => x.UpdatedAt).HasColumnName("updated_at").HasDefaultValueSql("now()");
+            e.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // The commercial terms, one row per month they take effect. A change is a new row,
+        // never an edit, so a month already invoiced still has the row that priced it.
+        modelBuilder.Entity<BillingVersion>(e =>
+        {
+            e.ToTable("billing_versions", table =>
+            {
+                table.HasCheckConstraint("CK_billing_versions_month", "date_part('day', effective_month) = 1");
+                table.HasCheckConstraint(
+                    "CK_billing_versions_amounts",
+                    "base_monthly_price >= 0 and commission_rate_percent >= 0"
+                    + " and extra_branch_monthly_price >= 0 and facebook_monthly_price >= 0");
+                table.HasCheckConstraint(
+                    "CK_billing_versions_grace", "online_grace_days >= 0 and offline_grace_days >= 0");
+            });
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(x => x.EffectiveMonth).HasColumnName("effective_month").HasColumnType("date");
+            e.Property(x => x.BaseMonthlyPrice).HasColumnName("base_monthly_price").HasColumnType("numeric(12,2)");
+            e.Property(x => x.CommissionRatePercent).HasColumnName("commission_rate_percent").HasColumnType("numeric(5,2)");
+            e.Property(x => x.ExtraBranchMonthlyPrice).HasColumnName("extra_branch_monthly_price").HasColumnType("numeric(12,2)");
+            e.Property(x => x.FacebookMonthlyPrice).HasColumnName("facebook_monthly_price").HasColumnType("numeric(12,2)");
+            e.Property(x => x.OnlineGraceDays).HasColumnName("online_grace_days");
+            e.Property(x => x.OfflineGraceDays).HasColumnName("offline_grace_days");
+            e.Property(x => x.CreatedBy).HasColumnName("created_by");
+            e.Property(x => x.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.HasIndex(x => x.EffectiveMonth).IsUnique();
+        });
+
+        // What the online shop sold, one row per fact. Append only: a refund is a second row,
+        // so a month can be recomputed later and come out the same.
+        modelBuilder.Entity<SalesLedgerEntry>(e =>
+        {
+            e.ToTable("sales_ledger", table =>
+            {
+                table.HasCheckConstraint("CK_sales_ledger_kind", "kind IN ('sale', 'return', 'void')");
+                table.HasCheckConstraint("CK_sales_ledger_amount", "amount >= 0");
+            });
+            e.HasKey(x => new { x.TenantId, x.Id });
+            e.Property(x => x.TenantId).HasColumnName("tenant_id");
+            e.Property(x => x.Id).HasColumnName("id").UseIdentityByDefaultColumn();
+            e.Property(x => x.OrderId).HasColumnName("order_id");
+            e.Property(x => x.Kind).HasColumnName("kind").HasMaxLength(20).IsRequired();
+            e.Property(x => x.Amount).HasColumnName("amount").HasColumnType("numeric(12,2)");
+            e.Property(x => x.OccurredAt).HasColumnName("occurred_at").HasDefaultValueSql("now()");
+            e.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<PlatformAdmin>(e =>

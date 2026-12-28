@@ -218,6 +218,9 @@ public static class InventoryEndpoints
             InventoryOutcome.NotFound => Results.NotFound(new { error = result.Message }),
             InventoryOutcome.Conflict => Results.Conflict(new { error = result.Message }),
             InventoryOutcome.Insufficient => Results.Conflict(new { error = result.Message }),
+            InventoryOutcome.Limited => Results.Json(
+                new { error = "branch_limit_not_allowed", granted = result.Granted, message = result.Message },
+                statusCode: StatusCodes.Status409Conflict),
             _ => Results.BadRequest(new { error = result.Message }),
         };
 

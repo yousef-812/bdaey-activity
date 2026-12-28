@@ -57,6 +57,22 @@ public sealed class InventoryService
 
                 var id = Guid.NewGuid();
                 var isOnline = input.IsOnline ?? false;
+
+                // The branch allowance is the plan's, not the shop's: the number of offline
+                // branches the platform granted, or the two that come with the base
+                // subscription when there is no grant row at all. A shop that has used its
+                // allowance is refused here rather than quietly billed for another branch.
+                if (!isOnline)
+                {
+                    var granted = await OfflineBranchAllowanceAsync(connection, transaction, ct);
+                    var inUse = await OfflineBranchCountAsync(connection, transaction, ct);
+                    if (inUse >= granted)
+                    {
+                        return InventoryResult<BranchRecord>.Limited(
+                            granted, $"the plan allows {granted} offline branches and {inUse} are in use");
+                    }
+                }
+
                 if (isOnline)
                 {
                     await ClearOnlineAsync(connection, transaction, id, ct);
@@ -85,6 +101,50 @@ public sealed class InventoryService
                 return InventoryResult<BranchRecord>.Ok(created!);
             },
             cancellationToken);
+
+    /// <summary>
+    /// How many offline branches this shop may have: the granted quantity when the platform has
+    /// granted one, and the included allowance when it has not, so a missing row never means
+    /// unlimited.
+    /// </summary>
+    private async Task<int> OfflineBranchAllowanceAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            select quantity from entitlements
+            where tenant_id = @tenant and service_code = @service and state = 'granted'
+            """;
+        command.Parameters.AddWithValue("@tenant", _session.TenantId);
+        command.Parameters.AddWithValue("@service", Billing.ServiceCodes.Branches);
+
+        var value = await command.ExecuteScalarAsync(cancellationToken);
+        return value is int quantity ? quantity : Billing.BillingRules.IncludedOfflineBranches;
+    }
+
+    /// <summary>
+    /// The offline branches that exist and can hold stock. A branch that was deactivated is not
+    /// using an allowance: the shop has stopped working through it.
+    /// </summary>
+    private async Task<int> OfflineBranchCountAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            select count(*) from branches
+            where tenant_id = @tenant and is_online = false and is_active
+            """;
+        command.Parameters.AddWithValue("@tenant", _session.TenantId);
+
+        var value = await command.ExecuteScalarAsync(cancellationToken);
+        return value is long count ? (int)count : 0;
+    }
 
     public Task<InventoryResult<BranchRecord>> UpdateBranchAsync(
         Guid id,
