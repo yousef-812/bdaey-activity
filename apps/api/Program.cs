@@ -60,9 +60,28 @@ builder.Services.AddScoped<AppDbContext>(services =>
     return context;
 });
 
-// The catalog: categories, products, variants, images and the CSV import. The image
-// storage is bound to local disk for development; production binds an object store.
-builder.Services.AddSingleton<IObjectStorage, LocalDiskObjectStorage>();
+// The catalog: categories, products, variants, images and the CSV import.
+//
+// Images go to Cloudflare R2 when the object store is configured, and to local disk when it
+// is not, so a development stack runs with no credentials at all. The rest of the code only
+// knows IObjectStorage, and the two implementations answer the same three calls.
+var objectStore = new R2Options
+{
+    Endpoint = builder.Configuration["Storage:R2:Endpoint"],
+    Bucket = builder.Configuration["Storage:R2:Bucket"],
+    AccessKeyId = builder.Configuration["Storage:R2:AccessKeyId"],
+    SecretAccessKey = builder.Configuration["Storage:R2:SecretAccessKey"],
+    PublicBaseUrl = builder.Configuration["Storage:R2:PublicBaseUrl"],
+};
+builder.Services.AddSingleton(objectStore);
+if (objectStore.IsConfigured)
+{
+    builder.Services.AddSingleton<IObjectStorage, R2ObjectStorage>();
+}
+else
+{
+    builder.Services.AddSingleton<IObjectStorage, LocalDiskObjectStorage>();
+}
 builder.Services.AddScoped<CategoryStore>();
 builder.Services.AddScoped<ProductStore>();
 builder.Services.AddScoped<ImageStore>();
