@@ -117,6 +117,14 @@ single bucket serves several hosts without two tenants or two activities collidi
 `STORAGE__R2__PUBLICBASEURL` stays empty until a host is actually attached to the bucket;
 nothing is attached today.
 
+A custom domain on the bucket is not only a bucket setting: `bdaey.com` has to be a zone in the
+same Cloudflare account, and its DNS is on Vercel today. Attaching
+`images.store.bdaey.com` therefore means moving the zone to Cloudflare at production time. The
+two are not in conflict: Vercel keeps serving per-store subdomains from a Cloudflare zone
+through a wildcard CNAME, with `_acme-challenge` delegated to `ns1.vercel-dns.com` and
+`ns2.vercel-dns.com`.
+
+
 `docker/postgres/init/01-roles.sh` is an init script, so it runs only against an empty
 database volume. An existing volume needs it run by hand, with the same passwords set:
 
