@@ -86,6 +86,26 @@ The production compose file needs these in its env file, and refuses to start wi
 - `BDAEY_PLATFORM_HOST` - the host the platform administration answers on.
 - `BDAEY_KNOWN_PROXIES` - the proxy addresses whose forwarded headers are trusted.
 
+### Object storage
+
+Product images go to Cloudflare R2 when `STORAGE__R2__ENDPOINT`, `STORAGE__R2__BUCKET`,
+`STORAGE__R2__ACCESSKEYID` and `STORAGE__R2__SECRETACCESSKEY` are all set. Without them the
+API keeps images on local disk, which is what a development stack uses. The bucket is
+`bdaey-images`; the endpoint is the account's `https://<account>.r2.cloudflarestorage.com`.
+
+`STORAGE__R2__PUBLICBASEURL` is deliberately left empty, and empty is the production setting
+until a custom domain is attached to the bucket:
+
+- With it empty, `GET /images/{key}` streams the object from R2 through the API. The
+  storefront is public and the API is public, so a visitor sees the image, and the bucket
+  needs no anonymous read at all.
+- With it set, the endpoint answers with a redirect to that base URL instead of streaming.
+  That branch stays dormant while the setting is empty.
+- Turning on the bucket's Public Development URL (`r2.dev`) is not the answer: Cloudflare
+  documents it as a development endpoint, rate limited, and not for production traffic. When
+  a domain exists, attach a custom domain to the bucket and put that in
+  `STORAGE__R2__PUBLICBASEURL`; until then leave it empty.
+
 `docker/postgres/init/01-roles.sh` is an init script, so it runs only against an empty
 database volume. An existing volume needs it run by hand, with the same passwords set:
 
