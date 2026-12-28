@@ -9,7 +9,7 @@ namespace Bdaey.Api.Tests.Tenancy;
 /// WebApplicationFactory that injects the tenancy fixture's connection strings
 /// via UseSetting, ensuring they're available before Program.cs reads configuration.
 /// </summary>
-public sealed class TenancyApiFactory : WebApplicationFactory<Program>
+public class TenancyApiFactory : WebApplicationFactory<Program>
 {
     private readonly TenancyFixture _fixture;
 

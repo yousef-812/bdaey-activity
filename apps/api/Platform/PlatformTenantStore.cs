@@ -485,6 +485,19 @@ public sealed class PlatformTenantStore
         _db.WriteAsync(
             async (connection, transaction, ct) =>
             {
+                // Two administrators can ask for a link for the same user at the same moment.
+                // The partial unique index would refuse the second insert, so the two are
+                // serialised here first, on the pair that identifies the user. An advisory
+                // lock is what makes that possible for this role: FOR UPDATE on users needs
+                // UPDATE privilege, and bdaey_platform has only SELECT and INSERT there.
+                await using (var serialise = connection.CreateCommand())
+                {
+                    serialise.Transaction = transaction;
+                    serialise.CommandText = "select pg_advisory_xact_lock(hashtextextended(@key, 0))";
+                    serialise.Parameters.AddWithValue("@key", $"{tenantId}:{userId}");
+                    await serialise.ExecuteNonQueryAsync(ct);
+                }
+
                 var tenant = await ReadAsync(connection, transaction, tenantId, ct);
                 if (tenant is null || tenant.Domains.Count == 0)
                 {
