@@ -281,7 +281,7 @@ public DbSet<ServicePrice> ServicePrices => Set<ServicePrice>();
             e.HasIndex(t => new { t.TenantId, t.UserId })
                 .HasFilter("used_at is null")
                 .IsUnique()
-                .HasDatabaseName("ux_password_reset_tokens_one_unused");
+                .HasDatabaseName("ix_password_reset_tokens_tenant_id_user_id");
             e.Property(t => t.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
             // Composite, so a token row can only ever point at a user of its own tenant.
             e.HasOne<User>()
@@ -291,8 +291,6 @@ public DbSet<ServicePrice> ServicePrices => Set<ServicePrice>();
             e.HasIndex(t => new { t.TenantId, t.TokenHash })
                 .IsUnique()
                 .HasDatabaseName("ux_password_reset_tokens_tenant_id_token_hash");
-            e.HasIndex(t => new { t.TenantId, t.UserId })
-                .HasDatabaseName("ix_password_reset_tokens_tenant_id_user_id");
         });
 
 

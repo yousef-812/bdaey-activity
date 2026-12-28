@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Npgsql;
 using System.Text.Json;
 using Bdaey.Api.Identity;
 using Microsoft.AspNetCore.Identity;
@@ -581,7 +582,19 @@ public static class PlatformEndpoints
             return Results.Unauthorized();
         }
 
-        var result = await store.CreateResetLinkAsync(id, userId, adminId.Value, cancellationToken);
+        (string Link, DateTime ExpiresAt)? result;
+        try
+        {
+            result = await store.CreateResetLinkAsync(id, userId, adminId.Value, cancellationToken);
+        }
+        catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            // The advisory lock makes this unreachable. If it ever happens it is a race that
+            // was lost, not a server fault: nothing was written, and the administrator can ask
+            // again rather than being handed a 500.
+            return Results.Conflict(new { error = "reset_link_race" });
+        }
+
         if (result is null)
         {
             return Results.NotFound();

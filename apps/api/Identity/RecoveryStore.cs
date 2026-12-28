@@ -55,69 +55,6 @@ public sealed class RecoveryStore
     }
 
     /// <summary>
-    /// Issues a reset token for one user of this tenant and returns the raw value, which
-    /// is the only time it exists in readable form. Any unused token that user already
-    /// had is voided first, so a link someone else intercepted stops working the moment a
-    /// new one is asked for.
-    /// </summary>
-    public Task<string?> CreateResetTokenAsync(
-        Guid userId, bool createdByPlatform, CancellationToken cancellationToken) =>
-        _db.InTenantAsync(
-            async (connection, transaction, ct) =>
-            {
-                await using (var exists = connection.CreateCommand())
-                {
-                    exists.Transaction = transaction;
-                    // The row lock, not just a look: two issues for one user take turns, so the
-                    // second voids the first one's token before it inserts its own, and the
-                    // partial unique index never has two live rows to refuse.
-                    exists.CommandText =
-                        "select 1 from users where tenant_id = @tenantId and id = @id for update";
-                    exists.Parameters.AddWithValue("@tenantId", _session.TenantId);
-                    exists.Parameters.AddWithValue("@id", userId);
-                    if (await exists.ExecuteScalarAsync(ct) is null)
-                    {
-                        return null;
-                    }
-                }
-
-                // Void the older ones. used_at is the only column the app may update, and
-                // stamping it is exactly what "no longer usable" means.
-                await using (var void_ = connection.CreateCommand())
-                {
-                    void_.Transaction = transaction;
-                    void_.CommandText = """
-                        update password_reset_tokens
-                        set used_at = now()
-                        where tenant_id = @tenantId and user_id = @id and used_at is null
-                        """;
-                    void_.Parameters.AddWithValue("@tenantId", _session.TenantId);
-                    void_.Parameters.AddWithValue("@id", userId);
-                    await void_.ExecuteNonQueryAsync(ct);
-                }
-
-                var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
-                    .TrimEnd('=').Replace('+', '-').Replace('/', '_');
-
-                await using var insert = connection.CreateCommand();
-                insert.Transaction = transaction;
-                insert.CommandText = """
-                    insert into password_reset_tokens
-                        (tenant_id, user_id, token_hash, created_by_platform, expires_at)
-                    values (@tenantId, @userId, @hash, @platform, now() + @lifetime)
-                    """;
-                insert.Parameters.AddWithValue("@tenantId", _session.TenantId);
-                insert.Parameters.AddWithValue("@userId", userId);
-                insert.Parameters.AddWithValue("@hash", HashToken(token));
-                insert.Parameters.AddWithValue("@platform", createdByPlatform);
-                insert.Parameters.AddWithValue("@lifetime", ResetTokenLifetime);
-                await insert.ExecuteNonQueryAsync(ct);
-
-                return token;
-            },
-            cancellationToken);
-
-    /// <summary>
     /// Consumes a token and sets the new password. The account's sessions are all deleted
     /// and its lock is cleared: the point of a reset is that nobody else is still holding
     /// the account.
