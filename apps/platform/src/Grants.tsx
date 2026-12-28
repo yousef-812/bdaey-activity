@@ -125,7 +125,7 @@ export default function Grants() {
                   />
                 </td>
                 <td>{grant.periodEnd === null ? '—' : monthInWords(grant.periodEnd)}</td>
-                <td>{grant.expiresAt === null ? '—' : new Date(grant.expiresAt).toISOString().slice(0, 10)}</td>
+                <td>{grant.expiresAt === null ? '—' : new Date(grant.expiresAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}</td>
                 <td>
                   <button type="button" onClick={() => void save(code, true)}>
                     Grant

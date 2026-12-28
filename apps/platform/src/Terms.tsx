@@ -163,7 +163,7 @@ export default function Terms() {
             <tr>
               <th>Month</th>
               <th>Base</th>
-              <th>Commission %</th>
+              <th>Rate %</th>
               <th>Extra branch</th>
               <th>Facebook</th>
               <th>Online grace</th>
