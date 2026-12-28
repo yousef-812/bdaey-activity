@@ -1,12 +1,19 @@
 using System.Text.Json;
+using Npgsql;
 
 namespace Bdaey.Api.Billing;
 
 /// <summary>
 /// The service gate: a module answers only when the platform has granted that service to the
-/// shop the host resolved. It sits after authorization, so an unauthenticated request still
-/// gets its 401 first, and it names the service in the response so a shop can tell its owner
-/// what to ask for.
+/// shop the host resolved, and only while that grant has not expired. It sits after
+/// authorization, so an unauthenticated request still gets its 401 first, and it names the
+/// service in the response so a shop can tell its owner what to ask for.
+///
+/// Expiry is per service. The gate reads one entitlement row and answers three ways:
+/// granted and in time passes; no row or revoked is `service_disabled`; a row whose grace has
+/// run out is `service_expired`, with the date it ran out. The one query and the one decision
+/// are here, so no handler has to remember to check, and a service the platform has not
+/// granted is refused even though its code exists.
 ///
 /// A module's path is what decides its service. The list is explicit rather than derived from
 /// a route group, because a new module must opt in here: a module nobody listed would answer
@@ -14,6 +21,12 @@ namespace Bdaey.Api.Billing;
 /// </summary>
 public sealed class ServiceGateMiddleware
 {
+    /// <summary>
+    /// The Facebook page and campaigns module's paths. The module is not built yet; the entry
+    /// is here so that the first handler it gains is gated by default rather than by memory.
+    /// </summary>
+    public const string FacebookPath = "/api/facebook";
+
     private static readonly (string Prefix, string Service)[] Modules =
     [
         (Catalog.CatalogEndpoints.CategoriesPath, ServiceCodes.Catalog),
@@ -29,6 +42,7 @@ public sealed class ServiceGateMiddleware
         (Storefront.StorefrontEndpoints.StorePath, ServiceCodes.Storefront),
         (Storefront.StorefrontEndpoints.OrdersPath, ServiceCodes.Storefront),
         (Storefront.StorefrontEndpoints.SettingsPath, ServiceCodes.Storefront),
+        (FacebookPath, ServiceCodes.Facebook),
     ];
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -41,7 +55,8 @@ public sealed class ServiceGateMiddleware
         HttpContext context,
         Tenancy.TenantSession session,
         Tenancy.TenantDb db,
-        Platform.PlatformHostSettings platformSettings)
+        Platform.PlatformHostSettings platformSettings,
+        TimeProvider clock)
     {
         if (Platform.PlatformHost.IsPlatformRequest(context, platformSettings.Host))
         {
@@ -57,31 +72,50 @@ public sealed class ServiceGateMiddleware
         }
 
         var tenantId = session.TenantId;
-        var enabled = await db.InTenantAsync(
+        var row = await db.InTenantAsync(
             async (connection, transaction, cancellationToken) =>
             {
                 await using var command = connection.CreateCommand();
                 command.Transaction = transaction;
                 command.CommandText = """
-                    select enabled from tenant_services
+                    select state, expires_at, quantity
+                    from entitlements
                     where tenant_id = @tenant and service_code = @service
                     """;
                 command.Parameters.AddWithValue("@tenant", tenantId);
                 command.Parameters.AddWithValue("@service", service);
 
-                var value = await command.ExecuteScalarAsync(cancellationToken);
-                // No row means the platform has not granted this service: the gate fails closed.
-                return value is bool granted && granted;
+                await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+                if (!await reader.ReadAsync(cancellationToken))
+                {
+                    return null;
+                }
+
+                return new EntitlementView(
+                    service,
+                    reader.GetInt32(2),
+                    reader.GetString(0),
+                    null,
+                    reader.IsDBNull(1) ? null : reader.GetDateTime(1),
+                    null);
             },
             context.RequestAborted);
 
-        if (!enabled)
+        var now = clock.GetUtcNow().UtcDateTime;
+        var check = EntitlementCheck.For(row, service, now);
+        if (check.Decision != EntitlementDecision.Allowed)
         {
             context.Response.Clear();
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
             context.Response.ContentType = "application/json";
-            await context.Response.WriteAsync(
-                JsonSerializer.Serialize(new { error = "service_disabled", service }, Json));
+
+            // Two shapes, written separately: an expired service says when it ran out, a
+            // service that was never granted has no date to give.
+            var body = check.Decision == EntitlementDecision.Expired
+                ? JsonSerializer.Serialize(new { error = "service_expired", service, expiresAt = check.ExpiresAt }, Json)
+                : JsonSerializer.Serialize(new { error = "service_disabled", service }, Json);
+
+            await context.Response.WriteAsync(body);
             return;
         }
 

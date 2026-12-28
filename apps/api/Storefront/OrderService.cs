@@ -513,6 +513,25 @@ public sealed class OrderService
                     }
                 }
 
+                // The sales ledger records the money fact, not the stock fact. A delivered order
+                // earns the goods amount, a return takes the same amount back off the month it
+                // returns in, and the delivery fee is never part of it. The rows are written in
+                // this transaction, so an order cannot move without its ledger entry.
+                switch (to)
+                {
+                    case OrderStatus.Delivered:
+                        await SalesLedger.AppendAsync(
+                            connection, transaction, _session.TenantId, id, SalesLedgerKinds.Sale,
+                            current.Subtotal - current.Discount, ct);
+                        break;
+
+                    case OrderStatus.Returned:
+                        await SalesLedger.AppendAsync(
+                            connection, transaction, _session.TenantId, id, SalesLedgerKinds.Return,
+                            current.Subtotal - current.Discount, ct);
+                        break;
+                }
+
                 await EventAsync(connection, transaction, id, to, CatalogRules.Trimmed(note), actorUserId, ct);
                 await AuditAsync(connection, transaction, actorUserId, AuditActions.OrderStatusChanged, id,
                     new { from = current.Status, to, sellable }, ct);

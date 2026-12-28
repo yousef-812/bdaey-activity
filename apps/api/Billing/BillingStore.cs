@@ -178,7 +178,7 @@ public sealed class BillingStore
                 await using var command = connection.CreateCommand();
                 command.Transaction = transaction;
                 command.CommandText = """
-                    select id, number, subject_tenant_id, total, due_at, status, issued_at, reminded_at, paid_at
+                    select id, number, subject_tenant_id, total, due_at, status, issued_at, reminded_at, paid_at, billing_version_id
                     from invoices
                     where (@tenant::uuid is null or subject_tenant_id = @tenant::uuid)
                     order by issued_at desc
@@ -208,7 +208,8 @@ public sealed class BillingStore
         IReadOnlyList<InvoiceLine> lines,
         DateTime dueAt,
         Guid? actorAdminId,
-        CancellationToken cancellationToken) =>
+        CancellationToken cancellationToken,
+        Guid? billingVersionId = null) =>
         _db.WriteAsync(
             async (connection, transaction, ct) =>
             {
@@ -218,15 +219,16 @@ public sealed class BillingStore
                 await using var command = connection.CreateCommand();
                 command.Transaction = transaction;
                 command.CommandText = """
-                    insert into invoices (number, subject_tenant_id, lines, total, due_at, status)
-                    values (@number, @tenant, cast(@lines as jsonb), @total, @due, 'open')
-                    returning id, number, subject_tenant_id, total, due_at, status, issued_at, reminded_at, paid_at
+                    insert into invoices (number, subject_tenant_id, lines, total, due_at, status, billing_version_id)
+                    values (@number, @tenant, cast(@lines as jsonb), @total, @due, 'open', @version)
+                    returning id, number, subject_tenant_id, total, due_at, status, issued_at, reminded_at, paid_at, billing_version_id
                     """;
                 command.Parameters.AddWithValue("@number", await NextInvoiceNumberAsync(connection, transaction, ct));
                 command.Parameters.AddWithValue("@tenant", tenantId);
                 command.Parameters.AddWithValue("@lines", json);
                 command.Parameters.AddWithValue("@total", total);
                 command.Parameters.AddWithValue("@due", dueAt);
+                command.Parameters.AddWithValue("@version", (object?)billingVersionId ?? DBNull.Value);
 
                 await using var reader = await command.ExecuteReaderAsync(ct);
                 await reader.ReadAsync(ct);
@@ -246,7 +248,7 @@ public sealed class BillingStore
                 await using var command = connection.CreateCommand();
                 command.Transaction = transaction;
                 command.CommandText = """
-                    select id, number, subject_tenant_id, total, due_at, status, issued_at, reminded_at, paid_at
+                    select id, number, subject_tenant_id, total, due_at, status, issued_at, reminded_at, paid_at, billing_version_id
                     from invoices where id = @id
                     """;
                 command.Parameters.AddWithValue("@id", id);
@@ -722,7 +724,7 @@ public sealed class BillingStore
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            select id, number, subject_tenant_id, total, due_at, status, issued_at, reminded_at, paid_at
+            select id, number, subject_tenant_id, total, due_at, status, issued_at, reminded_at, paid_at, billing_version_id
             from invoices where id = @id for update
             """;
         command.Parameters.AddWithValue("@id", id);
@@ -745,7 +747,8 @@ public sealed class BillingStore
         new(reader.GetGuid(0), reader.GetString(1), reader.GetGuid(2), reader.GetDecimal(3),
             reader.GetDateTime(4), reader.GetString(5), reader.GetDateTime(6),
             reader.IsDBNull(7) ? null : reader.GetDateTime(7),
-            reader.IsDBNull(8) ? null : reader.GetDateTime(8));
+            reader.IsDBNull(8) ? null : reader.GetDateTime(8),
+            reader.IsDBNull(9) ? null : reader.GetGuid(9));
 
     private static TicketView ReadTicket(NpgsqlDataReader reader) =>
         new(reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2), reader.GetString(3),

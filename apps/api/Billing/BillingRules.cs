@@ -91,13 +91,22 @@ public static class TicketAuthors
 /// </summary>
 public static class ServiceCodes
 {
+    /// <summary>The base subscription: the shop's right to run at all, and what the month is invoiced for.</summary>
+    public const string Base = "base";
+
     public const string Catalog = "catalog";
 
     public const string Inventory = "inventory";
 
     public const string Storefront = "storefront";
 
-    public static readonly string[] All = [Catalog, Inventory, Storefront];
+    /// <summary>The offline branch allowance. Its quantity is how many the shop may have.</summary>
+    public const string Branches = "branches";
+
+    /// <summary>The Facebook page and campaigns module: sold separately, locked until the platform grants it.</summary>
+    public const string Facebook = "facebook";
+
+    public static readonly string[] All = [Base, Catalog, Inventory, Storefront, Branches, Facebook];
 }
 
 /// <summary>The numbers the billing rules are built from, in one place so a test can read them.</summary>
@@ -105,6 +114,13 @@ public static class BillingRules
 {
     /// <summary>Days after an invoice's due date before the shop is put into read_only.</summary>
     public const int GraceDays = 7;
+
+    /// <summary>
+    /// Offline branches that come with the base subscription before any extra is billed. The
+    /// granted quantity lives on the entitlement; this is what a shop with no grant row at all
+    /// is allowed, so a missing row never means unlimited.
+    /// </summary>
+    public const int IncludedOfflineBranches = 2;
 
     /// <summary>Days of inactivity before a tenant is flagged. Flagging never suspends anything.</summary>
     public const int InactivityDays = 60;

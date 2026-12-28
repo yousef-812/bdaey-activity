@@ -8,13 +8,18 @@ public sealed record SubscriptionView(
     Guid Id, Guid SubjectTenantId, string ServiceCode, string Cycle, string Status,
     DateTime PeriodStart, DateTime PeriodEnd);
 
-/// <summary>One line of an invoice. The amount is the only number the caller supplies.</summary>
-public sealed record InvoiceLine(string Description, decimal Amount);
+/// <summary>
+/// One line of an invoice. The amount is the only number the caller supplies. The service code
+/// says which entitlement a payment of this line extends, and the detail is the sum behind the
+/// amount when the line was computed rather than set (a commission month, for instance), so an
+/// issued invoice can always be explained without recomputing it.
+/// </summary>
+public sealed record InvoiceLine(string Description, decimal Amount, string? ServiceCode = null, string? Detail = null);
 
 /// <summary>One invoice, as the platform and the tenant see it.</summary>
 public sealed record InvoiceView(
     Guid Id, string Number, Guid SubjectTenantId, decimal Total, DateTime DueAt, string Status,
-    DateTime IssuedAt, DateTime? RemindedAt, DateTime? PaidAt);
+    DateTime IssuedAt, DateTime? RemindedAt, DateTime? PaidAt, Guid? BillingVersionId = null);
 
 public enum PaymentResult
 {
