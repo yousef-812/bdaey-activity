@@ -61,6 +61,35 @@ public sealed class MonthlyInvoiceTests : IClassFixture<TenancyApiFactory>
     }
 
     [Fact]
+    public async Task Two_Runs_Of_The_Same_Month_Cannot_Both_Issue()
+    {
+        // Two runs standing in for a restart that overlaps the run it replaced: both pass the
+        // "is it invoiced yet" check before either has committed, and the database decides.
+        // A month no other test in this file runs.
+        var month = ThisMonth().AddMonths(6);
+        using var firstScope = _factory.Services.CreateScope();
+        using var secondScope = _factory.Services.CreateScope();
+        var first = firstScope.ServiceProvider.GetRequiredService<InvoiceRunStore>();
+        var second = secondScope.ServiceProvider.GetRequiredService<InvoiceRunStore>();
+
+        var runs = await Task.WhenAll(
+            Task.Run(() => first.RunAsync(month, CancellationToken.None)),
+            Task.Run(() => second.RunAsync(month, CancellationToken.None)));
+
+        // One of them issued this shop's invoice and the other found it taken.
+        var count = await ScalarAsync<int>(
+            "select count(*)::int from invoices where subject_tenant_id = @tenant and period_month = @month",
+            ("@tenant", TenancyFixture.TenantA), ("@month", month));
+        Assert.Equal(1, count);
+
+        // And across every shop: the rows are exactly what the two runs between them said they
+        // issued, so the run that lost the race did not report an invoice it did not write.
+        var rows = await ScalarAsync<int>(
+            "select count(*)::int from invoices where period_month = @month", ("@month", month));
+        Assert.Equal(rows, runs.Sum(run => run.Issued));
+    }
+
+    [Fact]
     public async Task The_Invoice_Bills_The_Terms_And_The_Month_Net()
     {
         var month = ThisMonth();

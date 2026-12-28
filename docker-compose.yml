@@ -44,6 +44,30 @@ services:
       BDAEY_SEED_DEV_PASSWORD: ${BDAEY_SEED_DEV_PASSWORD:-bdaey_dev_password}
       ConnectionStrings__Migrations: Host=postgres;Port=5432;Database=${POSTGRES_DB:-bdaey};Username=bdaey_owner;Password=${BDAEY_OWNER_PASSWORD:-bdaey_owner_dev}
 
+  # The same scheduled maintenance the production compose runs, off unless asked for:
+  # `docker compose --profile jobs up` starts it and a plain `up` does not, so the everyday
+  # stack stays quiet. It is how the monthly invoice is triggered in development: the run
+  # bills the month before the one it is in, so its first pass issues one invoice per seeded
+  # shop for last month and every pass after that issues nothing. One-shot runs are fine too:
+  # `docker compose run --rm --entrypoint dotnet migrate Bdaey.Api.dll invoice-run`.
+  jobs:
+    build:
+      context: ./apps/api
+    profiles: ["jobs"]
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      BDAEY_SEED_DEV: "0"
+      ConnectionStrings__Migrations: Host=postgres;Port=5432;Database=${POSTGRES_DB:-bdaey};Username=bdaey_owner;Password=${BDAEY_OWNER_PASSWORD:-bdaey_owner_dev}
+      ConnectionStrings__Platform: Host=postgres;Port=5432;Database=${POSTGRES_DB:-bdaey};Username=bdaey_platform;Password=${BDAEY_PLATFORM_PASSWORD:-bdaey_platform_dev}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - "i=0; while true; do dotnet Bdaey.Api.dll expire-orders; if [ $((i % 24)) -eq 0 ]; then dotnet Bdaey.Api.dll invoice-run; dotnet Bdaey.Api.dll purge; dotnet Bdaey.Api.dll overdue; dotnet Bdaey.Api.dll price-notices; fi; i=$((i + 1)); sleep 3600; done"
+
   api:
     build:
       context: ./apps/api

@@ -87,20 +87,25 @@ services:
       - storage:/storage:ro
 
   # The scheduled maintenance, in one service because it is one owner credential: expired
-  # sessions and reset tokens, the overdue invoices and the price-change reminders daily, and
-  # the unpaid transfer orders whose hold ran out every hour. An order's hold is 24 hours and
-  # the guest is told so, so an expiry that waits a day holds stock a day past what was
-  # promised. It overrides the migrate entrypoint so it does not migrate first, and it holds
-  # the owner's connection because the purge crosses tenants under FORCE row level security.
-  # The price reminders write the platform's own table, so this service holds the platform
-  # connection too.
+  # sessions and reset tokens, the monthly invoices, the overdue invoices and the price-change
+  # reminders daily, and the unpaid transfer orders whose hold ran out every hour. An order's
+  # hold is 24 hours and the guest is told so, so an expiry that waits a day holds stock a day
+  # past what was promised. It overrides the migrate entrypoint so it does not migrate first,
+  # and it holds the owner's connection because the purge crosses tenants under FORCE row level
+  # security. The price reminders write the platform's own table, so this service holds the
+  # platform connection too.
+  #
+  # invoice-run is daily and not gated on the first of the month: it bills the month before the
+  # one it is standing in, so a first of the month this container sleeps through costs nothing,
+  # and the second run of a month issues nothing because the invoice for that (shop, month) is
+  # already there.
   purge:
     build:
       context: ./apps/api
     entrypoint:
       - /bin/sh
       - -c
-      - "i=0; while true; do dotnet Bdaey.Api.dll expire-orders; if [ $((i % 24)) -eq 0 ]; then dotnet Bdaey.Api.dll purge; dotnet Bdaey.Api.dll overdue; dotnet Bdaey.Api.dll price-notices; fi; i=$((i + 1)); sleep 3600; done"
+      - "i=0; while true; do dotnet Bdaey.Api.dll expire-orders; if [ $((i % 24)) -eq 0 ]; then dotnet Bdaey.Api.dll invoice-run; dotnet Bdaey.Api.dll purge; dotnet Bdaey.Api.dll overdue; dotnet Bdaey.Api.dll price-notices; fi; i=$((i + 1)); sleep 3600; done"
     restart: unless-stopped
     networks:
       - bdaey

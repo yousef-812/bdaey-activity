@@ -15,6 +15,8 @@ namespace Bdaey.Api.Tenancy;
 ///                                  past its grace into read_only
 ///   dotnet Bdaey.Api.dll price-notices  tell every active shop about a price that starts
 ///                                  next month, once per shop and version
+///   dotnet Bdaey.Api.dll invoice-run [--month yyyy-MM]
+///                                  issue the month's invoices, once per shop and month
 ///   dotnet Bdaey.Api.dll platform create-admin --email ...
 ///
 /// They exist so the web process never needs the schema owner's credentials. The
@@ -68,6 +70,11 @@ public static class MaintenanceCli
         if (string.Equals(args[0], "price-notices", StringComparison.OrdinalIgnoreCase))
         {
             return await PriceNoticesAsync(configuration, output);
+        }
+
+        if (string.Equals(args[0], "invoice-run", StringComparison.OrdinalIgnoreCase))
+        {
+            return await InvoiceRunAsync(args, configuration, output);
         }
 
         return null;
@@ -147,6 +154,75 @@ public static class MaintenanceCli
         var sent = await new Billing.PriceNoticeJob(store).RunAsync(CancellationToken.None);
         await output.WriteLineAsync($"Sent {sent} price change reminder(s).");
         return 0;
+    }
+
+    /// <summary>
+    /// The monthly invoice. With no --month it bills the month before the one it is standing
+    /// in, which is what the scheduled container runs every day: the first day of a month
+    /// bills the month that ended, and every later run of the same month finds the invoice
+    /// and leaves it alone. --month exists for the operator who has to bill a month by hand
+    /// after a failure, and it is the only way to name a month other than that one.
+    /// </summary>
+    private static async Task<int> InvoiceRunAsync(
+        string[] args,
+        IConfiguration configuration,
+        TextWriter output)
+    {
+        if (string.IsNullOrEmpty(configuration.GetConnectionString("Migrations")))
+        {
+            await output.WriteLineAsync("Connection string 'Migrations' is not configured.");
+            return 2;
+        }
+
+        DateOnly month;
+        var requested = ReadOption(args, "--month");
+        if (requested is null)
+        {
+            month = Billing.MonthlyInvoiceSchedule.MonthToBill(DateTimeOffset.UtcNow);
+        }
+        else if (!Billing.MonthlyInvoiceSchedule.TryParseMonth(requested, out month))
+        {
+            await output.WriteLineAsync($"--month must be a year and a month, like 2026-11; got '{requested}'.");
+            return 2;
+        }
+
+        var store = new Billing.InvoiceRunStore(configuration);
+        Billing.InvoiceRunOutcome outcome;
+        try
+        {
+            outcome = await store.RunAsync(month, CancellationToken.None);
+        }
+        catch (InvalidOperationException exception)
+        {
+            // No terms in force for that month is an operator problem, not a crash: say which
+            // month and stop with a failure, so the container's exit code shows it.
+            await output.WriteLineAsync(exception.Message);
+            return 1;
+        }
+
+        await output.WriteLineAsync(
+            $"Invoiced {outcome.Issued} shop(s) for {outcome.Month:yyyy-MM}; "
+            + $"{outcome.Skipped} already invoiced, {outcome.NothingToBill} with nothing to bill.");
+
+        if (outcome.Numbers.Count > 0)
+        {
+            await output.WriteLineAsync($"Issued: {string.Join(", ", outcome.Numbers)}");
+        }
+
+        return 0;
+    }
+
+    private static string? ReadOption(string[] args, string name)
+    {
+        for (var index = 0; index < args.Length - 1; index++)
+        {
+            if (string.Equals(args[index], name, StringComparison.OrdinalIgnoreCase))
+            {
+                return args[index + 1];
+            }
+        }
+
+        return null;
     }
 
     private static async Task<int> PurgeAsync(IConfiguration configuration, TextWriter output)

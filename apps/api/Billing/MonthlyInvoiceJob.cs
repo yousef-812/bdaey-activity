@@ -13,7 +13,13 @@ public sealed record InvoiceRunOutcome(
 ///
 /// A month is invoiced once. The invoice carries the month it is for, and a second run of the
 /// same month finds that row and leaves it alone: an issued invoice is the shop's copy of what
-/// it owes, and nothing recomputes it afterwards.
+/// it owes, and nothing recomputes it afterwards. The database holds that rule too, on
+/// (tenant, month), so two runs that overlap cannot both issue.
+///
+/// It is scheduled by running it every day rather than on the first of the month: it always
+/// bills the month before the one it is in, so a container that is down on the first, or that
+/// restarts in the middle of a run, bills the same month on its next pass and issues nothing
+/// twice.
 ///
 /// The lines are the commercial shape, not a total: the base subscription, the offline branches
 /// beyond the included ones, the Facebook module when it is granted, and the commission on the
@@ -156,12 +162,19 @@ public sealed class InvoiceRunStore
             var total = lines.Sum(line => line.Amount);
             var number = await NextNumberAsync(connection, transaction, cancellationToken);
 
+            // The (tenant, month) rule is enforced by the database, not only by the check
+            // above it: two runs can pass the check together — a restart while the first one
+            // is still going, or an operator running the month by hand — and then exactly one
+            // of them gets the row. The loser counts as skipped and arms nothing, so the
+            // month is still invoiced once and the grace is armed by the run that issued it.
+            int inserted;
             await using (var insert = connection.CreateCommand())
             {
                 insert.Transaction = transaction;
                 insert.CommandText = """
                     insert into invoices (number, subject_tenant_id, lines, total, due_at, status, billing_version_id, period_month)
                     values (@number, @tenant, cast(@lines as jsonb), @total, @due, 'open', @version, @period)
+                    on conflict (subject_tenant_id, period_month) where period_month is not null do nothing
                     """;
                 insert.Parameters.AddWithValue("@number", number);
                 insert.Parameters.AddWithValue("@tenant", tenantId);
@@ -170,7 +183,14 @@ public sealed class InvoiceRunStore
                 insert.Parameters.AddWithValue("@due", due);
                 insert.Parameters.AddWithValue("@version", version.Id);
                 insert.Parameters.AddWithValue("@period", periodMonth);
-                await insert.ExecuteNonQueryAsync(cancellationToken);
+                inserted = await insert.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            if (inserted == 0)
+            {
+                // Another run of this month got there first between the check and the insert.
+                skipped++;
+                continue;
             }
 
             // The grace is armed at issue, per service: the due date plus that service's own
