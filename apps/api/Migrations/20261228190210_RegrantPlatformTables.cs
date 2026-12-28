@@ -15,9 +15,14 @@ namespace Bdaey.Api.Migrations
     /// otherwise looks healthy, and no from-scratch test catches it because a fresh
     /// database has the role before it migrates.
     ///
-    /// This migration re-states exactly the privileges the earlier migrations granted, and
-    /// nothing wider. GRANT is idempotent, so running it on a correct database changes
-    /// nothing.
+    /// This migration re-states the privileges the earlier migrations granted, and nothing
+    /// wider. Where a later migration narrowed one of them, the narrower one is repeated
+    /// here, never the original: re-stating a grant that another migration revoked would
+    /// quietly undo that decision on every database this runs against. GRANT is idempotent,
+    /// so running it on a correct database changes nothing but those two revokes.
+    ///
+    /// The privileges themselves are asserted, table by table, in
+    /// <c>PlatformRolePrivilegesTests</c>: this migration and that test are one decision.
     /// </summary>
     public partial class RegrantPlatformTables : Migration
     {
@@ -57,8 +62,13 @@ namespace Bdaey.Api.Migrations
                 GRANT SELECT, INSERT, UPDATE, DELETE ON tenant_services TO bdaey_platform;
                 GRANT SELECT, INSERT, UPDATE, DELETE ON entitlements TO bdaey_platform;
                 GRANT SELECT, INSERT, UPDATE, DELETE ON billing_versions TO bdaey_platform;
-                GRANT SELECT, INSERT, UPDATE, DELETE ON invoices TO bdaey_platform;
-                GRANT SELECT, INSERT, UPDATE, DELETE ON payments TO bdaey_platform;
+                -- An issued invoice never changes and nothing deletes one, so the platform
+                -- gets no DELETE on either table. The billing migration granted it before
+                -- that rule existed, and a fresh database still has it, so it is revoked
+                -- here rather than merely left out below.
+                GRANT SELECT, INSERT, UPDATE ON invoices TO bdaey_platform;
+                GRANT SELECT, INSERT, UPDATE ON payments TO bdaey_platform;
+                REVOKE DELETE ON invoices, payments FROM bdaey_platform;
                 GRANT SELECT, INSERT, UPDATE, DELETE ON expenses TO bdaey_platform;
                 GRANT SELECT, INSERT, UPDATE, DELETE ON notifications TO bdaey_platform;
                 GRANT SELECT, INSERT, UPDATE, DELETE ON tickets TO bdaey_platform;
@@ -66,7 +76,10 @@ namespace Bdaey.Api.Migrations
                 GRANT SELECT, INSERT, UPDATE, DELETE ON feedback TO bdaey_platform;
                 GRANT SELECT, INSERT ON branches TO bdaey_platform;
                 GRANT SELECT ON usage_records TO bdaey_platform;
-                GRANT SELECT, INSERT, DELETE ON sales_ledger TO bdaey_platform;
+                -- Append only for every role: it may add a row and read it, and nothing may
+                -- rewrite or remove one. The period-month migration revoked the DELETE the
+                -- ledger was first created with, so it is not granted again here.
+                GRANT SELECT, INSERT ON sales_ledger TO bdaey_platform;
 
                 -- The invoice numbers, and which migration the schema is at.
                 GRANT USAGE ON SEQUENCE invoice_number_seq TO bdaey_platform;
@@ -79,7 +92,14 @@ namespace Bdaey.Api.Migrations
         {
             // The grants are the same ones the earlier migrations hand out; dropping them
             // here would leave a database that migrated down unable to run its own
-            // administration. Nothing is revoked.
+            // administration. The only privilege this migration takes away is DELETE on
+            // invoices and payments, and only because the billing migration gave it before
+            // the append-only rule existed: undoing this migration puts that back, so the
+            // database returns to exactly the state the earlier migrations left.
+            migrationBuilder.Sql(
+                """
+                GRANT DELETE ON invoices, payments TO bdaey_platform;
+                """);
         }
     }
 }
