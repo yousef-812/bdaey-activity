@@ -296,6 +296,10 @@ public sealed class UserAdminStore
                     connection, transaction, actorUserId, AuditActions.UserPasswordReset, targetUserId,
                     new { email = current.Email }, ct);
 
+                // The row comes back as the update left it, not as it was read before it:
+                // the response cannot say must_change_password is false while the reset
+                // has just set it.
+                UserRecord reset;
                 await using (var update = connection.CreateCommand())
                 {
                     update.Transaction = transaction;
@@ -306,11 +310,15 @@ public sealed class UserAdminStore
                             failed_login_count = 0,
                             locked_until = null
                         where tenant_id = @tenantId and id = @id
+                        returning id, email, display_name, role, is_active, must_change_password, created_at
                         """;
                     update.Parameters.AddWithValue("@tenantId", _session.TenantId);
                     update.Parameters.AddWithValue("@id", targetUserId);
                     update.Parameters.AddWithValue("@passwordHash", passwordHash);
-                    await update.ExecuteNonQueryAsync(ct);
+
+                    await using var reader = await update.ExecuteReaderAsync(ct);
+                    await reader.ReadAsync(ct);
+                    reset = ReadUser(reader);
                 }
 
                 // A reset is how a compromised account is taken back: the sessions it had
@@ -318,7 +326,7 @@ public sealed class UserAdminStore
                 await DeleteSessionsAsync(connection, transaction, targetUserId, ct);
                 await InvalidateResetTokensAsync(connection, transaction, targetUserId, ct);
 
-                return new UserWriteResult(UserWriteOutcome.Ok, current, temporaryPassword);
+                return new UserWriteResult(UserWriteOutcome.Ok, reset, temporaryPassword);
             },
             cancellationToken);
 

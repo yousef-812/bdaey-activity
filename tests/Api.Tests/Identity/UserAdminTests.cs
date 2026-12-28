@@ -97,6 +97,48 @@ public sealed class UserAdminTests : IClassFixture<TenancyApiFactory>
     }
 
     [Fact]
+    public async Task An_Admin_Reset_Returns_The_User_Already_Marked_As_Must_Change()
+    {
+        var owner = await LoginAsync(TenancyFixture.HostA, TenancyFixture.AcmeOwnerEmail);
+        var email = UniqueEmail("reset-response");
+        var userId = await CreateUserAsync(owner, email, "cashier");
+
+        // Clear the gate first: the reset below is then a reset of an account whose gate
+        // was clear, so a stale row has something to be wrong about.
+        var user = await LoginAsync(TenancyFixture.HostA, email, ValidPassword);
+        var changed = await user.PostJsonAsync(
+            "/api/auth/password",
+            new { currentPassword = ValidPassword, newPassword = "the password the user chose" });
+        Assert.Equal(HttpStatusCode.NoContent, changed.StatusCode);
+
+        var me = await user.GetAsync(MePath);
+        using (var meBody = JsonDocument.Parse(await me.Content.ReadAsStringAsync()))
+        {
+            Assert.False(meBody.RootElement.GetProperty("user").GetProperty("mustChangePassword").GetBoolean());
+        }
+
+        var reset = await owner.PostJsonAsync($"{UsersPath}/{userId}/password");
+        Assert.Equal(HttpStatusCode.OK, reset.StatusCode);
+
+        using var body = JsonDocument.Parse(await reset.Content.ReadAsStringAsync());
+        var returned = body.RootElement.GetProperty("user");
+
+        // One response cannot say both things: the row carries the state the reset left,
+        // and the outer field agrees with it.
+        Assert.True(returned.GetProperty("mustChangePassword").GetBoolean());
+        Assert.True(body.RootElement.GetProperty("mustChangePassword").GetBoolean());
+        Assert.Equal(userId, returned.GetProperty("id").GetGuid());
+
+        // The database is in that state too, not only the response.
+        var temporary = body.RootElement.GetProperty("temporaryPassword").GetString();
+        Assert.False(string.IsNullOrEmpty(temporary));
+        var afterReset = await LoginAsync(TenancyFixture.HostA, email, temporary!);
+        var after = await afterReset.GetAsync(MePath);
+        using var afterBody = JsonDocument.Parse(await after.Content.ReadAsStringAsync());
+        Assert.True(afterBody.RootElement.GetProperty("user").GetProperty("mustChangePassword").GetBoolean());
+    }
+
+    [Fact]
     public async Task Invalid_Input_Is_Refused_And_Writes_Nothing()
     {
         var owner = await LoginAsync(TenancyFixture.HostA, TenancyFixture.AcmeOwnerEmail);
