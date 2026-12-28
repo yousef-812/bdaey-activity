@@ -110,6 +110,10 @@ services:
     build:
       context: ./apps/web
     restart: unless-stopped
+    environment:
+      # Inside the container localhost is the web container itself, so the default
+      # (http://localhost:8080) is refused. The API is the service next door.
+      API_BASE_URL: http://api:8080
     ports:
       - "127.0.0.1:${WEB_PORT:-18000}:3000"
 
@@ -126,6 +130,26 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:${PLATFORM_PORT:-18002}:80"
+
+  # The development edge: the same job as the production proxy, without TLS. It is what
+  # gives the platform app an /api route and what keeps the tenant's Host header intact
+  # from the browser to the API.
+  #
+  # Published on port 80 on purpose. The API compares a state-changing request's Origin
+  # with the Host it received, and nginx forwards $host without the port, so a proxy on
+  # any other port would refuse every sign-in. Set PROXY_PORT only if nothing else holds
+  # port 80, and expect the platform sign-in to need that check to be revisited.
+  proxy:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      - api
+      - web
+      - platform
+    ports:
+      - "127.0.0.1:${PROXY_PORT:-80}:80"
+    volumes:
+      - ./docker/proxy/dev.nginx.conf:/etc/nginx/nginx.conf:ro
 
 volumes:
   pgdata:
