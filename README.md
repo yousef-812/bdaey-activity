@@ -106,6 +106,17 @@ until a custom domain is attached to the bucket:
   a domain exists, attach a custom domain to the bucket and put that in
   `STORAGE__R2__PUBLICBASEURL`; until then leave it empty.
 
+The intended host shape, once a domain fronts the bucket:
+
+- the storefront's images: `https://images.store.bdaey.com`
+- the Bdaey platform's own images: `https://images.bdaey.com`
+- any future activity: `https://images.<activity code>.bdaey.com`
+
+The host names the activity and object keys stay tenant scoped under `t/{tenantId}/...`, so a
+single bucket serves several hosts without two tenants or two activities colliding on a key.
+`STORAGE__R2__PUBLICBASEURL` stays empty until a host is actually attached to the bucket;
+nothing is attached today.
+
 `docker/postgres/init/01-roles.sh` is an init script, so it runs only against an empty
 database volume. An existing volume needs it run by hand, with the same passwords set:
 
