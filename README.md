@@ -86,6 +86,26 @@ The production compose file needs these in its env file, and refuses to start wi
 - `BDAEY_PLATFORM_HOST` - the host the platform administration answers on.
 - `BDAEY_KNOWN_PROXIES` - the proxy addresses whose forwarded headers are trusted.
 
+### Backups
+
+The `backup` container dumps the database, the roles and the image volume once a day into
+the `backups` volume, then prunes what is older than `BACKUP_KEEP_DAYS`. It prunes **only
+after a backup that succeeded**: a failing run keeps every file it already has and retries
+every five minutes, because a broken backup that keeps pruning is how a deployment ends up
+with no backups at all while the container still looks healthy.
+
+`/backups/.backup-status` is the record of that: when a backup last completed, and how many
+runs have failed since. It is what the container's healthcheck reads, so `docker compose ps`
+shows a backup that has stopped working instead of an unchanged "running". Read it first
+when something looks wrong:
+
+    docker compose -f docker-compose.prod.yml exec backup cat /backups/.backup-status
+
+A restore brings the database back; the images are separate files, so name their archive and
+the mount they belong in, or the restore says plainly that they were not restored:
+
+    scripts/restore.sh --images /var/backups/bdaey/bdaey-images-<stamp>.tar.gz /var/backups/bdaey/bdaey-<stamp>.dump
+
 ### Scheduled maintenance
 
 The `purge` container runs the maintenance commands on one loop: `expire-orders` every hour,

@@ -125,6 +125,58 @@ public sealed class DeploymentFilesTests
     }
 
     [Fact]
+    public void A_Failed_Backup_Never_Prunes_The_Backups_That_Still_Work()
+    {
+        // The dangerous shape is the old one: five attempts, then delete everything past the
+        // retention window, whether or not any of them produced a backup. A wrong password
+        // would then empty the backups directory in the keep-days window and the container
+        // would still look healthy.
+        var backup = ServiceBlock(ReadRepositoryFile("docker-compose.prod.yml"), "backup");
+
+        Assert.Contains("if /scripts/backup.sh /backups; then", backup, StringComparison.Ordinal);
+        Assert.Contains("keeping every existing backup", backup, StringComparison.Ordinal);
+        Assert.DoesNotContain("for attempt in 1 2 3 4 5", backup, StringComparison.Ordinal);
+
+        // The retention sweep sits inside the success branch, after the script returns 0.
+        var successBranch = backup.IndexOf("then find /backups", StringComparison.Ordinal);
+        Assert.True(successBranch > 0, "retention has to run inside the successful branch");
+    }
+
+    [Fact]
+    public void A_Backup_That_Stops_Working_Is_Visible_Rather_Than_Silent()
+    {
+        // A container that fails every night and a container that works look the same from
+        // outside unless something records it. The script writes the record and the compose
+        // file makes it the health of the service.
+        var script = ReadRepositoryFile("scripts/backup.sh");
+        Assert.Contains(".backup-status", script, StringComparison.Ordinal);
+        Assert.Contains("consecutive_failures", script, StringComparison.Ordinal);
+        Assert.Contains("last_success_epoch", script, StringComparison.Ordinal);
+
+        var backup = ServiceBlock(ReadRepositoryFile("docker-compose.prod.yml"), "backup");
+        Assert.Contains("healthcheck:", backup, StringComparison.Ordinal);
+        Assert.Contains("/backups/.backup-status", backup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_Backup_Is_Checked_Before_It_Counts_And_Restore_Admits_What_It_Skipped()
+    {
+        var script = ReadRepositoryFile("scripts/backup.sh");
+
+        // A dump is verified by reading it back, not by its size, and an empty storage mount
+        // fails the run instead of archiving nothing.
+        Assert.Contains("pg_restore --list", script, StringComparison.Ordinal);
+        Assert.Contains("does not exist", script, StringComparison.Ordinal);
+        Assert.Contains("is empty and is not a mount", script, StringComparison.Ordinal);
+
+        // A restore that leaves the images behind says so, and can restore them when asked.
+        var restore = ReadRepositoryFile("scripts/restore.sh");
+        Assert.Contains("--images", restore, StringComparison.Ordinal);
+        Assert.Contains("were NOT restored", restore, StringComparison.Ordinal);
+        Assert.Contains("STORAGE_DIR", restore, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_Image_Storage_Survives_A_Deploy_And_The_Edge_Routes_It()
     {
         // The images are files on disk, so they need somewhere that outlives the container.
