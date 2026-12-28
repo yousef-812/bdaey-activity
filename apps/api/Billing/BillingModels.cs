@@ -50,6 +50,22 @@ public sealed record FeedbackView(
 /// <summary>One service and whether this tenant may use it.</summary>
 public sealed record TenantServiceView(string Code, bool Enabled, string Quota);
 
+/// <summary>
+/// One service as the platform's grants panel shows it: what the platform recorded selling, and
+/// the row the gate actually reads. Null state and quantity mean the shop was never granted it,
+/// which is a different thing from revoked and has to look different on the screen.
+/// </summary>
+public sealed record GrantView(
+    string Code,
+    string Name,
+    bool Enabled,
+    string? State,
+    int? Quantity,
+    DateTime? PeriodEnd,
+    DateTime? ExpiresAt,
+    int? GraceDays,
+    DateTime? UpdatedAt);
+
 /// <summary>What a tenant is shown about its own account.</summary>
 public sealed record AccountServiceView(string Code, string Name, bool Enabled, string Quota);
 

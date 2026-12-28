@@ -88,6 +88,18 @@ internal sealed class PlatformTestClient
         return await _http.SendAsync(request);
     }
 
+    public async Task<HttpResponseMessage> PutJsonAsync(string path, object? body = null, bool withCsrf = true)
+    {
+        var request = NewRequest(HttpMethod.Put, path);
+        request.Content = JsonContent.Create(body ?? new { });
+        if (withCsrf && CsrfToken is not null)
+        {
+            request.Headers.Add("X-CSRF-Token", CsrfToken);
+        }
+
+        return await _http.SendAsync(request);
+    }
+
     public async Task<HttpResponseMessage> PatchJsonAsync(string path, object? body = null, bool withCsrf = true)
     {
         var request = NewRequest(HttpMethod.Patch, path);
