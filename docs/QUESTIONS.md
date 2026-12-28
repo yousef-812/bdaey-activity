@@ -210,96 +210,18 @@ Anything that needs the owner's word is listed as an open question.
 - **Expired reservations are not swept.** `expires_at` is recorded and honoured by nothing
   yet: a hold that expires stays counted as reserved until it is released or consumed. The
   expiry job belongs with the POS station, where the timeout has a meaning.
-### Billing: prices, versions and notices
 
-- **A price is a row per service per month, not a column.** `services` no longer carries a
-  price at all; `service_prices` holds the monthly and yearly figure, the month it takes
-  effect, who set it and when. The price in force on a date is the newest version whose month
-  has started, so an invoice can be priced from the version that was in force when its period
-  started and never changes afterwards.
-- **An effective month in the past is refused**, and so is a second version for the same
-  service and month. Both are 400/409 rather than an update: a price change that reached
-  backwards would rewrite what a shop was already told, and a silent replace would let two
-  administrators overwrite each other.
-- **The notice is part of the change.** Creating a future version writes one notice per active
-  tenant in the same transaction, and the reminder job writes one more exactly a month before
-  the effective month. The unique index on (tenant, kind, version) is what makes a second run
-  a no-op, so the reminder cannot go out twice.
-- **Notices are rows, not a broadcast.** Each one belongs to a tenant and carries a channel
-  column that is `in_app` today; an email channel is another value and another sender, not a
-  change to the rule. The tenant reads them at `/api/account/notifications` and the platform
-  sees the delivery state at `/api/platform/notifications`.
-- **Only a platform administrator can set a price.** The platform has one role today - the
-  administrator created by `platform create-admin` - so "the owner" and "a platform
-  administrator" are the same set for now; when platform roles arrive, this is the endpoint
-  that needs the narrower check.
+### The platform frontend needs a shell before it gets pages
 
-- **`notifications` is platform-owned and the application role has no privilege on it.**
-  This corrects an earlier decision on this branch, which granted `bdaey_app` `SELECT` and a
-  column-level `UPDATE (read_at)`. With that grant the application role could read every
-  shop's notices, and the filter in the account endpoint was the only thing between one shop
-  and another. The grant is gone. The platform connection, which only the platform host and
-  the maintenance commands hold, reads and writes the table, and the account store filters on
-  the tenant in the session - never on a request parameter or a body - before anything is
-  returned. Two tests carry it: `One_Shops_Notice_List_Is_Not_Another_Shops`, including a
-  shop whose only notice in the table belongs to somebody else and which gets an empty list,
-  and `The_Application_Role_Has_No_Privilege_On_Notices_At_All`, which expects `42501` on
-  both a select and an update. Real row level security here would need a second platform
-  connection that sets a context a policy can read, which is a bigger change than this
-  station.
-- **A price can start in the current month only when it is the service's first.** The month
-  we are in has already been invoiced at whatever price was in force when it started, so a
-  change takes effect next month or later, and the current month is refused with `past_month`
-  once any version is in force at or before it.
-- **A cycle nobody sells is refused rather than billed monthly**, and a priced invoice of zero
-  or less is refused: a zero invoice would close a period for free.
-- **The profit split floors at zero.** One third to charity and two thirds to the owner and
-  development, the owner's share rounded down and charity taking the remainder so the two add
-  back to the whole. A month that made nothing splits into nothing, because a share of a loss
-  would be a claim on money that was never made. Recorded rather than hidden: a year is the
-  sum of its months only to the cent, and a loss month contributes zero rather than a debt
-  against the next one.
-- **An invoice is paid when the payments against it add up to its total**, not when the last
-  payment does, so a shop can settle in two transfers. **Paying it reopens the shop only when
-  nothing else of its is overdue**, with the same grace arithmetic the overdue job demotes
-  with, so settling one invoice cannot reopen a shop another unpaid one has closed.
-- **The overdue job and the price-notice job are maintenance commands**, `overdue` and
-  `price-notices`, run daily by the production compose beside the purge, and tested under
-  Production the way the purge is.
+The price-version screen the owner asked for - the current price, the scheduled version and its
+effective month together, and a create form that refuses a past month client-side as well as
+server-side - cannot be added to `apps/platform` as it stands: that app is `main.tsx`, an
+eight-line `App.tsx`, `index.css` and one test file. There is no router, no page shell, no
+data-fetching helper and no form component, so a screen would have to invent all four, and a
+design improvised at the end of a defect list is one the owner lives with afterwards.
 
-## Backups
-
-- **A backup must run as `bdaey_backup`, not as the schema owner.** FORCE row level security
-  applies to the owner too, so `pg_dump` as `bdaey_owner` fails outright on the first tenant
-  table ("query would be affected by row-level security policy"), and a role that could read
-  the tables but not bypass the policy would produce a dump with no tenant rows in it.
-  `bdaey_backup` is the only role with `BYPASSRLS`, it has `SELECT` on tables and sequences and
-  nothing else, and `scripts/backup.sh` refuses to run as anything that cannot bypass the
-  policy. Proven live on the dev stack: the owner dump errors, the `bdaey_backup` dump
-  restores into a scratch database with the same row counts (3 tenants, 2 tenant_settings).
-- **Open question for the owner: where do the dumps go off this server?** The `backup` service
-  in `docker-compose.prod.yml` takes a daily dump and keeps `BACKUP_KEEP_DAYS` of them (14 by
-  default) on a volume on the same machine. That survives a bad migration and a fat-fingered
-  delete, and it does not survive losing the server, which is what "off-server" means. The
-  options are Cloudflare R2 (named in CLAUDE.md, but it needs an account and credentials we do
-  not have), a bucket elsewhere, or Google Drive under his account. Until he chooses, nothing
-  leaves the machine, and no upload code has been written against a destination nobody picked.
-  Whatever the destination, the dumps should be encrypted before they leave: they carry every
-  shop's rows and the roles' grants, so an unencrypted copy in a bucket is a copy that
-  anyone who can read that bucket can restore.
-
-## Session bookkeeping and the connection pool
-
-- **The session touch runs in a transaction of its own** (`TenantDb.InTenantWriteOfItsOwnAsync`),
-  so a touch that loses a race or times out cannot leave the request's transaction aborted,
-  which is what used to turn the business write behind it into a 500.
-- **`TenantMiddleware` runs before authentication and has already opened the request's
-  connection and begun its transaction**, so anything in the authentication path that needs a
-  transaction of its own would need a second connection. The session touch therefore runs in a
-  savepoint on the request's transaction: a failed touch rolls back to the savepoint, the
-  request's transaction stays usable, and no second connection is taken. This was a real
-  defect before the savepoint, and a silent one - with the application pool held to one
-  connection the touch waited the full pool timeout and was swallowed by its own catch, so
-  `last_seen_at` simply stopped moving while every request still answered normally. The
-  pool-of-one test in `SessionTouchTests` is what exposed it. The own-transaction path is kept
-  only for a caller with no request transaction.
+What the shell needs at minimum, before any screen: a router with the platform's own paths, one
+layout component (host header, navigation, sign-out), one API helper that carries the platform
+session and the CSRF header the way the dashboard's does, and one form pattern for submit, field
+errors and the server's error body. That is a station of its own, planned with the owner, not a
+page added inside a defect branch.
