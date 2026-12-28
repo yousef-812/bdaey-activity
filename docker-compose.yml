@@ -99,6 +99,10 @@ services:
       ConnectionStrings__Platform: Host=postgres;Port=5432;Database=${POSTGRES_DB:-bdaey};Username=bdaey_platform;Password=${BDAEY_PLATFORM_PASSWORD:-bdaey_platform_dev}
       BDAEY_PLATFORM_HOST: ${BDAEY_PLATFORM_HOST:-admin.localhost}
       BDAEY_SECRETS_KEY: ${BDAEY_SECRETS_KEY:-}
+      # The token that lets the web process name the tenant in a header: Node's fetch will
+      # not send a Host header, so the storefront cannot forward the browser's host any other
+      # way. The same value must be on the web service.
+      BDAEY_INTERNAL_TOKEN: ${BDAEY_INTERNAL_TOKEN:-bdaey-development-internal-token-not-a-secret}
     ports:
       - "127.0.0.1:${API_PORT:-18080}:8080"
     volumes:
@@ -114,6 +118,8 @@ services:
       # Inside the container localhost is the web container itself, so the default
       # (http://localhost:8080) is refused. The API is the service next door.
       API_BASE_URL: http://api:8080
+      # The same token the api holds, so it will trust the tenant header this sends.
+      BDAEY_INTERNAL_TOKEN: ${BDAEY_INTERNAL_TOKEN:-bdaey-development-internal-token-not-a-secret}
     ports:
       - "127.0.0.1:${WEB_PORT:-18000}:3000"
 

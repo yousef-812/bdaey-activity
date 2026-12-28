@@ -4,6 +4,7 @@
 #
 #   export POSTGRES_PASSWORD=... BDAEY_OWNER_PASSWORD=... BDAEY_APP_PASSWORD=...
 #   export BDAEY_PLATFORM_PASSWORD=... BDAEY_CSRF_KEY=... BDAEY_SECRETS_KEY=...
+#   export BDAEY_INTERNAL_TOKEN=...
 #   export BDAEY_PLATFORM_HOST=admin.example.com PUBLIC_HOSTS="example.com,admin.example.com"
 #   export BDAEY_KNOWN_PROXIES=172.28.0.10
 #   docker compose -f docker-compose.prod.yml up -d
@@ -148,6 +149,9 @@ services:
       BDAEY_SEED_DEV: "0"
       BDAEY_CSRF_KEY: ${BDAEY_CSRF_KEY:?BDAEY_CSRF_KEY is required}
       BDAEY_SECRETS_KEY: ${BDAEY_SECRETS_KEY:?BDAEY_SECRETS_KEY is required}
+      # The token the web process names a tenant with. Required: without it the storefront
+      # cannot forward the browser's host at all, and every shop renders as unavailable.
+      BDAEY_INTERNAL_TOKEN: ${BDAEY_INTERNAL_TOKEN:?BDAEY_INTERNAL_TOKEN is required}
       BDAEY_PLATFORM_HOST: ${BDAEY_PLATFORM_HOST:?BDAEY_PLATFORM_HOST is required}
       # Required: empty means every forwarded header is ignored, the API sees http where
       # the browser used https, and every login is refused for a mismatched Origin.
@@ -168,6 +172,11 @@ services:
     restart: unless-stopped
     networks:
       - bdaey
+    environment:
+      # Inside the container localhost is the web container itself, so the default is
+      # refused: the API is the service next door.
+      API_BASE_URL: http://api:8080
+      BDAEY_INTERNAL_TOKEN: ${BDAEY_INTERNAL_TOKEN:?BDAEY_INTERNAL_TOKEN is required}
 
   dashboard:
     build:

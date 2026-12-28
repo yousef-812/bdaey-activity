@@ -3,13 +3,19 @@ import { headers } from 'next/headers';
 /**
  * Talking to the API from the server.
  *
- * The tenant is decided by the Host header, so the server has to forward the host it was
- * asked for: without it every tenant's page would be rendered from whichever tenant the API
+ * The tenant is decided by the Host header, so the host the browser asked for has to reach
+ * the API: without it every tenant's page would be rendered from whichever tenant the API
  * happened to resolve, which is the one bug that would show one shop's catalogue to another.
  *
- * The same host is part of the cache key. Next caches a fetch by its URL, and every tenant
- * asks for the same path, so the URL carries the host as a marker: two shops never share a
- * cache entry, and a page rendered for acme.test can never be served to globex.test.
+ * It cannot travel in `Host`. Node's fetch drops a Host header set in the request init, so
+ * the API saw its own service name, resolved no tenant, and every shop rendered as
+ * unavailable. It travels instead in `X-Bdaey-Tenant-Host`, alongside the shared secret in
+ * `X-Bdaey-Internal` that makes the API willing to trust it; both are stripped by the edge,
+ * so a browser cannot set either. See InternalTenantHeader on the API side.
+ *
+ * The URL also carries the host, as `__cache`, and that is only ever a cache key: Next caches
+ * a fetch by its URL, so two shops asking for the same path must not share an entry. It is
+ * named for what it is — the API never reads it, and a value in it cannot select a tenant.
  */
 export function apiBaseUrl(): string {
   return process.env.API_BASE_URL ?? 'http://localhost:8080';
@@ -26,7 +32,12 @@ export async function requestHost(): Promise<string> {
 export function tenantUrl(path: string, host: string): string {
   const base = apiBaseUrl().replace(/\/$/, '');
   const separator = path.includes('?') ? '&' : '?';
-  return `${base}${path}${separator}__host=${encodeURIComponent(host)}`;
+  return `${base}${path}${separator}__cache=${encodeURIComponent(host)}`;
+}
+
+/** The token the API trusts for the tenant header; the API holds the same value. */
+function internalToken(): string {
+  return process.env.BDAEY_INTERNAL_TOKEN ?? 'bdaey-development-internal-token-not-a-secret';
 }
 
 export type StoreFetch = {
@@ -45,7 +56,11 @@ export async function storeRequest(path: string, revalidateSeconds = 60): Promis
     host,
     url: tenantUrl(path, host),
     init: {
-      headers: { Host: host, accept: 'application/json' },
+      headers: {
+        accept: 'application/json',
+        'x-bdaey-tenant-host': host,
+        'x-bdaey-internal': internalToken(),
+      },
       next: { revalidate: revalidateSeconds, tags: [`store:${host}`] },
     } as RequestInit,
   };

@@ -247,6 +247,7 @@ jobs:
           BDAEY_BACKUP_PASSWORD=$(openssl rand -hex 24)
           BDAEY_CSRF_KEY=$(openssl rand -hex 32)
           BDAEY_SECRETS_KEY=$(openssl rand -hex 32)
+          BDAEY_INTERNAL_TOKEN=$(openssl rand -hex 32)
           BDAEY_PLATFORM_HOST=admin.localhost
           BDAEY_KNOWN_PROXIES=172.28.0.10
           EOF
@@ -349,6 +350,40 @@ jobs:
           check suspended.localhost 403
           check unknown-tenant.localhost 404
           exit "$failed"
+
+      # The storefront renders on the server, where the fetch drops a Host header. This is
+      # the check that would have caught every shop rendering as unavailable: it asks the
+      # page, not the API.
+      - name: The storefront renders a seeded shop through the edge
+        run: |
+          set -uo pipefail
+          page=$(curl -s -m 20 -H 'Host: acme.localhost' http://127.0.0.1/shop || true)
+          printf '%s' "$page" | head -c 400
+          echo
+          if ! printf '%s' "$page" | grep -q 'Acme'; then
+            echo "::error::the storefront did not render the seeded shop for acme.localhost"
+            exit 1
+          fi
+          if printf '%s' "$page" | grep -q 'غير متاح'; then
+            echo "::error::the storefront rendered its unavailable state for a seeded shop"
+            exit 1
+          fi
+
+      # A browser must not be able to name a tenant. The edge strips both headers, so a
+      # request that sets them itself arrives without them and resolves from Host: 404.
+      - name: The edge strips the internal headers a client sets
+        run: |
+          set -uo pipefail
+          code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' \
+            -H 'Host: unknown-tenant.localhost' \
+            -H 'X-Bdaey-Internal: bdaey-development-internal-token-not-a-secret' \
+            -H 'X-Bdaey-Tenant-Host: acme.localhost' \
+            http://127.0.0.1/api/tenancy/me || true)
+          echo "unknown host with internal headers -> $code (expected 404)"
+          if [ "$code" != "404" ]; then
+            echo "::error::the edge passed the internal headers through: a client could pick a tenant"
+            exit 1
+          fi
 
       - name: Dump the stack on failure
         if: failure()

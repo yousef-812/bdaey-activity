@@ -6,6 +6,9 @@ namespace Bdaey.Api.Tenancy;
 /// Resolves the tenant from the Host header and scopes the whole request to it.
 ///
 /// Rules (CLAUDE.md "Tenant isolation", 1-3 and 6):
+/// - The host comes from the Host header, or — only for a server-side renderer holding the
+///   shared token — from X-Bdaey-Tenant-Host (see InternalTenantHeader). A claim without the
+///   token is ignored, so a browser can never choose a tenant.
 /// - Exact host match against the `domains` table joined to its tenant:
 ///   lower-cased, port removed, no wildcards, no default tenant and no fallback.
 /// - An unknown domain (host looked up, no row) is the only 404. Every other
@@ -66,16 +69,19 @@ public sealed class TenantMiddleware
 
     private readonly RequestDelegate _next;
     private readonly IConfiguration _configuration;
+    private readonly string _internalToken;
     private readonly ILogger<TenantMiddleware> _logger;
 
     public TenantMiddleware(
         RequestDelegate next,
         IConfiguration configuration,
+        IHostEnvironment environment,
         ILogger<TenantMiddleware> logger)
     {
         _next = next;
         _configuration = configuration;
         _logger = logger;
+        _internalToken = InternalTenantHeader.ResolveToken(configuration, environment.IsDevelopment());
     }
 
     public async Task InvokeAsync(
@@ -99,8 +105,12 @@ public sealed class TenantMiddleware
             return;
         }
 
-        // HostString.Host drops the port and keeps the case; normalise both.
-        var host = context.Request.Host.Host.ToLowerInvariant();
+        // A server-side renderer cannot send a Host header, so the tenant it is rendering for
+        // travels in a header of its own — trusted only with the shared secret, and ignored
+        // entirely otherwise (see InternalTenantHeader). Everything else resolves from Host:
+        // HostString.Host drops the port and keeps the case, so normalise both.
+        var host = InternalTenantHeader.TrustedHost(context.Request, _internalToken)
+            ?? context.Request.Host.Host.ToLowerInvariant();
         if (string.IsNullOrWhiteSpace(host))
         {
             // Not an "unknown domain" — the request itself is unusable. 503.
