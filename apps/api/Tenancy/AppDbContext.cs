@@ -957,6 +957,9 @@ public DbSet<ServicePrice> ServicePrices => Set<ServicePrice>();
             e.Property(i => i.RemindedAt).HasColumnName("reminded_at");
             e.Property(i => i.PaidAt).HasColumnName("paid_at");
             e.Property(i => i.BillingVersionId).HasColumnName("billing_version_id");
+            e.Property(i => i.PeriodMonth).HasColumnName("period_month").HasColumnType("date");
+            e.HasIndex(i => new { i.SubjectTenantId, i.PeriodMonth }).IsUnique()
+                .HasFilter("period_month IS NOT NULL");
             e.HasIndex(i => i.Number).IsUnique();
             e.HasOne<Tenant>().WithMany().HasForeignKey(i => i.SubjectTenantId).OnDelete(DeleteBehavior.Cascade);
         });

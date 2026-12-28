@@ -78,6 +78,13 @@ public class Invoice
     /// amount is answered by the row that produced it and not by today's numbers.
     /// </summary>
     public Guid? BillingVersionId { get; set; }
+
+    /// <summary>
+    /// The month this invoice bills, as its first day. It is what makes a month invoiced once:
+    /// the unique index over tenant and month refuses a second invoice, so a re-run of the
+    /// monthly job leaves an issued invoice untouched. Null for an invoice raised by hand.
+    /// </summary>
+    public DateOnly? PeriodMonth { get; set; }
 }
 
 /// <summary>

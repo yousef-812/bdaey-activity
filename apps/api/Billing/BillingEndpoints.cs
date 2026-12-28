@@ -188,7 +188,22 @@ public static class BillingEndpoints
                 return Results.BadRequest(new { error = "an invoice total must be greater than zero" });
             }
 
-            priced = [new InvoiceLine($"{request.ServiceCode} {request.Cycle} {version.EffectiveMonth:yyyy-MM}", amount.Value)];
+            // The line names its service, so a payment of this invoice can extend exactly the
+            // entitlement it bought, and carries the terms it was priced from so the amount can
+            // be explained later without recomputing it.
+            priced =
+            [
+                new InvoiceLine(
+                    $"{request.ServiceCode} {request.Cycle} {version.EffectiveMonth:yyyy-MM}",
+                    amount.Value,
+                    request.ServiceCode,
+                    System.Text.Json.JsonSerializer.Serialize(new
+                    {
+                        month = version.EffectiveMonth.ToString("yyyy-MM"),
+                        cycle = request.Cycle,
+                        priceVersionId = version.Id,
+                    })),
+            ];
         }
 
         if (priced is null && (request.Lines is null || request.Lines.Count == 0))

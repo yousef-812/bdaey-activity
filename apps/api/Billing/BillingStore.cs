@@ -362,6 +362,14 @@ public sealed class BillingStore
                     await restore.ExecuteNonQueryAsync(ct);
                 }
 
+                // The money that just cleared buys a period, per service: only the services this
+                // invoice billed move forward, so a shop that paid everything except the Facebook
+                // module keeps that module exactly where it was.
+                if (paid)
+                {
+                    await ExtendEntitlementsAsync(connection, transaction, invoice, ct);
+                }
+
                 await AuditAsync(connection, transaction, actorAdminId, "billing.payment_confirmed",
                     invoice.SubjectTenantId, new { invoiceId, method, amount, paid }, ct);
 
@@ -710,6 +718,29 @@ public sealed class BillingStore
                 command.Parameters.AddWithValue("@quota", quota);
                 await command.ExecuteNonQueryAsync(ct);
 
+                // The gate reads entitlements, not this table, so a grant that stops here is a
+                // grant the shop never gets. Both rows move in one transaction: the platform's
+                // record of what it sold, and the row the modules are actually checked against.
+                // A quantity already granted is left alone, so re-granting a service never
+                // silently takes branches away.
+                await using (var entitlement = connection.CreateCommand())
+                {
+                    entitlement.Transaction = transaction;
+                    entitlement.CommandText = """
+                        insert into entitlements (tenant_id, service_code, quantity, state, granted_by)
+                        values (@tenant, @code, 1, case when @enabled then 'granted' else 'revoked' end, @actor)
+                        on conflict (tenant_id, service_code) do update
+                        set state = case when @enabled then 'granted' else 'revoked' end,
+                            granted_by = @actor,
+                            updated_at = now()
+                        """;
+                    entitlement.Parameters.AddWithValue("@tenant", tenantId);
+                    entitlement.Parameters.AddWithValue("@code", serviceCode);
+                    entitlement.Parameters.AddWithValue("@enabled", enabled);
+                    entitlement.Parameters.AddWithValue("@actor", (object?)actorAdminId ?? DBNull.Value);
+                    await entitlement.ExecuteNonQueryAsync(ct);
+                }
+
                 await AuditAsync(connection, transaction, actorAdminId, "billing.service_granted", tenantId,
                     new { serviceCode, enabled }, ct);
                 return true;
@@ -741,6 +772,117 @@ public sealed class BillingStore
         command.CommandText = "select nextval('invoice_number_seq')";
         var value = (long)(await command.ExecuteScalarAsync(ct))!;
         return $"INV-{value:D6}";
+    }
+
+    /// <summary>
+    /// Moves each service this invoice billed one period forward: the period end becomes the
+    /// first day after the month the invoice was for, and the expiry becomes that plus the grace
+    /// the invoice froze. The grace is the service's own, so the online shop and the branches do
+    /// not share one clock. An invoice raised by hand has no month, and then nothing moves: a
+    /// payment for something that was not a subscription period is not a period.
+    /// </summary>
+    private static async Task ExtendEntitlementsAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        InvoiceView invoice,
+        CancellationToken cancellationToken)
+    {
+        DateOnly? month;
+        await using (var readMonth = connection.CreateCommand())
+        {
+            readMonth.Transaction = transaction;
+            readMonth.CommandText = "select period_month from invoices where id = @id";
+            readMonth.Parameters.AddWithValue("@id", invoice.Id);
+            var value = await readMonth.ExecuteScalarAsync(cancellationToken);
+            month = value is DateOnly date ? date : null;
+        }
+
+        if (month is null)
+        {
+            return;
+        }
+
+        var services = new List<string>();
+        await using (var readServices = connection.CreateCommand())
+        {
+            readServices.Transaction = transaction;
+            readServices.CommandText = """
+                select distinct coalesce(line ->> 'ServiceCode', line ->> 'serviceCode')
+                from invoices, jsonb_array_elements(lines::jsonb) as line
+                where invoices.id = @id
+                  and coalesce(line ->> 'ServiceCode', line ->> 'serviceCode') is not null
+                """;
+            readServices.Parameters.AddWithValue("@id", invoice.Id);
+            await using var reader = await readServices.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                services.Add(reader.GetString(0));
+            }
+        }
+
+        if (services.Count == 0)
+        {
+            return;
+        }
+
+        // entitlements is under FORCE row level security and the platform is not exempt from it,
+        // so the tenant's own context is set inside this transaction, exactly as the backfill does.
+        await using (var setContext = connection.CreateCommand())
+        {
+            setContext.Transaction = transaction;
+            setContext.CommandText = "select set_config('app.tenant_id', @tid, true)";
+            setContext.Parameters.AddWithValue("@tid", invoice.SubjectTenantId.ToString());
+            await setContext.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        var periodStart = month.Value.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+
+        foreach (var service in services)
+        {
+            // The cycle is the one the shop is on for that service: a yearly subscription buys a
+            // year, not a month. With no subscription row it is monthly, which is what the
+            // platform sells by default.
+            await using var extend = connection.CreateCommand();
+            extend.Transaction = transaction;
+            extend.CommandText = """
+                update entitlements e
+                set period_end = @periodStart::timestamptz
+                                 + case when @cycle = 'yearly' then interval '1 year' else interval '1 month' end,
+                    expires_at = @periodStart::timestamptz
+                                 + case when @cycle = 'yearly' then interval '1 year' else interval '1 month' end
+                                 + make_interval(days => coalesce(e.grace_days, 0)),
+                    state = 'granted',
+                    updated_at = now()
+                where e.tenant_id = @tenant and e.service_code = @service
+                """;
+            extend.Parameters.AddWithValue("@tenant", invoice.SubjectTenantId);
+            extend.Parameters.AddWithValue("@service", service);
+            extend.Parameters.AddWithValue("@periodStart", periodStart);
+            extend.Parameters.AddWithValue("@cycle", await CycleAsync(connection, transaction, invoice.SubjectTenantId, service, cancellationToken));
+            await extend.ExecuteNonQueryAsync(cancellationToken);
+        }
+    }
+
+    /// <summary>The cycle the shop is on for one service: monthly unless a subscription says otherwise.</summary>
+    private static async Task<string> CycleAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid tenantId,
+        string serviceCode,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            select cycle from subscriptions
+            where subject_tenant_id = @tenant and service_code = @service
+            order by created_at desc
+            limit 1
+            """;
+        command.Parameters.AddWithValue("@tenant", tenantId);
+        command.Parameters.AddWithValue("@service", serviceCode);
+        var value = await command.ExecuteScalarAsync(cancellationToken);
+        return value is string cycle ? cycle : SubscriptionCycles.Monthly;
     }
 
     private static InvoiceView ReadInvoice(NpgsqlDataReader reader) =>
