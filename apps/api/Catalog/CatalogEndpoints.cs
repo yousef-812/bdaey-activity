@@ -354,11 +354,21 @@ public static class CatalogEndpoints
     private static async Task<IResult> ServeImageAsync(
         string key,
         IObjectStorage storage,
+        R2Options objectStore,
         CancellationToken cancellationToken)
     {
         if (!ImageKey.IsValid(key))
         {
             return Results.NotFound();
+        }
+
+        // With a public bucket the bytes come from there: the URL is stable for the life of
+        // the image, a cache can keep it, and the response carries no credential. The API
+        // keeps the path so nothing that stored an image URL has to change, and it still
+        // serves the bytes itself when no public host is configured (development).
+        if (!string.IsNullOrWhiteSpace(objectStore.PublicBaseUrl))
+        {
+            return Results.Redirect($"{objectStore.PublicBaseUrl.TrimEnd('/')}/{key}");
         }
 
         var stored = await storage.GetAsync(key, cancellationToken);
