@@ -86,6 +86,20 @@ The production compose file needs these in its env file, and refuses to start wi
 - `BDAEY_PLATFORM_HOST` - the host the platform administration answers on.
 - `BDAEY_KNOWN_PROXIES` - the proxy addresses whose forwarded headers are trusted.
 
+### Scheduled maintenance
+
+The `purge` container runs the maintenance commands on one loop: `expire-orders` every hour,
+and `invoice-run`, `purge`, `overdue` and `price-notices` once a day. They are ordinary
+commands, so any of them can be run by hand in the same container:
+
+    docker compose -f docker-compose.prod.yml run --rm --entrypoint dotnet purge Bdaey.Api.dll invoice-run
+
+`invoice-run` bills the month before the one it is standing in, and the database holds one
+invoice per shop and month. It runs every day rather than only on the first: a first of the
+month the container was down for is billed on its next pass, and a second run of a month
+issues nothing. `--month 2026-11` bills a named month, which is what an operator needs after
+a failure. In development the same loop is available as `docker compose --profile jobs up`.
+
 ### Object storage
 
 Product images go to Cloudflare R2 when `STORAGE__R2__ENDPOINT`, `STORAGE__R2__BUCKET`,

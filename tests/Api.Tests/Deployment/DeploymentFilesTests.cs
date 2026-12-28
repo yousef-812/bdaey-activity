@@ -84,6 +84,24 @@ public sealed class DeploymentFilesTests
     }
 
     [Fact]
+    public void The_Monthly_Invoice_Run_Is_Scheduled_And_Reachable_In_Development()
+    {
+        // The run is a maintenance command, so the compose file is what schedules it. It is
+        // daily and not gated on the first of the month: the command bills the month before
+        // the one it is in, so a missed first day costs nothing and a repeat issues nothing.
+        var purge = ServiceBlock(ReadRepositoryFile("docker-compose.prod.yml"), "purge");
+        Assert.Contains("invoice-run", purge, StringComparison.Ordinal);
+        Assert.Contains("i % 24", purge, StringComparison.Ordinal);
+
+        // The development stack can run the same loop, off by default, and holds the owner
+        // credential the run needs.
+        var jobs = ServiceBlock(ReadRepositoryFile("docker-compose.yml"), "jobs");
+        Assert.Contains("invoice-run", jobs, StringComparison.Ordinal);
+        Assert.Contains("profiles:", jobs, StringComparison.Ordinal);
+        Assert.Contains("ConnectionStrings__Migrations", jobs, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_Backup_And_Restore_Scripts_Exist_And_Refuse_Unsafe_Restores()
     {
         var backup = ReadRepositoryFile("scripts/backup.sh");

@@ -9,10 +9,10 @@ using Xunit;
 namespace Bdaey.Api.Tests.Deployment;
 
 /// <summary>
-/// The two billing jobs are maintenance commands, not hosted services, so a deployment has
-/// to call them: the production compose runs them daily beside the purge. This is those
-/// commands, run the way the container runs them - a Production environment and the owner's
-/// and platform's connection strings - and each has to do its work and only its work.
+/// The billing jobs are maintenance commands, not hosted services, so a deployment has to
+/// call them: the production compose runs them daily beside the purge. This is those commands,
+/// run the way the container runs them - a Production environment and the owner's and
+/// platform's connection strings - and each has to do its work and only its work.
 /// </summary>
 [Collection(TenancyCollection.Name)]
 public sealed class BillingJobsUnderProductionTests : IClassFixture<TenancyFixture>
@@ -68,8 +68,69 @@ public sealed class BillingJobsUnderProductionTests : IClassFixture<TenancyFixtu
         Assert.Contains("Sent 0", second.ToString(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task The_Invoice_Run_Command_Bills_A_Month_Once_And_Says_So()
+    {
+        // A month no other test bills, so the counts below are this command's own.
+        var month = new DateOnly(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1).AddMonths(6);
+
+        var first = new StringWriter();
+        var exit = await MaintenanceCli.TryRunAsync(
+            ["invoice-run", "--month", month.ToString("yyyy-MM")],
+            Configuration(), new ProductionEnvironment(), TextReader.Null, first);
+
+        Assert.Equal(0, exit);
+        Assert.Contains($"for {month:yyyy-MM}", first.ToString(), StringComparison.Ordinal);
+
+        var issued = await InvoicesForMonthAsync(month);
+        Assert.True(issued >= 1, $"expected the command to issue for {month:yyyy-MM}: {first}");
+
+        // The same month again, the way the daily container runs it: it is already invoiced,
+        // so the command says so and writes nothing.
+        var second = new StringWriter();
+        Assert.Equal(
+            0,
+            await MaintenanceCli.TryRunAsync(
+                ["invoice-run", "--month", month.ToString("yyyy-MM")],
+                Configuration(), new ProductionEnvironment(), TextReader.Null, second));
+        Assert.Contains("Invoiced 0 shop(s)", second.ToString(), StringComparison.Ordinal);
+        Assert.Equal(issued, await InvoicesForMonthAsync(month));
+    }
+
+    [Fact]
+    public async Task The_Invoice_Run_Refuses_A_Month_It_Cannot_Read_And_A_Missing_Connection()
+    {
+        var refused = new StringWriter();
+        Assert.Equal(
+            2,
+            await MaintenanceCli.TryRunAsync(
+                ["invoice-run", "--month", "2026-13"],
+                Configuration(), new ProductionEnvironment(), TextReader.Null, refused));
+        Assert.Contains("--month", refused.ToString(), StringComparison.Ordinal);
+
+        // No owner connection means no run at all: the command says which setting is missing
+        // instead of starting the web host or half-running.
+        var unconfigured = new StringWriter();
+        Assert.Equal(
+            2,
+            await MaintenanceCli.TryRunAsync(
+                ["invoice-run"],
+                new ConfigurationBuilder().Build(), new ProductionEnvironment(), TextReader.Null, unconfigured));
+        Assert.Contains("Connection string 'Migrations'", unconfigured.ToString(), StringComparison.Ordinal);
+    }
+
     // ---- helpers ----
 
+    /// <summary>How many invoices exist for one month, across every shop.</summary>
+    private async Task<int> InvoicesForMonthAsync(DateOnly month)
+    {
+        await using var connection = new NpgsqlConnection(_fixture.OwnerConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "select count(*)::int from invoices where period_month = @month";
+        command.Parameters.AddWithValue("@month", month);
+        return (int)(await command.ExecuteScalarAsync())!;
+    }
     private IConfiguration Configuration() =>
         new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
