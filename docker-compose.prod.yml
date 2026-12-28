@@ -80,7 +80,23 @@ services:
     entrypoint:
       - /bin/sh
       - -c
-      - 'while true; do for attempt in 1 2 3 4 5; do /scripts/backup.sh /backups && break; echo backup failed, retrying in 5 minutes >&2; sleep 300; done; find /backups -maxdepth 1 -type f \( -name "bdaey-*.dump" -o -name "bdaey-roles-*.sql" -o -name "bdaey-images-*.tar.gz" -o -name "bdaey-*.part" \) -mtime +$${BACKUP_KEEP_DAYS} -delete; sleep 86400; done'
+      # Retention runs only after a backup that succeeded. A run that fails — a wrong
+      # password, a full volume, the row level security guard refusing the role — keeps
+      # every file it already has and retries in five minutes, so a broken backup can never
+      # prune its way to no backups at all while the container still looks healthy.
+      - 'while true; do if /scripts/backup.sh /backups; then find /backups -maxdepth 1 -type f \( -name "bdaey-*.dump" -o -name "bdaey-roles-*.sql" -o -name "bdaey-images-*.tar.gz" -o -name "bdaey-*.part" \) -mtime +$${BACKUP_KEEP_DAYS} -delete; sleep 86400; else echo "backup failed: keeping every existing backup, retrying in 5 minutes" >&2; sleep 300; fi; done'
+    # The health of this container is whether backups are actually being written, not
+    # whether the process is alive. backup.sh writes .backup-status on every run, so a
+    # stale timestamp or a failure count above zero marks the container unhealthy and shows
+    # up in `docker compose ps` instead of failing silently for a fortnight.
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - '[ -f /backups/.backup-status ] && . /backups/.backup-status && [ "$${consecutive_failures:-1}" = "0" ] && [ $$(( $$(date +%s) - $${last_success_epoch:-0} )) -lt 172800 ]'
+      interval: 1h
+      timeout: 10s
+      retries: 3
+      start_period: 1h
     volumes:
       - ./scripts:/scripts:ro
       - backups:/backups

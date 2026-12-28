@@ -2,18 +2,31 @@
 # Restores a backup into a database that must be empty.
 #
 #   PGHOST=... PGUSER=bdaey_owner PGPASSWORD=... PGDATABASE=bdaey_restored \
-#     scripts/restore.sh /var/backups/bdaey/bdaey-20260101T000000Z.dump
+#     scripts/restore.sh /var/backups/bdaey/bdaey-20260101T000000Z-ab12.dump
+#
+#   ... scripts/restore.sh --images /var/backups/bdaey/bdaey-images-20260101T000000Z-ab12.tar.gz <dump>
 #
 # It refuses a target that already has tables: a restore on top of live data would either
 # fail halfway or merge two databases, and neither is recoverable. Create the database
 # first (createdb), then restore into it.
+#
+# The images are files in a volume, not rows in the dump, so they are restored only when
+# their archive is named with --images and STORAGE_DIR points at the mount. Without that,
+# the run says so at the end: a restore that quietly leaves the images behind is a shop
+# whose products have no pictures.
 set -euo pipefail
 
 : "${PGHOST:?PGHOST is required}"
 : "${PGUSER:?PGUSER is required}"
 : "${PGDATABASE:?PGDATABASE is required}"
 
-dump="${1:?usage: restore.sh <dump file>}"
+images_archive=""
+if [ "${1:-}" = "--images" ]; then
+  images_archive="${2:?usage: restore.sh [--images <archive>] <dump file>}"
+  shift 2
+fi
+
+dump="${1:?usage: restore.sh [--images <archive>] <dump file>}"
 
 if [ ! -f "$dump" ]; then
   echo "No such dump: $dump" >&2
@@ -40,9 +53,30 @@ fi
 # That needs a superuser, and the roles from 01-roles.sh must already exist.
 pg_restore --exit-on-error --dbname "$PGDATABASE" "$dump"
 
-# The images are not in the dump: they are files in a volume, and backup.sh archives that
-# volume beside it. Restore the archive into the same volume the api mounts:
-#
-#   docker run --rm -v <storage volume>:/data -v <backup dir>:/backup alpine:3 \
-#     sh -c 'tar -xzf /backup/bdaey-images-<stamp>.tar.gz -C /data'
+# The images, when the operator named their archive and the mount is there. The archive is
+# extracted in place, so a wrong STORAGE_DIR writes into the wrong directory: it is checked
+# before anything is unpacked.
+images_restored="no"
+if [ -n "$images_archive" ]; then
+  if [ ! -f "$images_archive" ]; then
+    echo "No such image archive: $images_archive" >&2
+    exit 5
+  fi
+
+  storage_dir="${STORAGE_DIR:-}"
+  if [ -z "$storage_dir" ] || [ ! -d "$storage_dir" ]; then
+    echo "STORAGE_DIR is not set or does not exist: the images in $images_archive were NOT restored." >&2
+    exit 6
+  fi
+
+  tar -xzf "$images_archive" -C "$storage_dir"
+  images_restored="yes"
+fi
+
 echo "Restored $dump into $PGDATABASE."
+if [ "$images_restored" = "yes" ]; then
+  echo "Restored the product images from $images_archive into $STORAGE_DIR."
+else
+  echo "The product images were NOT restored: the dump carries the database only." >&2
+  echo "Run again with --images <archive> and STORAGE_DIR set to the volume the api mounts." >&2
+fi

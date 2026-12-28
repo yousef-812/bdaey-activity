@@ -236,9 +236,9 @@ jobs:
           done
           listing=$($compose run --rm --entrypoint sh backup -c 'ls -1 /backups')
           echo "$listing"
-          echo "$listing" | grep -qE '^bdaey-[0-9]{8}T[0-9]{6}Z\.dump$'
-          echo "$listing" | grep -qE '^bdaey-roles-[0-9]{8}T[0-9]{6}Z\.sql$'
-          echo "$listing" | grep -qE '^bdaey-images-[0-9]{8}T[0-9]{6}Z\.tar\.gz$'
+          echo "$listing" | grep -qE '^bdaey-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{4}\.dump$'
+          echo "$listing" | grep -qE '^bdaey-roles-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{4}\.sql$'
+          echo "$listing" | grep -qE '^bdaey-images-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{4}\.tar\.gz$'
       - name: Tear down
         if: always()
         run: docker compose --env-file "$RUNNER_TEMP/prod.env" -f docker-compose.prod.yml down -v
