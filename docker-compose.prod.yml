@@ -92,7 +92,7 @@ services:
     healthcheck:
       test:
         - CMD-SHELL
-        - '[ -f /backups/.backup-status ] && . /backups/.backup-status && [ "$${consecutive_failures:-1}" = "0" ] && [ $$(( $$(date +%s) - $${last_success_epoch:-0} )) -lt 172800 ]'
+        - '[ -f /backups/.backup-status ] && . /backups/.backup-status && [ "$${consecutive_failures:-1}" = "0" ] && [ "$${complete:-database-only}" = "full" ] && [ $$(( $$(date +%s) - $${last_success_epoch:-0} )) -lt 172800 ]'
       interval: 1h
       timeout: 10s
       retries: 3

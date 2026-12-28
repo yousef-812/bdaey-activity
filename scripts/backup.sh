@@ -8,10 +8,12 @@
 # The connection comes from the standard libpq variables, so this works against a compose
 # service, a managed database, or a local one without changing the script.
 #
-# Every run writes .backup-status beside the artefacts: when a backup last completed, and
-# how many runs have failed since. That file is what tells an operator, or a container
-# healthcheck, that backups have stopped working; a container that fails every night looks
-# exactly like a healthy one otherwise.
+# Every run writes .backup-status beside the artefacts: when a backup last completed, how
+# many runs have failed since, and what the last run carried (complete=full, or
+# complete=database-only when the images could not be archived). That file is what tells an
+# operator, or a container healthcheck, that backups have stopped working, or have quietly
+# stopped carrying everything; a container that fails every night looks exactly like a
+# healthy one otherwise.
 set -euo pipefail
 
 : "${PGHOST:?PGHOST is required}"
@@ -36,8 +38,8 @@ if [ -f "$status_file" ]; then
 fi
 
 write_status() {
-  printf 'last_success=%s\nlast_success_epoch=%s\nconsecutive_failures=%s\n' \
-    "$1" "$2" "$3" > "$status_file.part"
+  printf 'last_success=%s\nlast_success_epoch=%s\nconsecutive_failures=%s\ncomplete=%s\n' \
+    "$1" "$2" "$3" "$4" > "$status_file.part"
   mv "$status_file.part" "$status_file"
 }
 
@@ -45,7 +47,7 @@ write_status() {
 # moves whether the dump was refused, interrupted, or died half way.
 on_error() {
   local code=$?
-  write_status "$last_success" "$last_success_epoch" "$((failures + 1))" || true
+  write_status "$last_success" "$last_success_epoch" "$((failures + 1))" incomplete || true
   exit "$code"
 }
 trap on_error ERR
@@ -57,9 +59,16 @@ fail_with() {
   local code=$1
   shift
   echo "$*" >&2
-  write_status "$last_success" "$last_success_epoch" "$((failures + 1))" || true
+  write_status "$last_success" "$last_success_epoch" "$((failures + 1))" incomplete || true
   exit "$code"
 }
+
+# A wrong password, a host that is down and a missing database all fail here first. They used
+# to fall through to the bypass check below and come back as "this role cannot see rows",
+# which sends an operator to the wrong fix on the night it matters.
+if ! probe="$(psql --no-psqlrc --tuples-only --no-align --command 'select 1' 2>&1)"; then
+  fail_with 3 "Cannot reach database $PGDATABASE on ${PGHOST:-localhost} as $PGUSER: $probe"
+fi
 
 # FORCE row level security applies to the table owner too, so a dump taken as bdaey_owner
 # succeeds and silently carries no tenant rows: the backup looks fine and the restore is
@@ -67,7 +76,7 @@ fail_with() {
 # (01-roles.sh creates it, with SELECT and nothing else).
 if [ "$(psql --no-psqlrc --tuples-only --no-align --command \
   'select rolsuper or rolbypassrls from pg_roles where rolname = current_user')" != "t" ]; then
-  fail_with 4 "Refusing to back up as $PGUSER: this role cannot see rows under row level security. Connect as bdaey_backup, which 01-roles.sh creates."
+  fail_with 4 "Refusing to back up as $PGUSER: this role connected, but cannot see rows under row level security. Connect as bdaey_backup, which 01-roles.sh creates."
 fi
 
 # A stamp to the second collided when two runs started in the same second, and the second
@@ -134,7 +143,13 @@ elif [ -n "$storage_volume" ] && command -v docker >/dev/null 2>&1; then
   mv "$images.part" "$images"
   printf '%s\n' "$images"
 else
-  printf '%s\n' "Neither STORAGE_DIR nor a usable STORAGE_VOLUME is set: product images are NOT in this backup." >&2
+  # A dump without the images is not a backup an operator can restore from, so it must not
+  # look like one. The failure count stays where it was (this is a misconfiguration, not a
+  # run that failed on its own), the status file says what this run actually carries, and
+  # the run fails so the container retries and never prunes on a database-only run.
+  echo "Neither STORAGE_DIR nor a usable STORAGE_VOLUME is set: this run carries the database only, NOT the product images. Refusing to record it as a complete backup." >&2
+  write_status "$last_success" "$last_success_epoch" "$failures" database-only
+  exit 7
 fi
 
 # The database and the roles are complete now, so they take their real names.
@@ -143,7 +158,7 @@ mv "$roles.part" "$roles"
 
 # Only now is this a backup: the status file says so, and the failure count goes back to
 # zero. A reader that finds this file stale knows the last good backup is older than it.
-write_status "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(date -u +%s)" 0
+write_status "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(date -u +%s)" 0 full
 trap - ERR
 
 printf '%s\n' "$database"

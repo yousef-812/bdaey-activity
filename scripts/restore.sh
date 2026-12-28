@@ -10,6 +10,19 @@
 # fail halfway or merge two databases, and neither is recoverable. Create the database
 # first (createdb), then restore into it.
 #
+# The order matters, and this is the whole of it:
+#
+#   1. create the roles and give them their passwords: run docker/postgres/init/01-roles.sh
+#      with BDAEY_OWNER_PASSWORD, BDAEY_APP_PASSWORD, BDAEY_PLATFORM_PASSWORD and
+#      BDAEY_BACKUP_PASSWORD from the deployment secrets
+#   2. restore the database with this script
+#   3. restore the images with --images and STORAGE_DIR
+#   4. start the stack and let the api answer /ready
+#
+# Step 1 is not optional and the roles artefact cannot replace it: it is written with
+# --no-role-passwords, so a cluster restored from that file alone has every role and no
+# password on any of them, and nothing can log in.
+#
 # The images are files in a volume, not rows in the dump, so they are restored only when
 # their archive is named with --images and STORAGE_DIR points at the mount. Without that,
 # the run says so at the end: a restore that quietly leaves the images behind is a shop
@@ -46,6 +59,21 @@ if [ "$(psql --no-psqlrc --tuples-only --no-align --command 'select rolsuper fro
   echo "Refusing to restore: ownership is restored too, so this must run as a superuser." >&2
   echo "Connect as postgres (or another superuser) after 01-roles.sh has created the roles." >&2
   exit 4
+fi
+
+# Every role the dump names must exist before it is restored, or pg_restore fails partway
+# through with an owner that does not exist and leaves a half-restored database behind. The
+# check names what is missing and the step that creates it, rather than letting an operator
+# discover it in the middle of a restore.
+missing_roles="$(psql --no-psqlrc --tuples-only --no-align --command \
+  "select coalesce(string_agg(r.rolname, ', ' order by r.rolname), '') from (values ('bdaey_owner'), ('bdaey_app'), ('bdaey_platform'), ('bdaey_backup')) as r(rolname) where not exists (select 1 from pg_roles where rolname = r.rolname)")"
+
+if [ -n "$missing_roles" ]; then
+  echo "Refusing to restore: these roles do not exist: $missing_roles" >&2
+  echo "Create them first, with their passwords from the deployment secrets:" >&2
+  echo "  BDAEY_OWNER_PASSWORD=... BDAEY_APP_PASSWORD=... BDAEY_PLATFORM_PASSWORD=... BDAEY_BACKUP_PASSWORD=... bash docker/postgres/init/01-roles.sh" >&2
+  echo "The roles artefact in the backup is written without passwords, so it cannot stand in for that step." >&2
+  exit 7
 fi
 
 # Ownership and privileges are both restored: a table whose owner is wrong cannot be

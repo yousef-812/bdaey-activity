@@ -110,16 +110,54 @@ jobs:
           fi
           echo "Refused, as it should."
 
+      - name: A backup that carried no images is not recorded as complete
+        run: |
+          set -euo pipefail
+          if PGUSER=bdaey_backup PGPASSWORD=backup_test PGDATABASE=bdaey \
+            scripts/backup.sh "$RUNNER_TEMP/database-only" >/dev/null 2>&1; then
+            echo "::error::a backup with no images reported success"
+            exit 1
+          fi
+          grep -qx 'complete=database-only' "$RUNNER_TEMP/database-only/.backup-status"
+          echo "Refused, and the status file says database-only."
+
+      - name: A wrong password is reported as a connection failure
+        run: |
+          set -euo pipefail
+          set +e
+          message=$(PGUSER=bdaey_backup PGPASSWORD=not-the-password PGDATABASE=bdaey \
+            scripts/backup.sh "$RUNNER_TEMP/wrong-password" 2>&1)
+          code=$?
+          set -e
+          if [ "$code" -ne 3 ]; then
+            echo "::error::a wrong password exited $code, not 3"
+            exit 1
+          fi
+          case "$message" in
+            *"Cannot reach database"*) echo "Named as a connection failure." ;;
+            *) echo "::error::the failure was not named as a connection problem: $message"; exit 1 ;;
+          esac
+
       - name: Backup
         run: |
           set -euo pipefail
-          PGUSER=bdaey_backup PGPASSWORD=backup_test PGDATABASE=bdaey scripts/backup.sh "$RUNNER_TEMP/backup" | tee "$RUNNER_TEMP/backup-files"
+          mkdir -p "$RUNNER_TEMP/storage"
+          echo "a product image" > "$RUNNER_TEMP/storage/product.jpg"
+          STORAGE_DIR="$RUNNER_TEMP/storage" \
+            PGUSER=bdaey_backup PGPASSWORD=backup_test PGDATABASE=bdaey \
+            scripts/backup.sh "$RUNNER_TEMP/backup" | tee "$RUNNER_TEMP/backup-files"
+          grep -qx 'complete=full' "$RUNNER_TEMP/backup/.backup-status"
 
       - name: Restore into an empty database
         run: |
           set -euo pipefail
           createdb bdaey_restored
-          PGDATABASE=bdaey_restored scripts/restore.sh "$(head -1 "$RUNNER_TEMP/backup-files")"
+          mkdir -p "$RUNNER_TEMP/restored-storage"
+          STORAGE_DIR="$RUNNER_TEMP/restored-storage" \
+            PGDATABASE=bdaey_restored scripts/restore.sh \
+            --images "$(sed -n '3p' "$RUNNER_TEMP/backup-files")" \
+            "$(head -1 "$RUNNER_TEMP/backup-files")"
+          test -f "$RUNNER_TEMP/restored-storage/product.jpg"
 
       - name: The restored database matches
         run: |
