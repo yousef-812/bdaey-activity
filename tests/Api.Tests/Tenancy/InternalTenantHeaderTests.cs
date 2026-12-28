@@ -1,5 +1,6 @@
 using System.Net;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace Bdaey.Api.Tests.Tenancy;
@@ -65,12 +66,12 @@ public sealed class InternalTenantHeaderTests : IClassFixture<TenancyApiFactory>
     [InlineData("four")]
     public void A_Token_Shorter_Than_Thirty_Two_Bytes_Is_Refused(string token)
     {
-        var configuration = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+        var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["BDAEY_INTERNAL_TOKEN"] = token })
             .Build();
 
         var refused = Assert.Throws<InvalidOperationException>(
-            () => Bdaey.Api.Tenancy.InternalTenantHeader.ResolveToken(configuration, isDevelopment: false));
+            () => { _ = Bdaey.Api.Tenancy.InternalTenantHeader.ResolveToken(configuration, isDevelopment: false); });
 
         Assert.Contains("at least 32", refused.Message, StringComparison.Ordinal);
     }
@@ -78,7 +79,7 @@ public sealed class InternalTenantHeaderTests : IClassFixture<TenancyApiFactory>
     [Fact]
     public void The_Published_Development_Token_Is_Refused_Outside_Development()
     {
-        var configuration = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+        var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["BDAEY_INTERNAL_TOKEN"] = Bdaey.Api.Tenancy.InternalTenantHeader.DevelopmentDefault,
@@ -86,16 +87,16 @@ public sealed class InternalTenantHeaderTests : IClassFixture<TenancyApiFactory>
             .Build();
 
         Assert.Throws<InvalidOperationException>(
-            () => Bdaey.Api.Tenancy.InternalTenantHeader.ResolveToken(configuration, isDevelopment: false));
+            () => { _ = Bdaey.Api.Tenancy.InternalTenantHeader.ResolveToken(configuration, isDevelopment: false); });
     }
 
     [Fact]
     public void A_Missing_Token_Is_Refused_Outside_Development()
     {
-        var configuration = new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build();
+        var configuration = new ConfigurationBuilder().Build();
 
         Assert.Throws<InvalidOperationException>(
-            () => Bdaey.Api.Tenancy.InternalTenantHeader.ResolveToken(configuration, isDevelopment: false));
+            () => { _ = Bdaey.Api.Tenancy.InternalTenantHeader.ResolveToken(configuration, isDevelopment: false); });
     }
 
     [Fact]

@@ -357,7 +357,17 @@ jobs:
       - name: The storefront renders a seeded shop through the edge
         run: |
           set -uo pipefail
-          page=$(curl -s -m 20 -H 'Host: acme.localhost' http://127.0.0.1/shop || true)
+          # The web container renders the first page on demand, so it can still be starting
+          # when the API is already healthy: retry until it answers or the deadline passes.
+          deadline=$((SECONDS + 120))
+          page=""
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            page=$(curl -s -m 20 -H 'Host: acme.localhost' http://127.0.0.1/shop || true)
+            if printf '%s' "$page" | grep -q 'Acme'; then
+              break
+            fi
+            sleep 5
+          done
           printf '%s' "$page" | head -c 400
           echo
           if ! printf '%s' "$page" | grep -q 'Acme'; then
