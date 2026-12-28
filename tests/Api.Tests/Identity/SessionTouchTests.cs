@@ -52,6 +52,12 @@ public sealed class SessionTouchTests : IClassFixture<TenancyApiFactory>
             var page = await owner.GetAsync("/api/branches");
             Assert.Equal(HttpStatusCode.OK, page.StatusCode);
             Assert.Contains(name, await page.Content.ReadAsStringAsync());
+
+            // And the transaction the touch rolled back inside was left usable: the next
+            // write on the same session works too, so the savepoint did not poison anything.
+            var second = "After " + Guid.NewGuid().ToString("N")[..8];
+            var again = await owner.PostJsonAsync("/api/branches", new { name = second, isOnline = false });
+            Assert.Equal(HttpStatusCode.Created, again.StatusCode);
         }
         finally
         {

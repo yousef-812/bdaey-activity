@@ -293,10 +293,13 @@ Anything that needs the owner's word is listed as an open question.
 - **The session touch runs in a transaction of its own** (`TenantDb.InTenantWriteOfItsOwnAsync`),
   so a touch that loses a race or times out cannot leave the request's transaction aborted,
   which is what used to turn the business write behind it into a 500.
-- **Known trap, not hit today: forcing its own transaction also forces its own connection.**
-  The touch runs during authentication, before the endpoint takes the request's connection, so
-  a request never needs two at once. A caller that invoked this from inside a request would,
-  and with an application pool of one connection it would wait for a connection only that
-  request could release. If that caller ever appears, the fix is a savepoint on the request's
-  connection rather than a second connection. Recorded here so the next reader does not have
-  to rediscover it.
+- **`TenantMiddleware` runs before authentication and has already opened the request's
+  connection and begun its transaction**, so anything in the authentication path that needs a
+  transaction of its own would need a second connection. The session touch therefore runs in a
+  savepoint on the request's transaction: a failed touch rolls back to the savepoint, the
+  request's transaction stays usable, and no second connection is taken. This was a real
+  defect before the savepoint, and a silent one - with the application pool held to one
+  connection the touch waited the full pool timeout and was swallowed by its own catch, so
+  `last_seen_at` simply stopped moving while every request still answered normally. The
+  pool-of-one test in `SessionTouchTests` is what exposed it. The own-transaction path is kept
+  only for a caller with no request transaction.
