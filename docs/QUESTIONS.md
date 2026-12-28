@@ -287,3 +287,16 @@ Anything that needs the owner's word is listed as an open question.
   Whatever the destination, the dumps should be encrypted before they leave: they carry every
   shop's rows and the roles' grants, so an unencrypted copy in a bucket is a copy that
   anyone who can read that bucket can restore.
+
+## Session bookkeeping and the connection pool
+
+- **The session touch runs in a transaction of its own** (`TenantDb.InTenantWriteOfItsOwnAsync`),
+  so a touch that loses a race or times out cannot leave the request's transaction aborted,
+  which is what used to turn the business write behind it into a 500.
+- **Known trap, not hit today: forcing its own transaction also forces its own connection.**
+  The touch runs during authentication, before the endpoint takes the request's connection, so
+  a request never needs two at once. A caller that invoked this from inside a request would,
+  and with an application pool of one connection it would wait for a connection only that
+  request could release. If that caller ever appears, the fix is a savepoint on the request's
+  connection rather than a second connection. Recorded here so the next reader does not have
+  to rediscover it.

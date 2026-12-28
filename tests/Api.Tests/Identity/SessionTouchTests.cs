@@ -1,5 +1,8 @@
 using System.Net;
 using Bdaey.Api.Tests.Tenancy;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Hosting;
 using Npgsql;
 using Xunit;
 
@@ -54,6 +57,59 @@ public sealed class SessionTouchTests : IClassFixture<TenancyApiFactory>
         {
             await ExecAsync("drop trigger if exists sessions_touch_fails on sessions");
             await ExecAsync("drop function if exists fail_session_touch()");
+        }
+    }
+
+    [Fact]
+    public async Task A_Touch_Works_When_The_Application_Pool_Has_One_Connection()
+    {
+        // One connection for the whole application. If the touch took a second one while a
+        // request held the first, this request would wait for it until the pool timed out.
+        // The touch runs during authentication, before the endpoint opens the request's
+        // connection, so it has to take the one connection in turn and give it back.
+        using var factory = new OneConnectionFactory(_fixture);
+        var owner = AuthTestClient.Create(factory, TenancyFixture.HostA);
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await owner.LoginAsync(TenancyFixture.AcmeOwnerEmail, TenancyFixture.Password)).StatusCode);
+
+        await ExecAsync("update sessions set last_seen_at = now() - interval '1 hour'");
+
+        var name = "Pool " + Guid.NewGuid().ToString("N")[..8];
+        var created = await owner.PostJsonAsync("/api/branches", new { name, isOnline = false });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        // And the touch really ran: the session that made the request moved its timestamp.
+        await using var connection = new NpgsqlConnection(_fixture.OwnerConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            "select count(*) from sessions where tenant_id = @tenant and last_seen_at > now() - interval '5 minutes'";
+        command.Parameters.AddWithValue("@tenant", TenancyFixture.TenantA);
+        Assert.True((long)(await command.ExecuteScalarAsync())! >= 1);
+    }
+
+    /// <summary>The same host, with the application's connection pool held to one connection.</summary>
+    private sealed class OneConnectionFactory : WebApplicationFactory<Program>
+    {
+        private readonly TenancyFixture _fixture;
+
+        public OneConnectionFactory(TenancyFixture fixture) => _fixture = fixture;
+
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            builder.UseEnvironment(Environments.Development);
+            builder.UseSetting("BDAEY_CSRF_KEY", "test-csrf-key-with-at-least-32-bytes-of-material");
+            builder.UseSetting("BDAEY_SEED_DEV", "0");
+            builder.UseSetting(
+                "ConnectionStrings:App",
+                new NpgsqlConnectionStringBuilder(_fixture.AppConnectionString) { MaxPoolSize = 1 }.ConnectionString);
+            builder.UseSetting("ConnectionStrings:Migrations", _fixture.OwnerConnectionString);
+            builder.UseSetting("ConnectionStrings:Platform", _fixture.PlatformConnectionString);
+            builder.UseSetting("BDAEY_PLATFORM_HOST", "admin.localhost");
+            builder.UseSetting("BDAEY_SECRETS_KEY", "test-secrets-key-with-at-least-32-bytes-of-material");
+            builder.UseSetting("Platform:TotpRateLimitPer5Minutes", "1000");
+            builder.UseSetting("Storefront:OrderRateLimitPer10Minutes", "1000");
         }
     }
 

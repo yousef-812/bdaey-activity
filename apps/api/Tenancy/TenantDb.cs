@@ -71,6 +71,14 @@ public sealed class TenantDb
     /// <summary>
     /// Runs bookkeeping in a transaction of its own, never the request's. A touch that loses
     /// a race, times out, or hits any other error rolls back this transaction alone: the
+    ///
+    /// The cost, and the constraint that comes with it: forcing its own transaction also
+    /// forces its own connection, because a transaction belongs to a connection. Nothing calls
+    /// this while the request holds one - the session touch runs during authentication, before
+    /// the endpoint opens the request's - and with an application pool of one connection a
+    /// call from inside a request would wait for a connection only that request could release,
+    /// then time out. If a caller ever needs this mid-request, run the work in a savepoint on
+    /// the request's connection instead: it rolls back alone and takes no second connection.
     /// request's transaction is still usable, so bookkeeping cannot fail the request.
     /// </summary>
     public Task<T> InTenantWriteOfItsOwnAsync<T>(
