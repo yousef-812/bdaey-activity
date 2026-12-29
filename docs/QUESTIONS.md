@@ -217,9 +217,17 @@ Anything that needs the owner's word is listed as an open question.
   side of it). Nothing expires a key. Expiring one means a retry older than the window posts
   the goods twice, so if the receipts table ever grows enough to matter, the window is his to
   choose and the code keeps doing the safe thing until he does.
-- **Expired reservations are not swept.** `expires_at` is recorded and honoured by nothing
-  yet: a hold that expires stays counted as reserved until it is released or consumed. The
-  expiry job belongs with the POS station, where the timeout has a meaning.
+- **Expired reservations are swept by a command, not by the request path.** `expire-reservations`
+  releases every hold whose `expires_at` has passed and whose status is still `held`, and lowers
+  the reserved count by that hold's quantity. It runs hourly in the production compose beside
+  `expire-orders`. A reservation that was consumed or released is left alone, and the release is
+  the same conditional one the API's own release endpoint makes, so two sweeps cannot take the
+  same hold off twice.
+- **The boundary is `expires_at <= now`**: the moment a hold expires it is over. The order expiry
+  job uses `< now` for the same idea, so the two differ by one instant. That is a difference worth
+  noticing rather than copying: if the order job is ever touched, the two should agree.
+- **Reserved is not on-hand, so a sweep writes no movement.** The movement ledger explains what is
+  on the shelf; a hold never put anything on it, and releasing one does not take anything off.
 
 
 ## Readiness probe covers the application database only (not done, by decision)
