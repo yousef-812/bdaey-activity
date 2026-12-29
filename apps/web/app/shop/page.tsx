@@ -1,4 +1,5 @@
 import { fetchStore } from '@/lib/api';
+import { formatPrice } from '@/lib/money';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,7 +52,7 @@ export default async function ShopPage() {
             {section.products.map((product) => (
               <li key={product.id}>
                 <a href={`/shop/${product.slug}`}>{product.nameAr}</a>
-                <span>{product.price}</span>
+                <span>{formatPrice(product.price)}</span>
                 {product.available ? null : <span>غير متوفر</span>}
               </li>
             ))}

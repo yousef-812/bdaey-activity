@@ -109,3 +109,197 @@ section li span + span {
   color: var(--muted);
   font-size: 0.9rem;
 }
+
+/* A product page: the picture, then the name and the price, then the thing a buyer came to
+   press. One column on a phone, picture and details side by side when there is room. */
+.crumbs {
+  margin: 0 0 1rem;
+  font-size: 0.95rem;
+}
+
+.product-cover {
+  width: 100%;
+  height: auto;
+  border-radius: 0.5rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.product-name-en {
+  margin-block-start: 0.15rem;
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+
+.product-from {
+  margin-block-start: 0.5rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.buy {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-block-start: 1.5rem;
+  padding: 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.buy-price {
+  margin: 0;
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.buy-compare {
+  margin-inline-start: 0.75rem;
+  color: var(--muted);
+  font-size: 1rem;
+  text-decoration: line-through;
+}
+
+/* An option is a set of buttons, not a select: on a phone a row of values is one tap, and it
+   shows every value the shop has rather than hiding them behind a menu. */
+.buy-option {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.buy-option legend {
+  padding: 0;
+  margin-block-end: 0.5rem;
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.buy-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.chip {
+  min-height: 2.75rem;
+  padding: 0.4rem 0.9rem;
+  font: inherit;
+  color: var(--ink);
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+.chip-on {
+  color: var(--surface);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.buy-quantity {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.buy-quantity button {
+  width: 2.75rem;
+  height: 2.75rem;
+  font: inherit;
+  font-size: 1.25rem;
+  color: var(--ink);
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+.buy-quantity span {
+  min-width: 2rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.buy-add {
+  min-height: 3rem;
+  padding: 0.75rem 1.25rem;
+  font: inherit;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--surface);
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+.buy-add:disabled,
+.buy-quantity button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.buy-added {
+  margin: 0;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.product-description p {
+  color: var(--ink);
+  white-space: pre-line;
+}
+
+.product-gallery {
+  list-style: none;
+  margin: 1.5rem 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 0.75rem;
+}
+
+.product-gallery img {
+  width: 100%;
+  height: auto;
+  border-radius: 0.5rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+/* From a tablet up, the picture sits beside the details instead of above them. */
+@media (min-width: 48rem) {
+  /* Only a product with a picture gets two columns. Without one the details would sit in the
+     second column and leave an empty half beside them, which reads as a broken page. */
+  .product-with-cover {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 2rem;
+    align-items: start;
+  }
+
+  .product .crumbs {
+    grid-column: 1 / -1;
+  }
+
+  .product-cover {
+    grid-column: 1;
+    grid-row: 2 / span 4;
+  }
+
+  .product h1,
+  .product-name-en,
+  .product-from,
+  .product .buy,
+  .product-description,
+  .product-gallery {
+    grid-column: 2;
+  }
+
+  .product h1 {
+    grid-row: 2;
+  }
+}
