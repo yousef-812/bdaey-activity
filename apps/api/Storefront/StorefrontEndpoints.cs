@@ -201,9 +201,28 @@ public static class StorefrontEndpoints
     private static async Task<IResult> PutFaceAsync(
         HttpContext context,
         StoreFaceStore store,
-        StoreFaceInput request,
-        CancellationToken ct) =>
-        Respond(await store.WriteAsync(request, CurrentUserId(context), ct));
+        JsonElement request,
+        CancellationToken ct)
+    {
+        // Bound here rather than by the framework so a body that breaks the shape is a 400 with
+        // the reason in it, instead of a 500 from the serializer.
+        StoreFaceInput? input;
+        try
+        {
+            input = request.Deserialize<StoreFaceInput>(Json);
+        }
+        catch (JsonException error)
+        {
+            return Results.BadRequest(new { error = error.Message });
+        }
+
+        if (input is null)
+        {
+            return Results.BadRequest(new { error = "a settings document is required" });
+        }
+
+        return Respond(await store.WriteAsync(input, CurrentUserId(context), ct));
+    }
 
     private static async Task<IResult> ReplaceSectionsAsync(
         HttpContext context,
