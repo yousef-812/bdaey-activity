@@ -210,6 +210,14 @@ public static class DevSeedRunner
             PasswordSettingName);
     }
 
+    /// <summary>
+    /// The seed text itself. A test reads it to hold the rules the text has to satisfy, and one of
+    /// them has teeth: this text goes through EF's ExecuteSqlRaw, which treats it as a format
+    /// string, so a literal brace pair anywhere in it throws at startup and takes the migration
+    /// container down with it.
+    /// </summary>
+    public static string SeedSql() => ReadSeedSql();
+
     private static string ReadSeedSql()
     {
         using var stream = typeof(DevSeedRunner).Assembly.GetManifestResourceStream(SeedResourceName)
