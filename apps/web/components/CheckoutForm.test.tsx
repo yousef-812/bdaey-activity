@@ -128,4 +128,36 @@ describe('CheckoutForm', () => {
     await waitFor(() => expect(screen.getByText('900 ج.م')).toBeTruthy());
     expect(screen.queryByLabelText('استلام من الفرع')).toBeNull();
   });
+
+  it('takes the order as pickup when the shop has no shipping zones', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ ...quote, shippingFee: 0, total: 900 }) })
+      .mockResolvedValueOnce({ ok: true, status: 201, json: async () => ({ ...placed, total: 900 }) });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<CheckoutForm zones={[]} profile={profile} />);
+
+    await waitFor(() => expect(screen.getByText(/التوصيل غير متاح بعد/)).toBeTruthy());
+    expect(screen.queryByLabelText('المحافظة')).toBeNull();
+    expect(screen.queryByLabelText('العنوان')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('الاسم'), { target: { value: 'يوسف' } });
+    fireEvent.change(screen.getByLabelText('الهاتف'), { target: { value: '01000000000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'إتمام الطلب' }));
+
+    await waitFor(() => expect(screen.getByText('ACM-1001')).toBeTruthy());
+    const sent = JSON.parse(fetchMock.mock.calls[1][1].body);
+    expect(sent.fulfilment).toBe('pickup');
+    expect(sent.address).toBeNull();
+  });
+
+  it('says the shop is not taking orders when it delivers nowhere and has no pickup', async () => {
+    render(<CheckoutForm zones={[]} profile={{ ...profile, pickupEnabled: false, whatsapp: '01000000000' }} />);
+
+    await waitFor(() => expect(screen.getByText(/لا يستقبل طلبات الآن/)).toBeTruthy());
+    expect(screen.queryByRole('button', { name: 'إتمام الطلب' })).toBeNull();
+    const link = screen.getByRole('link', { name: '01000000000' }) as HTMLAnchorElement;
+    expect(link.href).toContain('wa.me/01000000000');
+  });
 });

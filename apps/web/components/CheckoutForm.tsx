@@ -46,7 +46,13 @@ export function CheckoutForm({ zones, profile }: { zones: Zone[]; profile: Store
   const [governorate, setGovernorate] = useState(zones[0]?.governorate ?? '');
   const [street, setStreet] = useState('');
   const [note, setNote] = useState('');
-  const [fulfilment, setFulfilment] = useState<'delivery' | 'pickup'>('delivery');
+  // A shop with no shipping zones cannot deliver yet: the form starts on pickup when the shop
+  // takes it, because the alternative is an empty governorate picker and a submit that cannot
+  // succeed.
+  const deliveryAvailable = zones.length > 0;
+  const [fulfilment, setFulfilment] = useState<'delivery' | 'pickup'>(
+    deliveryAvailable ? 'delivery' : 'pickup',
+  );
   const [payment, setPayment] = useState<string>(PAYMENT_COD);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [busy, setBusy] = useState(false);
@@ -170,6 +176,27 @@ export function CheckoutForm({ zones, profile }: { zones: Zone[]; profile: Store
     );
   }
 
+  // Neither delivery nor pickup: the shop is not taking orders, and the screen says so and
+  // leaves a way to reach it rather than a form that cannot be sent.
+  if (!deliveryAvailable && !profile.pickupEnabled) {
+    return (
+      <div className="cart-empty" role="status">
+        <p>المتجر لا يستقبل طلبات الآن.</p>
+        {profile.whatsapp ? (
+          <p className="cart-note">
+            للتواصل مع المتجر:{' '}
+            <a href={`https://wa.me/${profile.whatsapp.replace(/\D/g, '')}`}>{profile.whatsapp}</a>
+          </p>
+        ) : (
+          <p className="cart-note">تواصل مع المتجر مباشرة لمعرفة متى يفتح الطلبات.</p>
+        )}
+        <a className="cart-cta" href="/shop">
+          تصفح المتجر
+        </a>
+      </div>
+    );
+  }
+
   if (lines.length === 0) {
     return (
       <div className="cart-empty">
@@ -205,7 +232,13 @@ export function CheckoutForm({ zones, profile }: { zones: Zone[]; profile: Store
       <section className="checkout-block">
         <h2>التوصيل</h2>
 
-        {profile.pickupEnabled ? (
+        {!deliveryAvailable ? (
+          <p className="checkout-notice" role="status">
+            التوصيل غير متاح بعد لهذا المتجر. يمكنك استلام طلبك من الفرع.
+          </p>
+        ) : null}
+
+        {deliveryAvailable && profile.pickupEnabled ? (
           <div className="checkout-choice">
             <label>
               <input
@@ -226,6 +259,10 @@ export function CheckoutForm({ zones, profile }: { zones: Zone[]; profile: Store
               استلام من الفرع
             </label>
           </div>
+        ) : null}
+
+        {!deliveryAvailable && profile.pickupEnabled ? (
+          <p className="checkout-notice">الاستلام من الفرع</p>
         ) : null}
 
         {fulfilment === 'delivery' ? (
@@ -295,7 +332,7 @@ export function CheckoutForm({ zones, profile }: { zones: Zone[]; profile: Store
           <span>{formatPrice(quote?.subtotal ?? cartSubtotal(lines))}</span>
         </p>
         <p>
-          <span>الشحن</span>
+          <span>{fulfilment === 'pickup' ? 'الاستلام من الفرع' : 'الشحن'}</span>
           <span>{formatPrice(quote?.shippingFee ?? fee)}</span>
         </p>
         <p className="checkout-total">
