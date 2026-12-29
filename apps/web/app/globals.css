@@ -303,3 +303,163 @@ section li span + span {
     grid-row: 2;
   }
 }
+
+/* The cart: a list of lines, each one editable where it sits, then what the lines add up to.
+   The quantity and the remove sit under the name on a phone, and the summary stays full width
+   so the number a buyer is about to pay is never in a narrow column. */
+.cart {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  margin-block-start: 1.5rem;
+}
+
+.cart-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.cart-line {
+  display: flex;
+  gap: 0.9rem;
+  padding: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.cart-thumb {
+  width: 4.5rem;
+  height: 4.5rem;
+  object-fit: cover;
+  border-radius: 0.4rem;
+  border: 1px solid var(--line);
+  background: var(--page);
+  flex: none;
+}
+
+.cart-line-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.cart-line-name {
+  font-weight: 600;
+}
+
+.cart-line-variant {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.cart-line-price {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.cart-line-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-block-start: 0.4rem;
+}
+
+.cart-stepper {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.cart-stepper button {
+  width: 2.75rem;
+  height: 2.75rem;
+  font: inherit;
+  font-size: 1.2rem;
+  color: var(--ink);
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+.cart-stepper span {
+  min-width: 1.75rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.cart-remove {
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  font: inherit;
+  font-size: 0.95rem;
+  color: var(--muted);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+.cart-remove:hover {
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+.cart-summary {
+  padding: 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.cart-summary p {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0 0 0.5rem;
+  color: var(--ink);
+}
+
+.cart-summary p.cart-count,
+.cart-summary p.cart-note {
+  display: block;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.cart-summary strong {
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.cart-cta {
+  display: inline-block;
+  margin-block-start: 0.75rem;
+  padding: 0.75rem 1.25rem;
+  font-weight: 600;
+  color: var(--surface);
+  background: var(--accent);
+  border-radius: 0.5rem;
+}
+
+.cart-cta:hover {
+  color: var(--surface);
+}
+
+.cart-empty {
+  margin-block-start: 1.5rem;
+  padding: 1.5rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.cart-loading {
+  margin-block-start: 1.5rem;
+}
