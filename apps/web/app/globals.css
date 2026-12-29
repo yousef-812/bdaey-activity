@@ -463,3 +463,152 @@ section li span + span {
 .cart-loading {
   margin-block-start: 1.5rem;
 }
+
+/* Checkout: the form in blocks a phone can scroll, each one a question rather than a fieldset
+   of everything at once. The summary sits under them so the total is the last thing read
+   before the button. */
+.checkout {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  margin-block-start: 1.5rem;
+}
+
+.checkout-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.checkout-block h2 {
+  margin: 0 0 0.25rem;
+  padding: 0;
+  border: 0;
+  font-size: 1.1rem;
+}
+
+.checkout label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.checkout input[type='text'],
+.checkout input:not([type]),
+.checkout select,
+.checkout textarea {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+  font-weight: 400;
+  color: var(--ink);
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.checkout textarea {
+  resize: vertical;
+}
+
+.checkout-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.checkout-choice label,
+.checkout-pay {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-weight: 400;
+}
+
+.checkout-choice input,
+.checkout-pay input {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-block-start: 0.15rem;
+  accent-color: var(--accent);
+}
+
+.checkout-pay span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-weight: 600;
+}
+
+.checkout-pay small {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.checkout-summary p {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0;
+  color: var(--ink);
+}
+
+.checkout-summary p.cart-note {
+  display: block;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.checkout-total strong {
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.checkout-error {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  color: #7a1f1f;
+  background: #fdf1f1;
+  border: 1px solid #f0d3d3;
+  border-radius: 0.5rem;
+}
+
+.checkout-done {
+  margin-block-start: 1.5rem;
+  padding: 1.5rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.checkout-number {
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+/* The primary action on the cart is checkout, not browsing. Browsing stays available as a
+   quiet link, so the loudest thing on the screen is the thing that finishes the order. */
+.cart-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+.cart-actions .cart-cta {
+  margin-block-start: 0;
+}
+
+.cart-continue {
+  font-size: 0.95rem;
+  color: var(--muted);
+  text-decoration: underline;
+}

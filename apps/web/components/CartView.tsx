@@ -111,9 +111,14 @@ export function CartView() {
         </p>
         <p className="cart-count">{cartCount(lines)} قطعة في السلة</p>
         <p className="cart-note">الشحن يُحسب في الخطوة التالية.</p>
-        <a className="cart-cta" href="/shop">
-          أكمل التسوق
-        </a>
+        <div className="cart-actions">
+          <a className="cart-cta" href="/shop/checkout">
+            إتمام الطلب
+          </a>
+          <a className="cart-continue" href="/shop">
+            أكمل التسوق
+          </a>
+        </div>
       </div>
     </div>
   );
