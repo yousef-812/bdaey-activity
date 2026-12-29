@@ -93,6 +93,8 @@ public static class StorefrontEndpoints
         settings.MapPatch("/profile", UpdateProfileAsync).RequireAuthorization(StorefrontPermissions.StoreManage);
         settings.MapPut("/sections", ReplaceSectionsAsync).RequireAuthorization(StorefrontPermissions.StoreManage);
         settings.MapPut("/zones", UpsertZoneAsync).RequireAuthorization(StorefrontPermissions.StoreManage);
+        settings.MapGet("/face", GetFaceAsync).RequireAuthorization(StorefrontPermissions.StoreManage);
+        settings.MapPut("/face", PutFaceAsync).RequireAuthorization(StorefrontPermissions.StoreManage);
         settings.MapGet("/blocklist", ListBlockedAsync).RequireAuthorization(StorefrontPermissions.StoreManage);
         settings.MapPost("/blocklist", BlockAsync).RequireAuthorization(StorefrontPermissions.StoreManage);
         settings.MapDelete("/blocklist/{phone}", UnblockAsync).RequireAuthorization(StorefrontPermissions.StoreManage);
@@ -190,6 +192,18 @@ public static class StorefrontEndpoints
         StoreProfileInput request,
         CancellationToken ct) =>
         Respond(await service.UpdateProfileAsync(request, CurrentUserId(context), ct));
+
+    private static async Task<IResult> GetFaceAsync(
+        StoreFaceStore store,
+        CancellationToken ct) =>
+        Results.Json(await store.ReadAsync(ct), Json);
+
+    private static async Task<IResult> PutFaceAsync(
+        HttpContext context,
+        StoreFaceStore store,
+        StoreFaceInput request,
+        CancellationToken ct) =>
+        Respond(await store.WriteAsync(request, CurrentUserId(context), ct));
 
     private static async Task<IResult> ReplaceSectionsAsync(
         HttpContext context,
