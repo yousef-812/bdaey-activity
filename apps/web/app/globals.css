@@ -183,6 +183,30 @@ section li {
   border-radius: var(--radius);
 }
 
+/* The card's photograph: the whole width of the card, cropped to one shape so a row lines up
+   whatever the shop uploaded. A direction changes the shape and the corners with tokens. */
+section li img {
+  display: block;
+  width: 100%;
+  /* height:auto is required: the img carries width/height attributes, and those are presentational
+     hints that set height in CSS. Without this the ratio token is ignored and every card is 600px tall. */
+  height: auto;
+  aspect-ratio: var(--card-image-ratio, 4 / 5);
+  object-fit: cover;
+  /* Anchor to the top: a crop that keeps the head beats a centre crop that decapitates a model. */
+  object-position: center top;
+  border-radius: var(--image-radius);
+  background: color-mix(in srgb, var(--color-muted) 10%, var(--color-surface));
+  margin-block-end: var(--space-1);
+}
+
+/* A section title is a heading, not a link: it has to carry the weight the h2 token gives it. */
+section h2 {
+  font-size: var(--step-3);
+  margin: 2.5rem 0 var(--space-3);
+  padding-block-end: 0.4rem;
+}
+
 section li a {
   font-size: 1.05rem;
   font-weight: 600;
@@ -768,6 +792,7 @@ section li span + span {
   --grid-min: 22rem;
   --button-height: 3.25rem;
   --image-radius: 0;
+  --card-image-ratio: 4 / 5;
 }
 
 /* دافي: warm boutique. Cream and sand, a deep olive accent, a softer radius, Amiri for headings
@@ -795,6 +820,7 @@ section li span + span {
   --grid-min: 16rem;
   --button-height: 3.25rem;
   --image-radius: 0.75rem;
+  --card-image-ratio: 3 / 4;
 }
 
 /* جسور: streetwear. Black and white at full contrast, one loud accent, heavy borders, a dense
@@ -819,7 +845,8 @@ section li span + span {
   --space-6: 2.25rem;
   --radius: 0;
   --border-width: 2px;
-  --grid-min: 12rem;
+  --grid-min: 17rem;
   --button-height: 3.5rem;
   --image-radius: 0;
+  --card-image-ratio: 1 / 1;
 }
