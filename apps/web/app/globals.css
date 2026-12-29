@@ -1,0 +1,111 @@
+/* The shop's only stylesheet. It exists so a page is readable, not to design it: no
+   framework, no component library, one accent colour, system fonts. The real look is a
+   decision the owner has not made yet, so nothing here implies a brand. */
+
+:root {
+  --accent: #1f6f4a;
+  --ink: #1b1b1b;
+  --muted: #5c5c5c;
+  --line: #e4e2de;
+  --surface: #ffffff;
+  --page: #faf9f7;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font-family: system-ui, -apple-system, "Segoe UI", Tahoma, "Noto Naskh Arabic",
+    "Geeza Pro", Arial, sans-serif;
+  font-size: 17px;
+  line-height: 1.6;
+}
+
+/* The container every page sits in: centred, a sane measure, room to breathe. Logical
+   padding and margins throughout, so right to left is the default rather than an override. */
+main {
+  max-width: 68rem;
+  margin: 0 auto;
+  padding: 2.5rem 1.25rem 4rem;
+}
+
+h1 {
+  font-size: 2rem;
+  line-height: 1.25;
+  margin: 0;
+}
+
+h2 {
+  font-size: 1.25rem;
+  margin: 2.5rem 0 1rem;
+  padding-block-end: 0.5rem;
+  border-block-end: 1px solid var(--line);
+}
+
+p {
+  color: var(--muted);
+  margin: 0.5rem 0 0;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+a:hover {
+  color: var(--accent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* Products: a grid that wraps down to one column on a phone. */
+section ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 1rem;
+}
+
+section li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-height: 9rem;
+  padding: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+section li a {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+/* The price is pushed to the bottom of the card, so prices line up across a row even when
+   the product names are different lengths. */
+section li span:first-of-type {
+  margin-block-start: auto;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+section li span + span {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
