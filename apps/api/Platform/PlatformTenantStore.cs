@@ -160,10 +160,10 @@ public sealed class PlatformTenantStore
                 }
 
                 var normalizedStatus = string.IsNullOrWhiteSpace(status) ? "active" : status.Trim().ToLowerInvariant();
-                if (normalizedStatus is not ("active" or "suspended"))
+                if (normalizedStatus is not ("active" or "read_only" or "suspended"))
                 {
                     return new PlatformWriteResult(
-                        PlatformWriteOutcome.Rejected, Message: "status must be active or suspended");
+                        PlatformWriteOutcome.Rejected, Message: "status must be active, read_only or suspended");
                 }
 
                 var normalizedHost = NormalizeHost(host);
@@ -282,10 +282,10 @@ public sealed class PlatformTenantStore
                 }
 
                 var newStatus = status?.Trim().ToLowerInvariant() ?? current.Status;
-                if (newStatus is not ("active" or "suspended"))
+                if (newStatus is not ("active" or "read_only" or "suspended"))
                 {
                     return new PlatformWriteResult(
-                        PlatformWriteOutcome.Rejected, Message: "status must be active or suspended");
+                        PlatformWriteOutcome.Rejected, Message: "status must be active, read_only or suspended");
                 }
 
                 if (name is null && status is null)

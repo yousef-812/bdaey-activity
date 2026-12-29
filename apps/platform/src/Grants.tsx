@@ -53,6 +53,35 @@ export default function Grants() {
     })();
   }, [tenantId]);
 
+  async function changeState(next: string) {
+    setError(null);
+    setMessage(null);
+
+    const shop = tenants.find((tenant) => tenant.id === tenantId)?.name ?? 'this shop';
+
+    // The select fires on change, and a state change takes effect on the shop's very next
+    // request: a mis-click would close a shop to its staff with nothing in this panel to undo
+    // it but the opposite click. So say what will happen, in the shop's own terms, first.
+    const consequence =
+      next === 'suspended'
+        ? `Suspend ${shop}? Its staff are refused on their next request: they cannot sign in, and the storefront refuses every visitor. Nothing here undoes that but setting the shop back to active.`
+        : next === 'read_only'
+          ? `Put ${shop} in read only? Its staff keep signing in and reading everything they have, and every write they attempt is refused from their next request.`
+          : `Set ${shop} back to active? It works normally again from its next request.`;
+
+    if (!window.confirm(consequence)) {
+      return;
+    }
+
+    try {
+      await api.updateTenant(tenantId, { status: next });
+      setTenants(await api.tenants());
+      setMessage(`State: ${next}.`);
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure.message : 'Could not change the state.');
+    }
+  }
+
   async function save(code: string, enabled: boolean) {
     setError(null);
     setMessage(null);
@@ -92,6 +121,23 @@ export default function Grants() {
           ))}
         </select>
       </label>
+
+      <label>
+        State
+        <select
+          value={tenants.find((tenant) => tenant.id === tenantId)?.status ?? ''}
+          onChange={(event) => void changeState(event.target.value)}
+        >
+          <option value="active">active - the shop works</option>
+          <option value="read_only">read only - it reads, it cannot write</option>
+          <option value="suspended">suspended - closed to everyone</option>
+        </select>
+      </label>
+      <p>
+        Read only is the state for a shop that is behind on its bill: it signs in and sees
+        everything it has, and nothing it writes is accepted. Suspended closes the shop to
+        everyone, and is for a shop that is gone rather than one that owes money.
+      </p>
 
       <table>
         <thead>
