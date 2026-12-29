@@ -3,12 +3,37 @@
    decision the owner has not made yet, so nothing here implies a brand. */
 
 :root {
-  --accent: #1f6f4a;
-  --ink: #1b1b1b;
-  --muted: #5c5c5c;
-  --line: #e4e2de;
-  --surface: #ffffff;
-  --page: #faf9f7;
+  /* The shop's palette. layout.tsx writes these six from the shop's own colours as the API
+     computed them: on-primary, text and surface are derived on the server and never taken from
+     the owner, so a shop's free choice cannot produce an unreadable page. These defaults are what
+     a shop that has picked nothing gets, and they match StorePalette.Default. */
+  --color-primary: #1f6f4a;
+  --color-on-primary: #ffffff;
+  --color-background: #faf9f7;
+  --color-surface: #ffffff;
+  --color-text: #1b1b1b;
+  --color-muted: #5c5c5c;
+
+  /* Derived from the palette, so no rule below carries a colour of its own. */
+  --color-line: color-mix(in srgb, var(--color-muted) 22%, var(--color-surface));
+  --color-danger: #7a1f1f;
+  --color-danger-surface: color-mix(in srgb, var(--color-danger) 9%, var(--color-surface));
+  --color-danger-line: color-mix(in srgb, var(--color-danger) 25%, var(--color-surface));
+
+  /* The rest of a design direction: spacing, radius and the type scale. Changing these and the
+     palette is what a new look is, and no component changes with it. */
+  --space-1: 0.5rem;
+  --space-2: 0.75rem;
+  --space-3: 1rem;
+  --space-4: 1.25rem;
+  --space-5: 1.5rem;
+  --space-6: 2.5rem;
+  --radius: 0.5rem;
+  --step-0: 0.95rem;
+  --step-1: 1.05rem;
+  --step-2: 1.25rem;
+  --step-3: 1.5rem;
+  --step-4: 2rem;
 }
 
 *,
@@ -23,8 +48,8 @@ html {
 
 body {
   margin: 0;
-  background: var(--page);
-  color: var(--ink);
+  background: var(--color-background);
+  color: var(--color-text);
   font-family: system-ui, -apple-system, "Segoe UI", Tahoma, "Noto Naskh Arabic",
     "Geeza Pro", Arial, sans-serif;
   font-size: 17px;
@@ -49,11 +74,11 @@ h2 {
   font-size: 1.25rem;
   margin: 2.5rem 0 1rem;
   padding-block-end: 0.5rem;
-  border-block-end: 1px solid var(--line);
+  border-block-end: 1px solid var(--color-line);
 }
 
 p {
-  color: var(--muted);
+  color: var(--color-muted);
   margin: 0.5rem 0 0;
 }
 
@@ -63,11 +88,11 @@ a {
 }
 
 a:hover {
-  color: var(--accent);
+  color: var(--color-primary);
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--color-primary);
   outline-offset: 3px;
 }
 
@@ -87,9 +112,9 @@ section li {
   gap: 0.35rem;
   min-height: 9rem;
   padding: 1rem;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
 }
 
 section li a {
@@ -106,7 +131,7 @@ section li span:first-of-type {
 }
 
 section li span + span {
-  color: var(--muted);
+  color: var(--color-muted);
   font-size: 0.9rem;
 }
 
@@ -120,15 +145,15 @@ section li span + span {
 .product-cover {
   width: 100%;
   height: auto;
-  border-radius: 0.5rem;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
 }
 
 .product-name-en {
   margin-block-start: 0.15rem;
   font-size: 0.95rem;
-  color: var(--muted);
+  color: var(--color-muted);
 }
 
 .product-from {
@@ -143,9 +168,9 @@ section li span + span {
   gap: 1rem;
   margin-block-start: 1.5rem;
   padding: 1.25rem;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
 }
 
 .buy-price {
@@ -156,7 +181,7 @@ section li span + span {
 
 .buy-compare {
   margin-inline-start: 0.75rem;
-  color: var(--muted);
+  color: var(--color-muted);
   font-size: 1rem;
   text-decoration: line-through;
 }
@@ -186,17 +211,17 @@ section li span + span {
   min-height: 2.75rem;
   padding: 0.4rem 0.9rem;
   font: inherit;
-  color: var(--ink);
-  background: var(--page);
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
+  color: var(--color-text);
+  background: var(--color-background);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
   cursor: pointer;
 }
 
 .chip-on {
-  color: var(--surface);
-  background: var(--accent);
-  border-color: var(--accent);
+  color: var(--color-on-primary);
+  background: var(--color-primary);
+  border-color: var(--color-primary);
 }
 
 .buy-quantity {
@@ -210,10 +235,10 @@ section li span + span {
   height: 2.75rem;
   font: inherit;
   font-size: 1.25rem;
-  color: var(--ink);
-  background: var(--page);
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
+  color: var(--color-text);
+  background: var(--color-background);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
   cursor: pointer;
 }
 
@@ -229,10 +254,10 @@ section li span + span {
   font: inherit;
   font-size: 1.05rem;
   font-weight: 600;
-  color: var(--surface);
-  background: var(--accent);
-  border: 1px solid var(--accent);
-  border-radius: 0.5rem;
+  color: var(--color-on-primary);
+  background: var(--color-primary);
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius);
   cursor: pointer;
 }
 
@@ -244,12 +269,12 @@ section li span + span {
 
 .buy-added {
   margin: 0;
-  color: var(--accent);
+  color: var(--color-primary);
   font-weight: 600;
 }
 
 .product-description p {
-  color: var(--ink);
+  color: var(--color-text);
   white-space: pre-line;
 }
 
@@ -265,9 +290,9 @@ section li span + span {
 .product-gallery img {
   width: 100%;
   height: auto;
-  border-radius: 0.5rem;
-  border: 1px solid var(--line);
-  background: var(--surface);
+  border-radius: var(--radius);
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
 }
 
 /* From a tablet up, the picture sits beside the details instead of above them. */
@@ -327,18 +352,18 @@ section li span + span {
   display: flex;
   gap: 0.9rem;
   padding: 1rem;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
 }
 
 .cart-thumb {
   width: 4.5rem;
   height: 4.5rem;
   object-fit: cover;
-  border-radius: 0.4rem;
-  border: 1px solid var(--line);
-  background: var(--page);
+  border-radius: var(--radius);
+  border: 1px solid var(--color-line);
+  background: var(--color-background);
   flex: none;
 }
 
@@ -381,10 +406,10 @@ section li span + span {
   height: 2.75rem;
   font: inherit;
   font-size: 1.2rem;
-  color: var(--ink);
-  background: var(--page);
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
+  color: var(--color-text);
+  background: var(--color-background);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
   cursor: pointer;
 }
 
@@ -399,23 +424,23 @@ section li span + span {
   padding: 0 0.75rem;
   font: inherit;
   font-size: 0.95rem;
-  color: var(--muted);
+  color: var(--color-muted);
   background: none;
   border: 1px solid transparent;
-  border-radius: 0.5rem;
+  border-radius: var(--radius);
   cursor: pointer;
 }
 
 .cart-remove:hover {
-  color: var(--ink);
-  border-color: var(--line);
+  color: var(--color-text);
+  border-color: var(--color-line);
 }
 
 .cart-summary {
   padding: 1.25rem;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
 }
 
 .cart-summary p {
@@ -423,13 +448,13 @@ section li span + span {
   justify-content: space-between;
   gap: 1rem;
   margin: 0 0 0.5rem;
-  color: var(--ink);
+  color: var(--color-text);
 }
 
 .cart-summary p.cart-count,
 .cart-summary p.cart-note {
   display: block;
-  color: var(--muted);
+  color: var(--color-muted);
   font-size: 0.9rem;
 }
 
@@ -443,21 +468,21 @@ section li span + span {
   margin-block-start: 0.75rem;
   padding: 0.75rem 1.25rem;
   font-weight: 600;
-  color: var(--surface);
-  background: var(--accent);
-  border-radius: 0.5rem;
+  color: var(--color-on-primary);
+  background: var(--color-primary);
+  border-radius: var(--radius);
 }
 
 .cart-cta:hover {
-  color: var(--surface);
+  color: var(--color-on-primary);
 }
 
 .cart-empty {
   margin-block-start: 1.5rem;
   padding: 1.5rem;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
 }
 
 .cart-loading {
@@ -479,9 +504,9 @@ section li span + span {
   flex-direction: column;
   gap: 0.75rem;
   padding: 1.25rem;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
 }
 
 .checkout-block h2 {
@@ -507,10 +532,10 @@ section li span + span {
   padding: 0.5rem 0.75rem;
   font: inherit;
   font-weight: 400;
-  color: var(--ink);
-  background: var(--page);
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
+  color: var(--color-text);
+  background: var(--color-background);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
 }
 
 .checkout textarea {
@@ -536,7 +561,7 @@ section li span + span {
   width: 1.25rem;
   height: 1.25rem;
   margin-block-start: 0.15rem;
-  accent-color: var(--accent);
+  accent-color: var(--color-primary);
 }
 
 .checkout-pay span {
@@ -548,7 +573,7 @@ section li span + span {
 
 .checkout-pay small {
   font-weight: 400;
-  color: var(--muted);
+  color: var(--color-muted);
 }
 
 .checkout-summary p {
@@ -556,12 +581,12 @@ section li span + span {
   justify-content: space-between;
   gap: 1rem;
   margin: 0;
-  color: var(--ink);
+  color: var(--color-text);
 }
 
 .checkout-summary p.cart-note {
   display: block;
-  color: var(--muted);
+  color: var(--color-muted);
   font-size: 0.9rem;
 }
 
@@ -573,25 +598,25 @@ section li span + span {
 .checkout-error {
   margin: 0;
   padding: 0.75rem 1rem;
-  color: #7a1f1f;
-  background: #fdf1f1;
-  border: 1px solid #f0d3d3;
-  border-radius: 0.5rem;
+  color: var(--color-danger);
+  background: var(--color-danger-surface);
+  border: 1px solid var(--color-danger-line);
+  border-radius: var(--radius);
 }
 
 .checkout-done {
   margin-block-start: 1.5rem;
   padding: 1.5rem;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
 }
 
 .checkout-number {
   font-size: 1.5rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: var(--ink);
+  color: var(--color-text);
 }
 
 /* The primary action on the cart is checkout, not browsing. Browsing stays available as a
@@ -609,7 +634,7 @@ section li span + span {
 
 .cart-continue {
   font-size: 0.95rem;
-  color: var(--muted);
+  color: var(--color-muted);
   text-decoration: underline;
 }
 
@@ -618,10 +643,10 @@ section li span + span {
 .checkout-notice {
   margin: 0;
   padding: 0.75rem 1rem;
-  color: var(--ink);
-  background: var(--page);
-  border: 1px dashed var(--line);
-  border-radius: 0.5rem;
+  color: var(--color-text);
+  background: var(--color-background);
+  border: 1px dashed var(--color-line);
+  border-radius: var(--radius);
   font-size: 0.95rem;
 }
 
@@ -629,13 +654,13 @@ section li span + span {
    rather than sending a buyer through a form that will refuse them at the end. */
 .cart-line-out {
   margin: 0;
-  color: #7a1f1f;
+  color: var(--color-danger);
   font-size: 0.9rem;
   font-weight: 600;
 }
 
 .cart-cta-off {
-  color: var(--muted);
-  background: var(--line);
+  color: var(--color-muted);
+  background: var(--color-line);
   cursor: not-allowed;
 }

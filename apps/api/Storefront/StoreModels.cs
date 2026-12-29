@@ -15,7 +15,14 @@ public sealed record StoreProfileView(
     string? Whatsapp,
     string? PaymentInstructions,
     string? ReturnPolicy,
-    bool PickupEnabled);
+    bool PickupEnabled,
+
+    /// <summary>
+    /// The colours the storefront renders, computed from <paramref name="Colors"/>: the stored
+    /// document is the owner's picks, and this is the corrected set. See StorePalette for what is
+    /// derived and why the two are not the same.
+    /// </summary>
+    StorePaletteView Palette);
 
 /// <summary>One product on a shelf: enough to show, nothing that is the shop's business.</summary>
 public sealed record StoreProductView(
