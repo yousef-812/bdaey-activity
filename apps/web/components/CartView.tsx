@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import {
   cartCount,
@@ -11,6 +11,7 @@ import {
   writeCart,
   type CartLine,
 } from '@/lib/cart';
+import { unavailableVariantIds, type VariantAvailability } from '@/lib/availability';
 import { formatPrice } from '@/lib/money';
 
 /**
@@ -26,10 +27,49 @@ export function CartView() {
   // first render cannot know it; showing the empty state first would flash "your cart is empty"
   // at someone who has three things in it.
   const [lines, setLines] = useState<CartLine[] | null>(null);
+  // What the shop still has, per product, as the storefront API answers it. A cart can be days
+  // old, so the cart is not evidence that anything in it can still be bought.
+  const [products, setProducts] = useState<Record<string, VariantAvailability | null>>({});
 
   useEffect(() => {
-    setLines(readCart(window.localStorage));
+    const stored = readCart(window.localStorage);
+    setLines(stored);
   }, []);
+
+  useEffect(() => {
+    if (lines === null || lines.length === 0) {
+      return;
+    }
+
+    let cancelled = false;
+    const slugs = Array.from(new Set(lines.map((line) => line.slug)));
+
+    for (const slug of slugs) {
+      fetch(`/api/store/products/${encodeURIComponent(slug)}`, { headers: { accept: 'application/json' } })
+        .then((response) => (response.ok ? response.json() : null))
+        .then((product: { variants?: { id: string; available: boolean }[] } | null) => {
+          if (cancelled || !product?.variants) {
+            return;
+          }
+
+          setProducts((current) => ({ ...current, [slug]: product as VariantAvailability }));
+        })
+        .catch(() => {
+          // A shop that cannot answer is not a shop that has run out: leave the line as it is and
+          // let the checkout refuse, rather than blocking a buyer on a failed request.
+        });
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [lines]);
+
+  const unavailable = useMemo(
+    () => unavailableVariantIds(lines ?? [], products),
+    [lines, products],
+  );
+  const anyUnavailable = unavailable.length > 0;
 
   function apply(next: CartLine[]) {
     setLines(next);
@@ -65,6 +105,11 @@ export function CartView() {
             ) : null}
 
             <div className="cart-line-body">
+              {unavailable.includes(line.variantId) ? (
+                <p className="cart-line-out" role="status">
+                  لم يعد متاحًا
+                </p>
+              ) : null}
               <a className="cart-line-name" href={`/shop/${line.slug}`}>
                 {line.name}
               </a>
@@ -111,14 +156,9 @@ export function CartView() {
         </p>
         <p className="cart-count">{cartCount(lines)} قطعة في السلة</p>
         <p className="cart-note">الشحن يُحسب في الخطوة التالية.</p>
-        <div className="cart-actions">
-          <a className="cart-cta" href="/shop/checkout">
-            إتمام الطلب
-          </a>
-          <a className="cart-continue" href="/shop">
-            أكمل التسوق
-          </a>
-        </div>
+        <a className="cart-cta" href="/shop">
+          أكمل التسوق
+        </a>
       </div>
     </div>
   );

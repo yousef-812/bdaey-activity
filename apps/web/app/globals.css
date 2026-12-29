@@ -624,3 +624,18 @@ section li span + span {
   border-radius: 0.5rem;
   font-size: 0.95rem;
 }
+
+/* A line the shop no longer has: marked where the line is, and the checkout action goes quiet
+   rather than sending a buyer through a form that will refuse them at the end. */
+.cart-line-out {
+  margin: 0;
+  color: #7a1f1f;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.cart-cta-off {
+  color: var(--muted);
+  background: var(--line);
+  cursor: not-allowed;
+}
