@@ -203,6 +203,90 @@ public sealed class MonthlyInvoiceTests : IClassFixture<TenancyApiFactory>
         }
     }
 
+    [Fact]
+    public async Task The_Extra_Branch_Line_Bills_The_Branches_That_Exist_Not_The_Permission()
+    {
+        var months = Enumerable.Range(6, 4).Select(offset => ThisMonth().AddMonths(-offset)).ToArray();
+
+        // The terms for those months, with the numbers the seed uses.
+        foreach (var month in months)
+        {
+            await ExecuteAsync(
+                """
+                insert into billing_versions (effective_month, base_monthly_price, commission_rate_percent,
+                                              extra_branch_monthly_price, facebook_monthly_price,
+                                              online_grace_days, offline_grace_days)
+                values (@month, 400.00, 2.00, 100.00, 500.00, 10, 20)
+                on conflict (effective_month) do nothing
+                """,
+                ("@month", month));
+        }
+
+        // Permission for five, and no branch of its own to start from.
+        await ExecuteAsync(
+            "update entitlements set quantity = 5 where tenant_id = @tenant and service_code = 'branches'",
+            ("@tenant", TenancyFixture.TenantA));
+        await ExecuteAsync(
+            "update branches set is_active = false where tenant_id = @tenant and is_online = false",
+            ("@tenant", TenancyFixture.TenantA));
+
+        await AddBranchAsync("one");
+        await AddBranchAsync("two");
+
+        // Two open branches with permission for five: the permission costs nothing.
+        await RunAsync(months[0]);
+        Assert.DoesNotContain("offline branch", await LinesAsync(months[0]), StringComparison.Ordinal);
+
+        // A third branch is billed at the version's price.
+        var third = await AddBranchAsync("three");
+        await RunAsync(months[1]);
+        Assert.Contains("offline branch", await LinesAsync(months[1]), StringComparison.Ordinal);
+        Assert.Contains("100.00", await LinesAsync(months[1]), StringComparison.Ordinal);
+
+        // Five branches: three beyond the included two.
+        await AddBranchAsync("four");
+        await AddBranchAsync("five");
+        await RunAsync(months[2]);
+        Assert.Contains("300.00", await LinesAsync(months[2]), StringComparison.Ordinal);
+
+        // The shop closes three of them, so it is back to two and pays nothing extra.
+        await ExecuteAsync(
+            "update branches set is_active = false where tenant_id = @tenant and is_online = false",
+            ("@tenant", TenancyFixture.TenantA));
+        await AddBranchAsync("one");
+        await AddBranchAsync("two");
+        await ExecuteAsync("update branches set is_active = false where id = @id", ("@id", third));
+
+        await RunAsync(months[3]);
+        Assert.DoesNotContain("offline branch", await LinesAsync(months[3]), StringComparison.Ordinal);
+    }
+
+    private async Task<Guid> AddBranchAsync(string name)
+    {
+        var id = Guid.NewGuid();
+        await ExecuteAsync(
+            """
+            insert into branches (tenant_id, id, name, is_active, is_online, safety_reserve)
+            values (@tenant, @id, @name, true, false, 0)
+            """,
+            ("@tenant", TenancyFixture.TenantA),
+            ("@id", id),
+            ("@name", name + "-" + id.ToString("N")[..6]));
+
+        return id;
+    }
+
+    private async Task RunAsync(DateOnly month)
+    {
+        using var scope = _factory.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<InvoiceRunStore>().RunAsync(month, CancellationToken.None);
+    }
+
+    private Task<string> LinesAsync(DateOnly month) =>
+        ScalarAsync<string>(
+            "select lines::text from invoices where subject_tenant_id = @tenant and period_month = @month",
+            ("@tenant", TenancyFixture.TenantA),
+            ("@month", month));
     private static async Task SetTenantAsync(NpgsqlConnection connection, NpgsqlTransaction transaction)
     {
         await using var command = connection.CreateCommand();

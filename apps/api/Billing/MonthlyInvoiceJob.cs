@@ -112,7 +112,12 @@ public sealed class InvoiceRunStore
 
             if (entitlements.TryGetValue(ServiceCodes.Branches, out var branches))
             {
-                var extra = Math.Max(0, branches.Quantity - BillingRules.IncludedOfflineBranches);
+                // What the shop runs, not what it may run. The owner grants how many branches a
+                // shop may create; this bills the ones it actually has beyond the included two,
+                // so a shop with permission for five and two open pays nothing for the three it
+                // never opened, and one that opens a third pays for it in that month's invoice.
+                var open = await CountOfflineBranchesAsync(connection, transaction, tenantId, cancellationToken);
+                var extra = Math.Max(0, open - BillingRules.IncludedOfflineBranches);
                 if (extra > 0)
                 {
                     lines.Add(new InvoiceLine(
@@ -122,6 +127,7 @@ public sealed class InvoiceRunStore
                         JsonSerializer.Serialize(new
                         {
                             month = periodMonth.ToString("yyyy-MM"),
+                            open,
                             granted = branches.Quantity,
                             included = BillingRules.IncludedOfflineBranches,
                             extra,
@@ -275,6 +281,29 @@ public sealed class InvoiceRunStore
         command.Parameters.AddWithValue("@tenant", tenantId);
         command.Parameters.AddWithValue("@month", month);
         return (bool)(await command.ExecuteScalarAsync(cancellationToken))!;
+    }
+
+    /// <summary>
+    /// The shop's offline branches that count: the active ones, which are the ones working. The
+    /// inventory uses the same rule to decide whether a shop may open another, so a branch the
+    /// shop deactivated stops being billed and stops using an allowance at the same moment.
+    /// </summary>
+    private static async Task<int> CountOfflineBranchesAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid tenantId,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            select count(*) from branches
+            where tenant_id = @tenantId and is_online = false and is_active
+            """;
+        command.Parameters.AddWithValue("@tenantId", tenantId);
+
+        var value = await command.ExecuteScalarAsync(cancellationToken);
+        return value is long count ? (int)count : 0;
     }
 
     private static async Task SetTenantAsync(
