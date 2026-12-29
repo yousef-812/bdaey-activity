@@ -20,6 +20,14 @@ namespace Bdaey.Api.Migrations
                 CREATE FUNCTION invoices_are_immutable() RETURNS trigger
                 LANGUAGE plpgsql AS $fn$
                 BEGIN
+                    -- Removing an invoice would take the evidence with it, so the row does not
+                    -- go: a record that may be changed by deletion is not a record.
+                    IF TG_OP = 'DELETE' THEN
+                        RAISE EXCEPTION
+                            'an issued invoice is not deleted: it is a financial record, and a correction is a new document rather than a missing one'
+                            USING ERRCODE = 'check_violation';
+                    END IF;
+
                     IF NEW.lines IS DISTINCT FROM OLD.lines
                        OR NEW.total IS DISTINCT FROM OLD.total
                        OR NEW.due_at IS DISTINCT FROM OLD.due_at
@@ -38,6 +46,10 @@ namespace Bdaey.Api.Migrations
                 CREATE TRIGGER invoices_immutable
                     BEFORE UPDATE ON invoices
                     FOR EACH ROW EXECUTE FUNCTION invoices_are_immutable();
+
+                CREATE TRIGGER invoices_immutable_delete
+                    BEFORE DELETE ON invoices
+                    FOR EACH ROW EXECUTE FUNCTION invoices_are_immutable();
                 """);
         }
 
@@ -46,6 +58,7 @@ namespace Bdaey.Api.Migrations
         {
             migrationBuilder.Sql(
                 """
+                DROP TRIGGER invoices_immutable_delete ON invoices;
                 DROP TRIGGER invoices_immutable ON invoices;
                 DROP FUNCTION invoices_are_immutable();
                 """);

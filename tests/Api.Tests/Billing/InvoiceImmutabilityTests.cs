@@ -55,6 +55,20 @@ public sealed class InvoiceImmutabilityTests
             "update invoices set reminded_at = now() where id = @id", invoiceId));
     }
 
+    [Fact]
+    public async Task An_Issued_Invoice_Is_Not_Deleted()
+    {
+        var invoiceId = await InsertInvoiceAsync();
+
+        // A correction is a new document, not a missing one: removing the row would take the
+        // evidence with it.
+        var failure = await Assert.ThrowsAsync<PostgresException>(
+            () => ExecuteAsync("delete from invoices where id = @id", invoiceId));
+
+        Assert.Equal(PostgresErrorCodes.CheckViolation, failure.SqlState);
+        Assert.Contains("is not deleted", failure.MessageText, StringComparison.Ordinal);
+    }
+
     private async Task<Guid> InsertInvoiceAsync()
     {
         await using var connection = new NpgsqlConnection(_fixture.OwnerConnectionString);
