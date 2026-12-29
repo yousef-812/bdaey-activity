@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 
+import './globals.css';
+
 export const metadata = {
   title: 'bdaey',
   description: 'bdaey builds systems and sells them as subscriptions.',
