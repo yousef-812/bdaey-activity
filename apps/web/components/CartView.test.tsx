@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CartView } from './CartView';
 import { CART_STORAGE_KEY, type CartLine } from '@/lib/cart';
@@ -34,9 +34,27 @@ function stored(): CartLine[] {
   return JSON.parse(window.localStorage.getItem(CART_STORAGE_KEY) ?? '[]');
 }
 
+/** The storefront's answer for a product: which variants it still has. */
+function productWith(variants: { id: string; available: boolean }[]) {
+  return { id: 'p', slug: 's', nameAr: 'x', variants };
+}
+
 describe('CartView', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    // By default everything is still available; the stock tests below override this.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => productWith([{ id: 'v-shirt', available: true }, { id: 'v-bag', available: true }]),
+      })),
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('says the cart is empty and offers the shop', async () => {
@@ -106,5 +124,31 @@ describe('CartView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'احذف قميص قطني' }));
 
     await waitFor(() => expect(screen.getByText(/سلتك فارغة/)).toBeTruthy());
+  });
+
+  it('marks the line the shop has run out of', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({ variants: [{ id: 'v-shirt', available: false }] }),
+      })),
+    );
+
+    seed([shirt]);
+    render(<CartView />);
+
+    await waitFor(() => expect(screen.getByText('لم يعد متاحًا')).toBeTruthy());
+  });
+
+  it('leaves the cart usable when the shop cannot answer', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 500, json: async () => null })));
+
+    seed([shirt]);
+    render(<CartView />);
+
+    await waitFor(() => expect(screen.getByText('قميص قطني')).toBeTruthy());
+    expect(screen.queryByText('لم يعد متاحًا')).toBeNull();
   });
 });
