@@ -57,6 +57,22 @@ export default function Grants() {
     setError(null);
     setMessage(null);
 
+    const shop = tenants.find((tenant) => tenant.id === tenantId)?.name ?? 'this shop';
+
+    // The select fires on change, and a state change takes effect on the shop's very next
+    // request: a mis-click would close a shop to its staff with nothing in this panel to undo
+    // it but the opposite click. So say what will happen, in the shop's own terms, first.
+    const consequence =
+      next === 'suspended'
+        ? `Suspend ${shop}? Its staff are refused on their next request: they cannot sign in, and the storefront refuses every visitor. Nothing here undoes that but setting the shop back to active.`
+        : next === 'read_only'
+          ? `Put ${shop} in read only? Its staff keep signing in and reading everything they have, and every write they attempt is refused from their next request.`
+          : `Set ${shop} back to active? It works normally again from its next request.`;
+
+    if (!window.confirm(consequence)) {
+      return;
+    }
+
     try {
       await api.updateTenant(tenantId, { status: next });
       setTenants(await api.tenants());
