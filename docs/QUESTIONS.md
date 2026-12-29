@@ -223,6 +223,11 @@ Anything that needs the owner's word is listed as an open question.
   `expire-orders`. A reservation that was consumed or released is left alone, and the release is
   the same conditional one the API's own release endpoint makes, so two sweeps cannot take the
   same hold off twice.
+- **A branch is billed for the months it exists in, whole.** The extra-branch line counts the
+  shop's active offline branches beyond the two included, times the price in force, so a shop that
+  opens its third branch on the 28th pays the same 100 for that month as one that opened it on the
+  1st. That is the simple rule and it is what the invoice says; charging part-months is a decision
+  the owner has not been asked for, and if he wants it the line needs a start date to count from.
 - **The boundary is `expires_at <= now`**: the moment a hold expires it is over. The order expiry
   job uses `< now` for the same idea, so the two differ by one instant. That is a difference worth
   noticing rather than copying: if the order job is ever touched, the two should agree.
