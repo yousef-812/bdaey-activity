@@ -78,7 +78,12 @@ public sealed class DevSeedAppliesTests
 
             // Read back as the superuser: store_profile is under FORCE row level security, so the
             // owner role could only see a row whose app.tenant_id it had set.
-            await using var check = new NpgsqlConnection(admin.ConnectionString);
+            var superuser = new NpgsqlConnectionStringBuilder(_fixture.AdminConnectionString)
+            {
+                Database = database,
+            }.ConnectionString;
+
+            await using var check = new NpgsqlConnection(superuser);
             await check.OpenAsync();
             await using var command = check.CreateCommand();
             command.CommandText = $"""
