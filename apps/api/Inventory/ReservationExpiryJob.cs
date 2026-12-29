@@ -34,8 +34,11 @@ public sealed class ReservationExpiryJob
         _clock = clock;
     }
 
+    /// <summary>What one sweep did: how many holds it released, and how many it could not.</summary>
+    public sealed record ReservationSweepOutcome(int Released, int Stuck);
+
     /// <summary>Every reservation it released, across every tenant.</summary>
-    public async Task<List<Guid>> RunAsync(CancellationToken cancellationToken)
+    public async Task<ReservationSweepOutcome> RunAsync(CancellationToken cancellationToken)
     {
         var connectionString = _configuration.GetConnectionString("Migrations");
         if (string.IsNullOrWhiteSpace(connectionString))
@@ -46,6 +49,7 @@ public sealed class ReservationExpiryJob
 
         var now = _clock.GetUtcNow().UtcDateTime;
         var released = new List<Guid>();
+        var stuck = 0;
 
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(cancellationToken);
@@ -98,23 +102,13 @@ public sealed class ReservationExpiryJob
 
             foreach (var reservation in expired)
             {
-                await using (var move = connection.CreateCommand())
-                {
-                    move.Transaction = transaction;
-                    move.CommandText = """
-                        update reservations set status = 'released'
-                        where tenant_id = @tenantId and id = @id and status = 'held'
-                        """;
-                    move.Parameters.AddWithValue("@tenantId", tenantId);
-                    move.Parameters.AddWithValue("@id", reservation.Id);
-
-                    if (await move.ExecuteNonQueryAsync(cancellationToken) == 0)
-                    {
-                        // Another sweep, or the shop itself, got there first. Not ours to take.
-                        continue;
-                    }
-                }
-
+                // The count comes down first, and the hold is only marked released when it did:
+                // a hold marked released without the count moving would leave stock reserved for
+                // a cart nobody is holding - the bug this job exists to fix, made permanent and
+                // silent. A decrement that hits no row means the reserved count is already lower
+                // than the hold, which is drift this sweep cannot explain, so the hold stays held
+                // and is counted as stuck rather than pretended away.
+                int taken;
                 await using (var release = connection.CreateCommand())
                 {
                     release.Transaction = transaction;
@@ -127,7 +121,45 @@ public sealed class ReservationExpiryJob
                     release.Parameters.AddWithValue("@branchId", reservation.BranchId);
                     release.Parameters.AddWithValue("@variantId", reservation.VariantId);
                     release.Parameters.AddWithValue("@quantity", reservation.Quantity);
-                    await release.ExecuteNonQueryAsync(cancellationToken);
+                    taken = await release.ExecuteNonQueryAsync(cancellationToken);
+                }
+
+                if (taken == 0)
+                {
+                    stuck++;
+                    continue;
+                }
+
+                int marked;
+                await using (var move = connection.CreateCommand())
+                {
+                    move.Transaction = transaction;
+                    move.CommandText = """
+                        update reservations set status = 'released'
+                        where tenant_id = @tenantId and id = @id and status = 'held'
+                        """;
+                    move.Parameters.AddWithValue("@tenantId", tenantId);
+                    move.Parameters.AddWithValue("@id", reservation.Id);
+                    marked = await move.ExecuteNonQueryAsync(cancellationToken);
+                }
+
+                if (marked == 0)
+                {
+                    // The shop consumed or released it between the select and here. The count
+                    // has already come down, so put it back: this hold is somebody else's story.
+                    await using var restore = connection.CreateCommand();
+                    restore.Transaction = transaction;
+                    restore.CommandText = """
+                        update stock set reserved = reserved + @quantity, updated_at = now()
+                        where tenant_id = @tenantId and branch_id = @branchId and variant_id = @variantId
+                        """;
+                    restore.Parameters.AddWithValue("@tenantId", tenantId);
+                    restore.Parameters.AddWithValue("@branchId", reservation.BranchId);
+                    restore.Parameters.AddWithValue("@variantId", reservation.VariantId);
+                    restore.Parameters.AddWithValue("@quantity", reservation.Quantity);
+                    await restore.ExecuteNonQueryAsync(cancellationToken);
+
+                    continue;
                 }
 
                 released.Add(reservation.Id);
@@ -136,6 +168,6 @@ public sealed class ReservationExpiryJob
             await transaction.CommitAsync(cancellationToken);
         }
 
-        return released;
+        return new ReservationSweepOutcome(released.Count, stuck);
     }
 }

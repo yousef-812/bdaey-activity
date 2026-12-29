@@ -55,7 +55,7 @@ public sealed class ReservationExpiryTests : IClassFixture<TenancyApiFactory>
             ["expire-reservations"], Configuration(), new ProductionEnvironment(), TextReader.Null, output);
 
         Assert.Equal(0, exit);
-        Assert.Contains("Released 1 expired reservation(s)", output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Released 1 expired reservation(s); 0 left held", output.ToString(), StringComparison.Ordinal);
 
         Assert.Equal("released", await StatusOfAsync(expired));
         Assert.Equal("held", await StatusOfAsync(live));

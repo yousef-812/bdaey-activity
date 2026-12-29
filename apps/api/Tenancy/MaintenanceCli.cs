@@ -140,8 +140,9 @@ public static class MaintenanceCli
         }
 
         var job = new Inventory.ReservationExpiryJob(configuration, TimeProvider.System);
-        var released = await job.RunAsync(CancellationToken.None);
-        await output.WriteLineAsync($"Released {released.Count} expired reservation(s).");
+        var outcome = await job.RunAsync(CancellationToken.None);
+        await output.WriteLineAsync(
+            $"Released {outcome.Released} expired reservation(s); {outcome.Stuck} left held because the reserved count was lower than the hold.");
         return 0;
     }
 
