@@ -115,6 +115,9 @@ services:
       context: ./apps/web
     restart: unless-stopped
     environment:
+      # The theme cookie is a preview mechanism: the layout ignores it in a production
+      # build unless this is set, so the dev stack can show the design directions.
+      BDAEY_THEME_PREVIEW: "1"
       # Inside the container localhost is the web container itself, so the default
       # (http://localhost:8080) is refused. The API is the service next door.
       API_BASE_URL: http://api:8080

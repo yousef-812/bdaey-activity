@@ -1,3 +1,4 @@
+import { cookies } from 'next/headers';
 import type { ReactNode } from 'react';
 import type { Viewport } from 'next';
 
@@ -28,32 +29,58 @@ const DEFAULT_PALETTE: StorePalette = {
   muted: '#5c5c5c',
 };
 
+/** The directions the stylesheet carries. Anything else is no direction at all. */
+const DIRECTIONS = new Set(['hadi', 'dafi', 'josus']);
+
 /**
- * The palette as custom properties.
+ * The shop's palette, as custom properties.
  *
- * This is the whole of a shop's look as far as the stylesheet is concerned: the six values are
- * written here and every rule reads them, so a shop's colours are a data change and a design
- * direction is a change to this file and the stylesheet, never to a component. The values are the
- * ones the API derived - on-primary, text and surface are computed there, not taken from the
- * owner - so what a shop picks cannot make its own page unreadable.
+ * These are the shop's own values as the API computed them, and every rule in the stylesheet reads
+ * them. They are written as `--shop-*` and mapped to `--color-*` in the stylesheet, so a design
+ * direction can override a colour without fighting an inline style.
  */
 function paletteStyle(palette: StorePalette): Record<string, string> {
   return {
-    '--color-primary': palette.primary,
-    '--color-on-primary': palette.onPrimary,
-    '--color-background': palette.background,
-    '--color-surface': palette.surface,
-    '--color-text': palette.text,
-    '--color-muted': palette.muted,
+    '--shop-primary': palette.primary,
+    '--shop-on-primary': palette.onPrimary,
+    '--shop-background': palette.background,
+    '--shop-surface': palette.surface,
+    '--shop-text': palette.text,
+    '--shop-muted': palette.muted,
   };
 }
 
+/**
+ * The direction a page renders in, if any.
+ *
+ * This is a preview mechanism, so it is honoured in development only: in a production build the
+ * cookie is ignored and a shop renders its own palette. A buyer must not be able to switch a
+ * shop's look from a URL or a cookie.
+ */
+async function direction(): Promise<string | null> {
+  if (process.env.NODE_ENV === 'production' && process.env.BDAEY_THEME_PREVIEW !== '1') {
+    return null;
+  }
+
+  const chosen = (await cookies()).get('theme')?.value;
+  return chosen && DIRECTIONS.has(chosen) ? chosen : null;
+}
+
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  const profile = await fetchStore<StoreProfile>('/api/store/profile', 60);
+  const [profile, theme] = await Promise.all([
+    fetchStore<StoreProfile>('/api/store/profile', 60),
+    direction(),
+  ]);
+
   const palette = profile?.palette ?? DEFAULT_PALETTE;
 
   return (
-    <html lang="ar" dir="rtl" style={paletteStyle(palette) as React.CSSProperties}>
+    <html
+      lang="ar"
+      dir="rtl"
+      data-theme={theme ?? undefined}
+      style={paletteStyle(palette) as React.CSSProperties}
+    >
       <body>{children}</body>
     </html>
   );

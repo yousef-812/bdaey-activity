@@ -7,12 +7,22 @@
      computed them: on-primary, text and surface are derived on the server and never taken from
      the owner, so a shop's free choice cannot produce an unreadable page. These defaults are what
      a shop that has picked nothing gets, and they match StorePalette.Default. */
-  --color-primary: #1f6f4a;
-  --color-on-primary: #ffffff;
-  --color-background: #faf9f7;
-  --color-surface: #ffffff;
-  --color-text: #1b1b1b;
-  --color-muted: #5c5c5c;
+  --color-primary: var(--shop-primary, #1f6f4a);
+  --color-on-primary: var(--shop-on-primary, #ffffff);
+  --color-background: var(--shop-background, #faf9f7);
+  --color-surface: var(--shop-surface, #ffffff);
+  --color-text: var(--shop-text, #1b1b1b);
+  --color-muted: var(--shop-muted, #5c5c5c);
+
+  /* Type and shape, so a direction is a token change rather than a rule change. */
+  --body-family: system-ui, -apple-system, "Segoe UI", Tahoma, "Noto Naskh Arabic", Arial, sans-serif;
+  --heading-family: var(--body-family);
+  --heading-weight: 700;
+  --heading-tracking: 0;
+  --border-width: 1px;
+  --grid-min: 15rem;
+  --button-height: 3rem;
+  --image-radius: var(--radius);
 
   /* Derived from the palette, so no rule below carries a colour of its own. */
   --color-line: color-mix(in srgb, var(--color-muted) 22%, var(--color-surface));
@@ -36,6 +46,57 @@
   --step-4: 2rem;
 }
 
+
+/* Arabic families, bundled with the app rather than fetched from a CDN: one family per direction,
+   all SIL Open Font License, all drawn for Arabic rather than a Latin face with Arabic added. */
+@font-face {
+  font-family: "Plex Arabic";
+  src: url("/fonts/plex-arabic-regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Plex Arabic";
+  src: url("/fonts/plex-arabic-semibold.ttf") format("truetype");
+  font-weight: 600 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Amiri";
+  src: url("/fonts/amiri-regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Amiri";
+  src: url("/fonts/amiri-bold.ttf") format("truetype");
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Almarai";
+  src: url("/fonts/almarai-regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Almarai";
+  src: url("/fonts/almarai-bold.ttf") format("truetype");
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Almarai";
+  src: url("/fonts/almarai-extrabold.ttf") format("truetype");
+  font-weight: 800;
+  font-display: swap;
+}
 *,
 *::before,
 *::after {
@@ -50,8 +111,7 @@ body {
   margin: 0;
   background: var(--color-background);
   color: var(--color-text);
-  font-family: system-ui, -apple-system, "Segoe UI", Tahoma, "Noto Naskh Arabic",
-    "Geeza Pro", Arial, sans-serif;
+  font-family: var(--body-family);
   font-size: 17px;
   line-height: 1.6;
 }
@@ -65,16 +125,22 @@ main {
 }
 
 h1 {
-  font-size: 2rem;
+  font-family: var(--heading-family);
+  font-weight: var(--heading-weight);
+  letter-spacing: var(--heading-tracking);
+  font-size: var(--step-4);
   line-height: 1.25;
   margin: 0;
 }
 
 h2 {
-  font-size: 1.25rem;
+  font-family: var(--heading-family);
+  font-weight: var(--heading-weight);
+  letter-spacing: var(--heading-tracking);
+  font-size: var(--step-2);
   margin: 2.5rem 0 1rem;
   padding-block-end: 0.5rem;
-  border-block-end: 1px solid var(--color-line);
+  border-block-end: var(--border-width) solid var(--color-line);
 }
 
 p {
@@ -102,7 +168,7 @@ section ul {
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(var(--grid-min), 1fr));
   gap: 1rem;
 }
 
@@ -113,7 +179,7 @@ section li {
   min-height: 9rem;
   padding: 1rem;
   background: var(--color-surface);
-  border: 1px solid var(--color-line);
+  border: var(--border-width) solid var(--color-line);
   border-radius: var(--radius);
 }
 
@@ -147,7 +213,7 @@ section li span + span {
   height: auto;
   border-radius: var(--radius);
   background: var(--color-surface);
-  border: 1px solid var(--color-line);
+  border: var(--border-width) solid var(--color-line);
 }
 
 .product-name-en {
@@ -169,7 +235,7 @@ section li span + span {
   margin-block-start: 1.5rem;
   padding: 1.25rem;
   background: var(--color-surface);
-  border: 1px solid var(--color-line);
+  border: var(--border-width) solid var(--color-line);
   border-radius: var(--radius);
 }
 
@@ -213,7 +279,7 @@ section li span + span {
   font: inherit;
   color: var(--color-text);
   background: var(--color-background);
-  border: 1px solid var(--color-line);
+  border: var(--border-width) solid var(--color-line);
   border-radius: var(--radius);
   cursor: pointer;
 }
@@ -237,7 +303,7 @@ section li span + span {
   font-size: 1.25rem;
   color: var(--color-text);
   background: var(--color-background);
-  border: 1px solid var(--color-line);
+  border: var(--border-width) solid var(--color-line);
   border-radius: var(--radius);
   cursor: pointer;
 }
@@ -249,7 +315,7 @@ section li span + span {
 }
 
 .buy-add {
-  min-height: 3rem;
+  min-height: var(--button-height);
   padding: 0.75rem 1.25rem;
   font: inherit;
   font-size: 1.05rem;
@@ -291,7 +357,7 @@ section li span + span {
   width: 100%;
   height: auto;
   border-radius: var(--radius);
-  border: 1px solid var(--color-line);
+  border: var(--border-width) solid var(--color-line);
   background: var(--color-surface);
 }
 
@@ -353,7 +419,7 @@ section li span + span {
   gap: 0.9rem;
   padding: 1rem;
   background: var(--color-surface);
-  border: 1px solid var(--color-line);
+  border: var(--border-width) solid var(--color-line);
   border-radius: var(--radius);
 }
 
@@ -362,7 +428,7 @@ section li span + span {
   height: 4.5rem;
   object-fit: cover;
   border-radius: var(--radius);
-  border: 1px solid var(--color-line);
+  border: var(--border-width) solid var(--color-line);
   background: var(--color-background);
   flex: none;
 }
@@ -408,7 +474,7 @@ section li span + span {
   font-size: 1.2rem;
   color: var(--color-text);
   background: var(--color-background);
-  border: 1px solid var(--color-line);
+  border: var(--border-width) solid var(--color-line);
   border-radius: var(--radius);
   cursor: pointer;
 }
@@ -439,7 +505,7 @@ section li span + span {
 .cart-summary {
   padding: 1.25rem;
   background: var(--color-surface);
-  border: 1px solid var(--color-line);
+  border: var(--border-width) solid var(--color-line);
   border-radius: var(--radius);
 }
 
@@ -481,7 +547,7 @@ section li span + span {
   margin-block-start: 1.5rem;
   padding: 1.5rem;
   background: var(--color-surface);
-  border: 1px solid var(--color-line);
+  border: var(--border-width) solid var(--color-line);
   border-radius: var(--radius);
 }
 
@@ -505,7 +571,7 @@ section li span + span {
   gap: 0.75rem;
   padding: 1.25rem;
   background: var(--color-surface);
-  border: 1px solid var(--color-line);
+  border: var(--border-width) solid var(--color-line);
   border-radius: var(--radius);
 }
 
@@ -534,7 +600,7 @@ section li span + span {
   font-weight: 400;
   color: var(--color-text);
   background: var(--color-background);
-  border: 1px solid var(--color-line);
+  border: var(--border-width) solid var(--color-line);
   border-radius: var(--radius);
 }
 
@@ -608,7 +674,7 @@ section li span + span {
   margin-block-start: 1.5rem;
   padding: 1.5rem;
   background: var(--color-surface);
-  border: 1px solid var(--color-line);
+  border: var(--border-width) solid var(--color-line);
   border-radius: var(--radius);
 }
 
@@ -663,4 +729,97 @@ section li span + span {
   color: var(--color-muted);
   background: var(--color-line);
   cursor: not-allowed;
+}
+
+/* ---------------------------------------------------------------------------------------------
+   Three directions, three token sets, one stylesheet.
+
+   Each block below sets only tokens: the palette, the families, the scale, the rhythm, the
+   radius, the border weight, the button shape and the grid's density. No block adds a rule of
+   its own, which is the point - if a direction needed a new rule, the layer would be wrong and a
+   redesign would mean editing components.
+
+   They are selected by the `theme` cookie, which the layout honours in development only. In
+   production the cookie is ignored and a shop renders its own palette.
+   --------------------------------------------------------------------------------------------- */
+
+/* هادي: modern editorial. White and near-black, one accent, generous space, large type, hairlines,
+   square images, a black button, few columns. */
+[data-theme='hadi'] {
+  --color-primary: #111111;
+  --color-on-primary: #ffffff;
+  --color-background: #ffffff;
+  --color-surface: #ffffff;
+  --color-text: #111111;
+  --color-muted: #6b6b6b;
+  --body-family: "Plex Arabic", system-ui, sans-serif;
+  --heading-family: "Plex Arabic", system-ui, sans-serif;
+  --heading-weight: 600;
+  --heading-tracking: -0.01em;
+  --step-2: 1.35rem;
+  --step-3: 1.75rem;
+  --step-4: 2.6rem;
+  --space-3: 1.25rem;
+  --space-4: 1.75rem;
+  --space-5: 2.25rem;
+  --space-6: 4rem;
+  --radius: 0;
+  --border-width: 1px;
+  --grid-min: 22rem;
+  --button-height: 3.25rem;
+  --image-radius: 0;
+}
+
+/* دافي: warm boutique. Cream and sand, a deep olive accent, a softer radius, Amiri for headings
+   against a clean sans, cards with a little air. */
+[data-theme='dafi'] {
+  --color-primary: #4a5d23;
+  --color-on-primary: #fdfbf5;
+  --color-background: #f6efe4;
+  --color-surface: #fffaf2;
+  --color-text: #2a2320;
+  --color-muted: #6b5f56;
+  --body-family: "Almarai", system-ui, sans-serif;
+  --heading-family: "Amiri", serif;
+  --heading-weight: 700;
+  --heading-tracking: 0;
+  --step-2: 1.4rem;
+  --step-3: 1.9rem;
+  --step-4: 2.75rem;
+  --space-3: 1.1rem;
+  --space-4: 1.5rem;
+  --space-5: 2rem;
+  --space-6: 3.5rem;
+  --radius: 0.75rem;
+  --border-width: 1px;
+  --grid-min: 16rem;
+  --button-height: 3.25rem;
+  --image-radius: 0.75rem;
+}
+
+/* جسور: streetwear. Black and white at full contrast, one loud accent, heavy borders, a dense
+   grid, chunky buttons, type large and tight. */
+[data-theme='josus'] {
+  --color-primary: #ff2d00;
+  --color-on-primary: #000000;
+  --color-background: #ffffff;
+  --color-surface: #f2f2f2;
+  --color-text: #000000;
+  --color-muted: #3a3a3a;
+  --body-family: "Almarai", system-ui, sans-serif;
+  --heading-family: "Almarai", system-ui, sans-serif;
+  --heading-weight: 800;
+  --heading-tracking: -0.03em;
+  --step-2: 1.5rem;
+  --step-3: 2rem;
+  --step-4: 3rem;
+  --space-3: 0.9rem;
+  --space-4: 1.1rem;
+  --space-5: 1.5rem;
+  --space-6: 2.25rem;
+  --radius: 0;
+  --border-width: 2px;
+  --grid-min: 12rem;
+  --button-height: 3.5rem;
+  --image-radius: 0;
 }
