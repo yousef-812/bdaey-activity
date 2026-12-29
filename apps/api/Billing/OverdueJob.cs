@@ -3,20 +3,25 @@ using Npgsql;
 namespace Bdaey.Api.Billing;
 
 /// <summary>What one run of the overdue job did.</summary>
-public sealed record OverdueOutcome(int Reminded, IReadOnlyList<Guid> ReadOnlyTenants);
+public sealed record OverdueOutcome(int Reminded);
 
 /// <summary>
-/// The overdue job: one reminder per overdue invoice, then, once the grace period has run out,
-/// the shop goes read_only until it pays.
+/// The overdue job: one reminder per invoice that is past its due date.
 ///
-/// Both steps are conditional updates, so running the job twice - or two runs overlapping -
-/// does the same thing once: a reminder is written only where there is none yet, and a shop is
-/// put into read_only only while it is still active. Payment puts it back to active in
-/// <see cref="BillingStore.ConfirmPaymentAsync"/>; nothing here ever takes a shop out of
-/// read_only on its own.
+/// It is deliberately not the thing that stops a shop. A shop stops module by module, on the
+/// date each service's own grace runs out: the grace is armed when the period is billed
+/// (<see cref="MonthlyInvoiceJob"/>), and the service gate refuses an expired service by
+/// itself (<see cref="ServiceGateMiddleware"/>), so nothing has to sweep the tenants to make
+/// that happen. Ten days of online grace and twenty of offline are a property of the terms,
+/// not of a job.
 ///
-/// The clock is a <see cref="TimeProvider"/>, not the database's now(), so a test can stand
-/// exactly on the grace boundary and check which side of it the shop is on.
+/// An earlier version of this job also flipped the whole tenant to read_only seven days after
+/// the due date. That is gone: it stopped a whole shop on a date the owner never set. read_only
+/// is still a real status - the platform panel sets it by hand to suspend a shop - and nothing
+/// automatic sets it or clears it any more.
+///
+/// The reminder is a conditional update, so running the job twice - or two runs overlapping -
+/// writes one reminder and not two: a reminder is written only where there is none yet.
 ///
 /// It runs on the schema owner's connection, like the order expiry job: it is not a request,
 /// nobody's host resolves a tenant for it, and the tables it writes belong to the platform.
@@ -48,7 +53,8 @@ public sealed class OverdueJob
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
 
         // The reminder: an invoice that is past its due date and has never been reminded. The
-        // row it writes is the record that a reminder went out.
+        // row it writes is the record that a reminder went out. Nothing else happens here: the
+        // consequence of not paying is the per-service expiry armed at issue, not a sweep.
         var reminded = 0;
         await using (var remind = connection.CreateCommand())
         {
@@ -61,32 +67,7 @@ public sealed class OverdueJob
             reminded = await remind.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        // The consequence: seven days after the due date, and still open, the shop reads only.
-        // due_at + 7 days <= now, so the boundary itself is already overdue.
-        var readOnly = new List<Guid>();
-        await using (var demote = connection.CreateCommand())
-        {
-            demote.Transaction = transaction;
-            demote.CommandText = """
-                update tenants set status = 'read_only'
-                where status = 'active'
-                  and id in (
-                      select subject_tenant_id from invoices
-                      where status = 'open' and due_at + make_interval(days => @grace) <= @now
-                  )
-                returning id
-                """;
-            demote.Parameters.AddWithValue("@grace", BillingRules.GraceDays);
-            demote.Parameters.AddWithValue("@now", now);
-
-            await using var reader = await demote.ExecuteReaderAsync(cancellationToken);
-            while (await reader.ReadAsync(cancellationToken))
-            {
-                readOnly.Add(reader.GetGuid(0));
-            }
-        }
-
         await transaction.CommitAsync(cancellationToken);
-        return new OverdueOutcome(reminded, readOnly);
+        return new OverdueOutcome(reminded);
     }
 }

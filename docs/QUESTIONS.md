@@ -227,3 +227,18 @@ Anything that needs the owner's word is listed as an open question.
   monitored**, as a readiness endpoint of its own on the platform host, beside the platform
   UI shell. Until one of those exists there is nothing on the admin host whose health that
   probe would tell an operator about.
+
+
+## A shop stops module by module, and read_only is set by hand (by decision)
+
+- **Nothing automatic puts a tenant into read_only any more.** The overdue job writes one
+  reminder per invoice past its due date and stops there. A shop loses a service on the date
+  that service's own grace runs out: the grace is frozen onto the entitlement when the period
+  is billed (ten days for the online shop, twenty for the branches, none for the Facebook
+  module) and the service gate refuses the service whose date has passed, module by module.
+- **read_only is still a real status, and the platform panel still sets it**, to suspend a shop
+  by hand. Paying an invoice does not clear it either: money arriving must not quietly undo an
+  operator's suspension. What a payment buys is the period, per service.
+- **If the owner wants the automatic whole-shop lockout back, it is one job.** The earlier
+  version demoted every tenant with an open invoice seven days past its due date; the seven was
+  ours, not his, and it stopped a whole shop on a date he never set.

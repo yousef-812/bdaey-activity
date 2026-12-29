@@ -342,24 +342,6 @@ public sealed class BillingStore
                     mark.Parameters.AddWithValue("@id", invoiceId);
                     paid = await mark.ExecuteNonQueryAsync(ct) == 1;
 
-                    // Payment restores a shop that the overdue job put into read_only, and only
-                    // when nothing else of its is overdue: paying one invoice must not reopen a
-                    // shop that another unpaid one has already closed. The grace arithmetic is
-                    // the one OverdueJob demotes with.
-                    await using var restore = connection.CreateCommand();
-                    restore.Transaction = transaction;
-                    restore.CommandText = """
-                        update tenants set status = 'active'
-                        where id = @tenant and status = 'read_only'
-                          and not exists (
-                              select 1 from invoices other
-                              where other.subject_tenant_id = @tenant
-                                and other.status = 'open'
-                                and other.due_at + make_interval(days => @grace) <= now())
-                        """;
-                    restore.Parameters.AddWithValue("@tenant", invoice.SubjectTenantId);
-                    restore.Parameters.AddWithValue("@grace", BillingRules.GraceDays);
-                    await restore.ExecuteNonQueryAsync(ct);
                 }
 
                 // The money that just cleared buys a period, per service: only the services this
