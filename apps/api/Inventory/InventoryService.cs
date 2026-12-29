@@ -522,6 +522,12 @@ public sealed class InventoryService
     /// A hash of what the caller asked for. Canonical - the same fields in the same order
     /// whatever order the JSON arrived in - so a retried POST with the same key can be told
     /// apart from a different request that reuses the key.
+    ///
+    /// Every field the receipt response carries belongs in this hash. A replay answers with the
+    /// lines from the request rather than the rows in the database, which is honest only because
+    /// the hash covers every one of them: the next person who adds a field to the response and
+    /// forgets this method gets a replay reporting something the stored receipt does not say,
+    /// and it will be a money field.
     /// </summary>
     private static string IdempotencyHashOf(Guid branchId, IEnumerable<ReceiptLineInput> lines, string? note)
     {

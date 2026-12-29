@@ -209,6 +209,10 @@ Anything that needs the owner's word is listed as an open question.
   that would hide a second delivery. A request with no header behaves exactly as it did
   before. The check and the insert are one statement under a unique index, so two retries
   arriving together create one receipt rather than two.
+- **The race is settled in the database, not in a test harness.** The unique index is what makes
+  two retries create one receipt, including two API replicas racing on the same key. The test
+  runs both requests in one process; a two-process race would need a harness of its own, and the
+  index does not care which process sends the second one.
 - **Keys are honoured indefinitely** (not the owner's decision yet, and deliberately the safe
   side of it). Nothing expires a key. Expiring one means a retry older than the window posts
   the goods twice, so if the receipts table ever grows enough to matter, the window is his to
