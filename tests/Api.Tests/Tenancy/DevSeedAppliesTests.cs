@@ -31,6 +31,9 @@ public sealed class DevSeedAppliesTests
     public async Task The_Development_Seed_Applies_To_A_Database_That_Has_Only_Been_Migrated()
     {
         var database = "bdaey_seed_" + Guid.NewGuid().ToString("N")[..12];
+        // Owned by the migration role: since PostgreSQL 15 a database's public schema belongs to
+        // its owner, so a database created by postgres would refuse bdaey_owner's CREATE TABLE.
+        var owner = new NpgsqlConnectionStringBuilder(_fixture.OwnerConnectionString).Username;
         var admin = new NpgsqlConnectionStringBuilder(_fixture.AdminConnectionString)
         {
             Database = "postgres",
@@ -40,7 +43,7 @@ public sealed class DevSeedAppliesTests
         await adminConnection.OpenAsync();
         await using (var create = adminConnection.CreateCommand())
         {
-            create.CommandText = $"create database \"{database}\"";
+            create.CommandText = $"create database \"{database}\" owner \"{owner}\"";
             await create.ExecuteNonQueryAsync();
         }
 
