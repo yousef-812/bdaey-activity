@@ -285,6 +285,17 @@ public sealed class StorefrontService
                 update.Parameters.AddWithValue("@tenantId", _session.TenantId);
                 update.Parameters.AddWithValue("@name", (object?)name ?? DBNull.Value);
                 update.Parameters.AddWithValue("@logoKey", (object?)CatalogRules.Trimmed(input.LogoKey) ?? DBNull.Value);
+                // A palette that would not read is refused here, not corrected on the way to the
+                // screen: the owner is told which two colours clash while they are still choosing.
+                if (input.Colors is { } picked)
+                {
+                    var refusal = StorePalette.Validate(picked);
+                    if (refusal is not null)
+                    {
+                        return StoreResult<StoreProfileView>.Rejected(refusal);
+                    }
+                }
+
                 update.Parameters.AddWithValue("@colors", (object?)(input.Colors?.GetRawText()) ?? DBNull.Value);
                 update.Parameters.AddWithValue("@whatsapp", (object?)(whatsapp.Length == 0 ? null : whatsapp) ?? DBNull.Value);
                 update.Parameters.AddWithValue("@instructions", (object?)CatalogRules.Trimmed(input.PaymentInstructions) ?? DBNull.Value);
@@ -542,17 +553,22 @@ public sealed class StorefrontService
         if (!await reader.ReadAsync(cancellationToken))
         {
             return new StoreProfileView(
-                string.Empty, null, JsonDocument.Parse("{}").RootElement.Clone(), null, null, null, false);
+                string.Empty, null, JsonDocument.Parse("{}").RootElement.Clone(), null, null, null, false,
+                StorePalette.Default);
         }
 
+        // The stored document is the owner's picks; the palette beside it is what the storefront
+        // renders, with the values that decide readability computed from theirs.
+        var colors = JsonDocument.Parse(reader.GetString(2)).RootElement.Clone();
         return new StoreProfileView(
             reader.GetString(0),
             reader.IsDBNull(1) ? null : reader.GetString(1),
-            JsonDocument.Parse(reader.GetString(2)).RootElement.Clone(),
+            colors,
             reader.IsDBNull(3) ? null : reader.GetString(3),
             reader.IsDBNull(4) ? null : reader.GetString(4),
             reader.IsDBNull(5) ? null : reader.GetString(5),
-            reader.GetBoolean(6));
+            reader.GetBoolean(6),
+            StorePalette.From(colors));
     }
 
     /// <summary>

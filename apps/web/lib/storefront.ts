@@ -6,8 +6,20 @@
  * the shop's business even by accident.
  */
 
+/** The six colours a storefront renders, as the API computed them from the shop's own picks. */
+export type StorePalette = {
+  primary: string;
+  onPrimary: string;
+  background: string;
+  surface: string;
+  text: string;
+  muted: string;
+};
+
 export type StoreProfile = {
   name: string;
+  /** The corrected palette. Absent on an older API; the stylesheet's defaults cover that. */
+  palette?: StorePalette;
   logoKey?: string | null;
   whatsapp?: string | null;
   paymentInstructions?: string | null;
