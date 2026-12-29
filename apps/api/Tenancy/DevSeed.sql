@@ -55,8 +55,12 @@ BEGIN
     -- The storefront's migration gave every tenant that existed then a profile named after it,
     -- and the shop page's heading is that name. A seeded tenant is created after that migration,
     -- so without this row a fresh stack renders a shop with no name at all.
+    --
+    -- jsonb_build_object() rather than an empty object literal: this file is run through EF's
+    -- ExecuteSqlRaw, which treats the text as a format string, so a literal brace pair in it
+    -- throws a FormatException at startup.
     INSERT INTO store_profile (tenant_id, name, colors)
-    SELECT x.id, x.name, '{}'::jsonb FROM tenants x WHERE x.id = t
+    SELECT x.id, x.name, jsonb_build_object() FROM tenants x WHERE x.id = t
     ON CONFLICT (tenant_id) DO NOTHING;
   END LOOP;
 END
