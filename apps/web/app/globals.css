@@ -612,3 +612,15 @@ section li span + span {
   color: var(--muted);
   text-decoration: underline;
 }
+
+/* A shop that cannot deliver yet says so where the choice would have been, so the buyer learns
+   it before typing an address rather than after pressing the button. */
+.checkout-notice {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  color: var(--ink);
+  background: var(--page);
+  border: 1px dashed var(--line);
+  border-radius: 0.5rem;
+  font-size: 0.95rem;
+}
