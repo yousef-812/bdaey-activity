@@ -1,6 +1,7 @@
 using Bdaey.Api.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Bdaey.Api.Tenancy;
 
@@ -108,7 +109,7 @@ public static class DevSeedRunner
         // tenants and domains carry no row level security.
         await using (var transaction = await context.Database.BeginTransactionAsync(cancellationToken))
         {
-            await context.Database.ExecuteSqlRawAsync(ReadSeedSql(), cancellationToken);
+            await ExecuteSeedSqlAsync(context, ReadSeedSql(), cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
 
@@ -208,6 +209,26 @@ public static class DevSeedRunner
         logger.LogInformation(
             "Development users seeded: one owner per tenant, password from {Setting}.",
             PasswordSettingName);
+    }
+
+    /// <summary>
+    /// Runs the seed text as SQL. A DbCommand rather than ExecuteSqlRaw: that API formats its
+    /// argument, so SQL holding a brace pair - a jsonb literal, say - is read as a placeholder
+    /// and throws a FormatException before a single statement is sent.
+    /// </summary>
+    private static async Task ExecuteSeedSqlAsync(
+        AppDbContext context,
+        string sql,
+        CancellationToken cancellationToken)
+    {
+        var connection = context.Database.GetDbConnection();
+        await context.Database.OpenConnectionAsync(cancellationToken);
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.Transaction = context.Database.CurrentTransaction?.GetDbTransaction();
+
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     private static string ReadSeedSql()

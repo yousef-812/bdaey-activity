@@ -8,8 +8,10 @@ namespace Bdaey.Api;
 /// on: a missing connection string would otherwise show up as a 503 on the first request,
 /// long after the container reported itself healthy.
 ///
-/// The secrets (BDAEY_CSRF_KEY, BDAEY_SECRETS_KEY) are validated where they are resolved,
-/// with the same rule: a published default is refused outside Development.
+/// The secrets (BDAEY_CSRF_KEY, BDAEY_SECRETS_KEY, BDAEY_INTERNAL_TOKEN) are validated where
+/// they are resolved, with the same rule: a published default is refused outside Development.
+/// The internal token is resolved here as well, at startup, because a deployment without it
+/// would start healthy and then render every shop as unavailable.
 /// </summary>
 public static class StartupRequirements
 {
@@ -22,6 +24,9 @@ public static class StartupRequirements
         {
             return;
         }
+
+        // Throws with the reason when it is absent, short, or the published default.
+        Tenancy.InternalTenantHeader.ResolveToken(configuration, isDevelopment: false);
 
         var missing = RequiredConnectionStrings
             .Where(name => string.IsNullOrEmpty(configuration.GetConnectionString(name)))

@@ -247,6 +247,7 @@ jobs:
           BDAEY_BACKUP_PASSWORD=$(openssl rand -hex 24)
           BDAEY_CSRF_KEY=$(openssl rand -hex 32)
           BDAEY_SECRETS_KEY=$(openssl rand -hex 32)
+          BDAEY_INTERNAL_TOKEN=$(openssl rand -hex 32)
           BDAEY_PLATFORM_HOST=admin.localhost
           BDAEY_KNOWN_PROXIES=172.28.0.10
           EOF
@@ -349,6 +350,70 @@ jobs:
           check suspended.localhost 403
           check unknown-tenant.localhost 404
           exit "$failed"
+
+      # The storefront renders on the server, where the fetch drops a Host header. This is
+      # the check that would have caught every shop rendering as unavailable: it asks the
+      # page, not the API.
+      - name: The storefront renders a seeded shop through the edge
+        run: |
+          set -uo pipefail
+          # The web container renders the first page on demand, so it can still be starting
+          # when the API is already healthy: retry until it answers or the deadline passes.
+          deadline=$((SECONDS + 120))
+          page=""
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            page=$(curl -s -m 20 -H 'Host: acme.localhost' http://127.0.0.1/shop || true)
+            if printf '%s' "$page" | grep -q 'Acme'; then
+              break
+            fi
+            sleep 5
+          done
+          printf '%s' "$page" | head -c 400
+          echo
+          if ! printf '%s' "$page" | grep -q 'Acme'; then
+          echo "--- web environment"
+          docker compose exec -T web node -e "console.log('token', JSON.stringify(process.env.BDAEY_INTERNAL_TOKEN), 'api', process.env.API_BASE_URL)"
+          echo "--- the same request from inside the web container"
+          docker compose exec -T web node -e "fetch('http://api:8080/api/store/home',{headers:{accept:'application/json','x-bdaey-tenant-host':'acme.localhost','x-bdaey-internal':process.env.BDAEY_INTERNAL_TOKEN||''}}).then(async r=>{console.log('api status',r.status);console.log((await r.text()).slice(0,300))}).catch(e=>console.log('fetch failed',String(e)))"
+          echo "--- api environment"
+          docker compose exec -T api sh -c 'echo env=$ASPNETCORE_ENVIRONMENT token=$BDAEY_INTERNAL_TOKEN'
+          echo "--- api log"
+          docker compose logs --no-color --tail=40 api
+            echo "::error::the storefront did not render the seeded shop for acme.localhost"
+            exit 1
+          fi
+          if printf '%s' "$page" | grep -q 'غير متاح'; then
+            echo "::error::the storefront rendered its unavailable state for a seeded shop"
+            exit 1
+          fi
+
+      # A browser must not be able to name a tenant. Asserting only that the edge answers 404
+      # would pass for the wrong reason if the API stopped honouring the header at all, so
+      # the same request is sent twice: straight at the API, where the token makes it resolve
+      # acme, and through the edge, where the headers are stripped and it must not.
+      - name: The API honours the tenant header, and the edge never lets it arrive
+        run: |
+          set -uo pipefail
+          token=bdaey-development-internal-token-not-a-secret
+          headers=(-H 'Host: unknown-tenant.localhost'
+                   -H "X-Bdaey-Internal: $token"
+                   -H 'X-Bdaey-Tenant-Host: acme.localhost')
+
+          direct=$(curl -s -o /tmp/direct.json -m 10 -w '%{http_code}' \
+            "${headers[@]}" http://127.0.0.1:18080/api/tenancy/me || true)
+          echo "straight at the API, with the token -> $direct (expected 200); body: $(head -c 200 /tmp/direct.json)"
+          if [ "$direct" != "200" ]; then
+            echo "::error::the API did not honour a tenant header carrying the right token, so the edge check below would prove nothing"
+            exit 1
+          fi
+
+          through=$(curl -s -o /tmp/through.json -m 10 -w '%{http_code}' \
+            "${headers[@]}" http://127.0.0.1/api/tenancy/me || true)
+          echo "through the edge, with the same headers -> $through (expected 404); body: $(head -c 200 /tmp/through.json)"
+          if [ "$through" != "404" ]; then
+            echo "::error::the edge passed the internal headers through: a client could pick a tenant"
+            exit 1
+          fi
 
       - name: Dump the stack on failure
         if: failure()

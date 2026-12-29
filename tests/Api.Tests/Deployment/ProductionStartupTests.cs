@@ -17,6 +17,7 @@ public sealed class ProductionStartupTests : IClassFixture<TenancyFixture>
     private const string CsrfKey = "a production csrf key with at least 32 bytes";
     private const string SecretsKey = "a production secrets key with at least 32 bytes";
     private const string PlatformHost = "admin.example.com";
+    private const string InternalToken = "a production internal token with at least 32 bytes";
 
     private readonly TenancyFixture _fixture;
 
@@ -34,6 +35,20 @@ public sealed class ProductionStartupTests : IClassFixture<TenancyFixture>
     {
         var message = StartAndCaptureFailure(settings => settings.Remove("BDAEY_SECRETS_KEY"));
         Assert.Contains("BDAEY_SECRETS_KEY", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Missing_The_Internal_Token_Stops_The_Start()
+    {
+        var message = StartAndCaptureFailure(settings => settings.Remove("BDAEY_INTERNAL_TOKEN"));
+        Assert.Contains("BDAEY_INTERNAL_TOKEN", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_Short_Internal_Token_Stops_The_Start()
+    {
+        var message = StartAndCaptureFailure(settings => settings["BDAEY_INTERNAL_TOKEN"] = "four");
+        Assert.Contains("BDAEY_INTERNAL_TOKEN", message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -130,6 +145,7 @@ public sealed class ProductionStartupTests : IClassFixture<TenancyFixture>
                 ["BDAEY_CSRF_KEY"] = CsrfKey,
                 ["BDAEY_SECRETS_KEY"] = SecretsKey,
                 ["BDAEY_PLATFORM_HOST"] = PlatformHost,
+                ["BDAEY_INTERNAL_TOKEN"] = InternalToken,
                 ["BDAEY_SEED_DEV"] = "0",
                 ["ConnectionStrings:App"] = _fixture.AppConnectionString,
                 ["ConnectionStrings:Platform"] = _fixture.PlatformConnectionString,

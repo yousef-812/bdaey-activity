@@ -12,10 +12,15 @@ describe('storefront requests', () => {
     hostHeader.value = 'acme.test';
   });
 
-  it('forwards the real host to the API', async () => {
+  it('names the tenant in the header the API trusts, not in Host', async () => {
+    // Node's fetch drops a Host header, which is why this went in a header of its own.
     const request = await storeRequest('/api/store/home');
+    const headers = request.init.headers as Record<string, string>;
+
     expect(request.host).toBe('acme.test');
-    expect((request.init.headers as Record<string, string>).Host).toBe('acme.test');
+    expect(headers['x-bdaey-tenant-host']).toBe('acme.test');
+    expect(headers['x-bdaey-internal']).toBeTruthy();
+    expect(headers.Host).toBeUndefined();
   });
 
   it('gives every host its own cache entry', async () => {
@@ -29,7 +34,7 @@ describe('storefront requests', () => {
   });
 
   it('keeps a query string and still marks the host', () => {
-    expect(tenantUrl('/api/store/products?q=tee', 'acme.test')).toContain('__host=acme.test');
-    expect(tenantUrl('/api/store/products?q=tee', 'acme.test')).toContain('q=tee&__host=');
+    expect(tenantUrl('/api/store/products?q=tee', 'acme.test')).toContain('__cache=acme.test');
+    expect(tenantUrl('/api/store/products?q=tee', 'acme.test')).toContain('q=tee&__cache=');
   });
 });
