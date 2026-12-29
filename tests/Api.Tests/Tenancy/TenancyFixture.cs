@@ -114,6 +114,13 @@ public sealed class TenancyFixture : IAsyncLifetime
         .WithPassword(AdminPassword)
         .Build();
 
+    /// <summary>
+    /// Connection string pointing at the container's own database as the superuser. Only for what
+    /// the application roles cannot do: creating a database, or reading a table under FORCE row
+    /// level security without a tenant context.
+    /// </summary>
+    public string AdminConnectionString { get; private set; } = string.Empty;
+
     /// <summary>Connection string pointing to the app user (bdaey_app).</summary>
     public string AppConnectionString { get; private set; } = string.Empty;
 
@@ -129,6 +136,8 @@ public sealed class TenancyFixture : IAsyncLifetime
 
         // Build connection strings from the container's mapped port.
         var containerConnStr = _container.GetConnectionString();
+
+        AdminConnectionString = containerConnStr;
 
         var appBuilder = new NpgsqlConnectionStringBuilder(containerConnStr)
         {

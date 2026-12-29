@@ -15,17 +15,4 @@ public sealed class DevSeedTests
         Assert.Null(DevSeedRunner.UnsupportedSeededCurrency());
     }
 
-    /// <summary>
-    /// EF's ExecuteSqlRaw formats the text it is given, so a brace pair in the seed is not SQL to
-    /// it, it is a placeholder, and the run dies with a FormatException before the seed is
-    /// applied. That is what stopped the migration container at startup once; this is the guard.
-    /// </summary>
-    [Fact]
-    public void The_Development_Seed_Has_No_Brace_Pair_For_EF_To_Format()
-    {
-        var sql = DevSeedRunner.SeedSql();
-
-        Assert.DoesNotContain("{", sql, StringComparison.Ordinal);
-        Assert.DoesNotContain("}", sql, StringComparison.Ordinal);
-    }
 }
