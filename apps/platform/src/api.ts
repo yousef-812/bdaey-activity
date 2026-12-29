@@ -110,6 +110,8 @@ export const api = {
     request<Terms>('/api/platform/billing/versions', { method: 'POST', body: input }),
 
   tenants: () => request<Tenant[]>('/api/platform/tenants'),
+  updateTenant: (tenantId: string, body: { status: string }) =>
+    request<Tenant>(`/api/platform/tenants/${tenantId}`, { method: 'PATCH', body }),
   grants: (tenantId: string) => request<Grant[]>(`/api/platform/tenants/${tenantId}/grants`),
   setGrant: (tenantId: string, code: string, body: { enabled: boolean; quota?: string; quantity?: number }) =>
     request<unknown>(`/api/platform/tenants/${tenantId}/services/${code}`, { method: 'PUT', body }),

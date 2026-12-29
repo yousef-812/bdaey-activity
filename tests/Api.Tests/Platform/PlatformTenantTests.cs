@@ -174,6 +174,64 @@ public sealed class PlatformTenantTests : IClassFixture<TenancyApiFactory>
     }
 
     [Fact]
+    public async Task A_Shop_Behind_On_Its_Bill_Is_Set_Read_Only_And_Keeps_Reading()
+    {
+        var admin = await PlatformAdminSeeder.SignedInAsync(_fixture, _factory, "read-only");
+        var host = UniqueHost();
+        var created = await admin.PostJsonAsync(
+            TenantsPath, new { name = "Read Only Shop", host, ownerEmail = $"owner@{host}" });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var body = await PlatformTestClient.BodyAsync(created);
+        var tenantId = body.GetProperty("tenant").GetProperty("id").GetGuid();
+        var temporaryPassword = body.GetProperty("owner").GetProperty("temporaryPassword").GetString();
+
+        var owner = AuthTestClient.Create(_factory, host);
+        Assert.Equal(HttpStatusCode.OK, (await owner.LoginAsync($"owner@{host}", temporaryPassword!)).StatusCode);
+
+        // The provisioned owner starts on a temporary password and every other path is refused
+        // until it is changed, which would look exactly like a read_only refusal. Clear it first
+        // so the two cannot be confused.
+        var changed = await owner.PostJsonAsync(
+            "/api/auth/password",
+            new { currentPassword = temporaryPassword, newPassword = "a real password for this test" });
+        Assert.True(changed.IsSuccessStatusCode, $"the password change answered {(int)changed.StatusCode}");
+
+        // The middle state, which is the one a shop behind on its bill is in.
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await admin.PatchJsonAsync($"{TenantsPath}/{tenantId}", new { status = "read_only" })).StatusCode);
+
+        // The write landed before anything is asserted about the shop: a test that does not
+        // confirm its own setup chases the next ghost.
+        var stored = await admin.GetAsync($"{TenantsPath}/{tenantId}");
+        Assert.Equal(HttpStatusCode.OK, stored.StatusCode);
+        Assert.Equal(
+            "read_only",
+            (await PlatformTestClient.BodyAsync(stored)).GetProperty("status").GetString());
+
+        // It still reads: everything it has is visible to it.
+        var read = await owner.GetAsync("/api/tenancy/me");
+        Assert.True(
+            read.StatusCode == HttpStatusCode.OK,
+            $"a read_only shop must still read; it answered {(int)read.StatusCode}: {await read.Content.ReadAsStringAsync()}");
+
+        // And it cannot write. The body names the reason, so this is the tenant middleware
+        // refusing the shop rather than a permission the owner never had.
+        var write = await owner.PostJsonAsync("/api/products", new { });
+        Assert.Equal(HttpStatusCode.Forbidden, write.StatusCode);
+        Assert.Contains("read_only", await write.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+
+        // Back to working, and the same write is no longer refused for that reason.
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await admin.PatchJsonAsync($"{TenantsPath}/{tenantId}", new { status = "active" })).StatusCode);
+        Assert.DoesNotContain(
+            "read_only",
+            await (await owner.PostJsonAsync("/api/products", new { })).Content.ReadAsStringAsync(),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_Tenant_Cannot_Lose_Its_Last_Domain()
     {
         var admin = await PlatformAdminSeeder.SignedInAsync(_fixture, _factory, "domains");

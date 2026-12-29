@@ -53,6 +53,19 @@ export default function Grants() {
     })();
   }, [tenantId]);
 
+  async function changeState(next: string) {
+    setError(null);
+    setMessage(null);
+
+    try {
+      await api.updateTenant(tenantId, { status: next });
+      setTenants(await api.tenants());
+      setMessage(`State: ${next}.`);
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure.message : 'Could not change the state.');
+    }
+  }
+
   async function save(code: string, enabled: boolean) {
     setError(null);
     setMessage(null);
@@ -92,6 +105,23 @@ export default function Grants() {
           ))}
         </select>
       </label>
+
+      <label>
+        State
+        <select
+          value={tenants.find((tenant) => tenant.id === tenantId)?.status ?? ''}
+          onChange={(event) => void changeState(event.target.value)}
+        >
+          <option value="active">active - the shop works</option>
+          <option value="read_only">read only - it reads, it cannot write</option>
+          <option value="suspended">suspended - closed to everyone</option>
+        </select>
+      </label>
+      <p>
+        Read only is the state for a shop that is behind on its bill: it signs in and sees
+        everything it has, and nothing it writes is accepted. Suspended closes the shop to
+        everyone, and is for a shop that is gone rather than one that owes money.
+      </p>
 
       <table>
         <thead>
