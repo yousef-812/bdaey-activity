@@ -37,6 +37,11 @@ docker compose up --build
 | dashboard | http://localhost:18001 |
 | platform | http://localhost:18002 |
 
+Recreating one container - rebuilding `web`, say - leaves the edge holding that container's old
+address: every request through the edge then comes back empty while the service still answers on
+its own port, so it reads as a broken app rather than a stale upstream. After recreating anything
+behind the proxy, restart it: `docker compose restart proxy`.
+
 Host ports default to values **above 15000** on purpose: Windows reserves port
 blocks inside its dynamic range (1024-15000), and binding to one fails with
 `EACCES`. Override any of them in `.env` (`WEB_PORT`, `API_PORT`, ...).
