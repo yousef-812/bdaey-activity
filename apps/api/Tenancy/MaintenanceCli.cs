@@ -11,8 +11,7 @@ namespace Bdaey.Api.Tenancy;
 ///                                  seed when BDAEY_SEED_DEV=1 in Development
 ///   dotnet Bdaey.Api.dll purge     remove expired sessions and reset tokens, every tenant
 ///   dotnet Bdaey.Api.dll expire-orders  cancel unpaid transfer orders whose hold ran out
-///   dotnet Bdaey.Api.dll overdue   remind every overdue invoice, then put the shop that is
-///                                  past its grace into read_only
+///   dotnet Bdaey.Api.dll overdue   remind every overdue invoice that is past its due date
 ///   dotnet Bdaey.Api.dll price-notices  tell every active shop about a price that starts
 ///                                  next month, once per shop and version
 ///   dotnet Bdaey.Api.dll invoice-run [--month yyyy-MM]
@@ -137,7 +136,7 @@ public static class MaintenanceCli
         var job = new Billing.OverdueJob(configuration, TimeProvider.System);
         var outcome = await job.RunAsync(CancellationToken.None);
         await output.WriteLineAsync(
-            $"Reminded {outcome.Reminded} invoice(s); {outcome.ReadOnlyTenants.Count} shop(s) now read only.");
+            $"Reminded {outcome.Reminded} invoice(s).");
         return 0;
     }
 

@@ -21,8 +21,8 @@ public sealed class BillingJobsUnderProductionTests : IClassFixture<TenancyFixtu
 
     public BillingJobsUnderProductionTests(TenancyFixture fixture) => _fixture = fixture;
 
-    [Fact]
-    public async Task The_Overdue_Command_Reminds_Once_And_Puts_A_Shop_Past_Its_Grace_Read_Only()
+        [Fact]
+    public async Task The_Overdue_Command_Reminds_Once_And_Leaves_The_Shop_Alone()
     {
         var tenantId = await CreateTenantAsync("overdue");
         await SeedInvoiceAsync(tenantId, total: 100m, dueDaysAgo: 30);
@@ -32,20 +32,25 @@ public sealed class BillingJobsUnderProductionTests : IClassFixture<TenancyFixtu
             ["overdue"], Configuration(), new ProductionEnvironment(), TextReader.Null, output);
 
         Assert.Equal(0, exit);
-        Assert.Contains("Reminded", output.ToString(), StringComparison.Ordinal);
-        Assert.Equal("read_only", await TenantStatusAsync(tenantId));
+        Assert.Contains("Reminded 1 invoice(s)", output.ToString(), StringComparison.Ordinal);
         Assert.True(await InvoiceRemindedAsync(tenantId));
 
-        // A second run finds nothing new to remind and nothing new to demote.
+        // A shop stops module by module, on each service's own grace, which is armed when the
+        // period is billed. An unpaid invoice thirty days old therefore changes no tenant's
+        // status: read_only is set by hand in the panel and by nothing else.
+        Assert.Equal("active", await TenantStatusAsync(tenantId));
+
+        // A second run finds nothing new to remind, and still changes nothing.
         var again = new StringWriter();
         Assert.Equal(
             0,
             await MaintenanceCli.TryRunAsync(
                 ["overdue"], Configuration(), new ProductionEnvironment(), TextReader.Null, again));
-        Assert.Contains("0 shop(s) now read only", again.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Reminded 0 invoice(s)", again.ToString(), StringComparison.Ordinal);
+        Assert.Equal("active", await TenantStatusAsync(tenantId));
     }
 
-    [Fact]
+[Fact]
     public async Task The_Price_Notices_Command_Tells_Every_Active_Shop_Once()
     {
         var tenantId = await CreateTenantAsync("notices");

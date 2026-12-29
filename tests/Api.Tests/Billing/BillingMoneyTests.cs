@@ -13,9 +13,9 @@ namespace Bdaey.Api.Tests.Billing;
 /// invoice refuses to be.
 ///
 /// A shop pays by transfer, and a transfer can be one of two. So an invoice is paid when the
-/// payments recorded against it add up to its total, not when the last one does. And paying
-/// an invoice must not reopen a shop that another unpaid one has already closed: the restore
-/// is conditional on nothing else being overdue.
+/// payments recorded against it add up to its total, not when the last one does. Paying never
+/// reopens a shop: read_only is set by hand in the panel, so money arriving must not quietly
+/// undo an operator's suspension. What a payment does buy is the period, per service.
 ///
 /// Every test makes its own tenant and its own service, because the price book and the
 /// tenants are shared state for the whole run.
@@ -37,7 +37,7 @@ public sealed class BillingMoneyTests : IClassFixture<TenancyApiFactory>
     }
 
     [Fact]
-    public async Task Two_Payments_That_Add_Up_Close_The_Invoice_And_Reopen_The_Shop()
+    public async Task Two_Payments_That_Add_Up_Close_The_Invoice_And_Leave_A_Suspended_Shop_Closed()
     {
         var admin = await PlatformAdminSeeder.SignedInAsync(_fixture, _factory, "split-payment");
         var tenantId = await CreateTenantAsync("split");
@@ -49,14 +49,15 @@ public sealed class BillingMoneyTests : IClassFixture<TenancyApiFactory>
         Assert.Equal("open", await InvoiceStatusAsync(invoiceId));
         Assert.Equal("read_only", await TenantStatusAsync(tenantId));
 
-        // The other half. Now the payments add up, so the invoice closes and the shop reopens.
+        // The other half closes the invoice. The shop stays closed: an operator suspended it,
+        // and money arriving is not a decision about that.
         Assert.Equal(HttpStatusCode.OK, (await PayAsync(admin, invoiceId, 60m)).StatusCode);
         Assert.Equal("paid", await InvoiceStatusAsync(invoiceId));
-        Assert.Equal("active", await TenantStatusAsync(tenantId));
+        Assert.Equal("read_only", await TenantStatusAsync(tenantId));
     }
 
     [Fact]
-    public async Task Paying_One_Invoice_Leaves_A_Shop_That_Still_Owes_Another_Closed()
+    public async Task Paying_Every_Invoice_Leaves_A_Suspended_Shop_Closed()
     {
         var admin = await PlatformAdminSeeder.SignedInAsync(_fixture, _factory, "still-owes");
         var tenantId = await CreateTenantAsync("owes");
@@ -64,14 +65,15 @@ public sealed class BillingMoneyTests : IClassFixture<TenancyApiFactory>
         var second = await CreateInvoiceAsync(admin, tenantId, 250m, DateTime.UtcNow.AddDays(-20));
         await SetTenantStatusAsync(tenantId, "read_only");
 
-        // The first invoice is settled in full, but the second is still past its grace.
+        // The first invoice is settled in full, and the shop stays closed.
         Assert.Equal(HttpStatusCode.OK, (await PayAsync(admin, first, 100m)).StatusCode);
         Assert.Equal("paid", await InvoiceStatusAsync(first));
         Assert.Equal("read_only", await TenantStatusAsync(tenantId));
 
-        // The second one settles the account, and only then does the shop reopen.
+        // The second settles the account. Still closed, for the same reason: nothing but the
+        // panel takes a shop out of read_only.
         Assert.Equal(HttpStatusCode.OK, (await PayAsync(admin, second, 250m)).StatusCode);
-        Assert.Equal("active", await TenantStatusAsync(tenantId));
+        Assert.Equal("read_only", await TenantStatusAsync(tenantId));
     }
 
     [Fact]

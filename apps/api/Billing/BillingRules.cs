@@ -112,9 +112,6 @@ public static class ServiceCodes
 /// <summary>The numbers the billing rules are built from, in one place so a test can read them.</summary>
 public static class BillingRules
 {
-    /// <summary>Days after an invoice's due date before the shop is put into read_only.</summary>
-    public const int GraceDays = 7;
-
     /// <summary>
     /// Offline branches that come with the base subscription before any extra is billed. The
     /// granted quantity lives on the entitlement; this is what a shop with no grant row at all
