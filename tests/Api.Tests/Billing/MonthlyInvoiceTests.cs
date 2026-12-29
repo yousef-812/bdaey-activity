@@ -206,9 +206,19 @@ public sealed class MonthlyInvoiceTests : IClassFixture<TenancyApiFactory>
     [Fact]
     public async Task The_Extra_Branch_Line_Bills_The_Branches_That_Exist_Not_The_Permission()
     {
-        var months = Enumerable.Range(6, 4).Select(offset => ThisMonth().AddMonths(-offset)).ToArray();
+        // Its own shop, and months no other test bills. The fixture's tenants are written by
+        // tests that run at the same time as this one, and a branch count is exactly the kind
+        // of thing two tests must not share: a branch this test opens would take an allowance
+        // from a shop another test is opening branches on.
+        var shop = Guid.NewGuid();
+        var months = Enumerable.Range(30, 4).Select(offset => ThisMonth().AddMonths(-offset)).ToArray();
 
-        // The terms for those months, with the numbers the seed uses.
+        await ExecuteForAsync(
+            shop,
+            "insert into tenants (id, name, status) values (@shop, 'Branch Co', 'active')",
+            ("@shop", shop));
+
+        // The terms for those months, with the numbers the assertions below read.
         foreach (var month in months)
         {
             await ExecuteAsync(
@@ -222,71 +232,136 @@ public sealed class MonthlyInvoiceTests : IClassFixture<TenancyApiFactory>
                 ("@month", month));
         }
 
-        // Permission for five, and no branch of its own to start from.
-        await ExecuteAsync(
-            "update entitlements set quantity = 5 where tenant_id = @tenant and service_code = 'branches'",
-            ("@tenant", TenancyFixture.TenantA));
-        await ExecuteAsync(
-            "update branches set is_active = false where tenant_id = @tenant and is_online = false",
-            ("@tenant", TenancyFixture.TenantA));
+        // The base subscription, so the month is invoiced at all, and permission for five
+        // branches, so the extra-branch line has something to be measured against.
+        await ExecuteForAsync(
+            shop,
+            """
+            insert into entitlements (tenant_id, service_code, quantity, state)
+            values (@shop, 'base', 1, 'granted'), (@shop, 'branches', 5, 'granted')
+            on conflict (tenant_id, service_code)
+            do update set quantity = excluded.quantity, state = 'granted', updated_at = now()
+            """,
+            ("@shop", shop));
 
-        await AddBranchAsync("one");
-        await AddBranchAsync("two");
+        await AddBranchAsync(shop, "one");
+        await AddBranchAsync(shop, "two");
 
         // Two open branches with permission for five: the permission costs nothing.
         await RunAsync(months[0]);
-        Assert.DoesNotContain("offline branch", await LinesAsync(months[0]), StringComparison.Ordinal);
+        Assert.DoesNotContain("offline branch", await LinesForAsync(shop, months[0]), StringComparison.Ordinal);
 
         // A third branch is billed at the version's price.
-        var third = await AddBranchAsync("three");
+        var third = await AddBranchAsync(shop, "three");
         await RunAsync(months[1]);
-        Assert.Contains("offline branch", await LinesAsync(months[1]), StringComparison.Ordinal);
-        Assert.Contains("100.00", await LinesAsync(months[1]), StringComparison.Ordinal);
+        Assert.Contains("offline branch", await LinesForAsync(shop, months[1]), StringComparison.Ordinal);
+        Assert.Contains("100.00", await LinesForAsync(shop, months[1]), StringComparison.Ordinal);
 
         // Five branches: three beyond the included two.
-        await AddBranchAsync("four");
-        await AddBranchAsync("five");
+        await AddBranchAsync(shop, "four");
+        await AddBranchAsync(shop, "five");
         await RunAsync(months[2]);
-        Assert.Contains("300.00", await LinesAsync(months[2]), StringComparison.Ordinal);
+        Assert.Contains("300.00", await LinesForAsync(shop, months[2]), StringComparison.Ordinal);
 
         // The shop closes three of them, so it is back to two and pays nothing extra.
-        await ExecuteAsync(
-            "update branches set is_active = false where tenant_id = @tenant and is_online = false",
-            ("@tenant", TenancyFixture.TenantA));
-        await AddBranchAsync("one");
-        await AddBranchAsync("two");
-        await ExecuteAsync("update branches set is_active = false where id = @id", ("@id", third));
+        await CloseBranchesAsync(shop);
+        await AddBranchAsync(shop, "one");
+        await AddBranchAsync(shop, "two");
+        await ExecuteForAsync(shop, "update branches set is_active = false where id = @id", ("@id", third));
 
         await RunAsync(months[3]);
-        Assert.DoesNotContain("offline branch", await LinesAsync(months[3]), StringComparison.Ordinal);
+        Assert.DoesNotContain("offline branch", await LinesForAsync(shop, months[3]), StringComparison.Ordinal);
     }
 
-    private async Task<Guid> AddBranchAsync(string name)
+    private async Task<Guid> AddBranchAsync(Guid shop, string name)
     {
         var id = Guid.NewGuid();
-        await ExecuteAsync(
+        await ExecuteForAsync(
+            shop,
             """
             insert into branches (tenant_id, id, name, is_active, is_online, safety_reserve)
-            values (@tenant, @id, @name, true, false, 0)
+            values (@shop, @id, @name, true, false, 0)
             """,
-            ("@tenant", TenancyFixture.TenantA),
+            ("@shop", shop),
             ("@id", id),
             ("@name", name + "-" + id.ToString("N")[..6]));
 
         return id;
     }
 
-    private async Task RunAsync(DateOnly month)
+    private Task CloseBranchesAsync(Guid shop) =>
+        ExecuteForAsync(
+            shop,
+            "update branches set is_active = false where tenant_id = @shop and is_online = false",
+            ("@shop", shop));
+
+    private Task RunAsync(DateOnly month)
     {
         using var scope = _factory.Services.CreateScope();
-        await scope.ServiceProvider.GetRequiredService<InvoiceRunStore>().RunAsync(month, CancellationToken.None);
+        return scope.ServiceProvider.GetRequiredService<InvoiceRunStore>().RunAsync(month, CancellationToken.None);
     }
 
-    private Task<string> LinesAsync(DateOnly month) =>
-        ScalarAsync<string>(
+    private Task<string> LinesForAsync(Guid shop, DateOnly month) =>
+        ScalarForAsync<string>(
+            shop,
             "select lines::text from invoices where subject_tenant_id = @tenant and period_month = @month",
-            ("@tenant", TenancyFixture.TenantA),
+            ("@tenant", shop),
             ("@month", month));
+
+    /// <summary>
+    /// Runs one statement with the tenant's own context set, for the tables that are under row
+    /// level security: a branch belongs to the shop whose context the connection carries, so a
+    /// test that opens one has to say which shop it is.
+    /// </summary>
+    private async Task ExecuteForAsync(Guid tenant, string sql, params (string Name, object Value)[] parameters)
+    {
+        await using var connection = new NpgsqlConnection(_fixture.OwnerConnectionString);
+        await connection.OpenAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await SetTenantForAsync(connection, transaction, tenant);
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = sql;
+        foreach (var (name, value) in parameters)
+        {
+            command.Parameters.AddWithValue(name, value);
+        }
+
+        await command.ExecuteNonQueryAsync();
+        await transaction.CommitAsync();
+    }
+
+    private async Task<T> ScalarForAsync<T>(Guid tenant, string sql, params (string Name, object Value)[] parameters)
+    {
+        await using var connection = new NpgsqlConnection(_fixture.OwnerConnectionString);
+        await connection.OpenAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await SetTenantForAsync(connection, transaction, tenant);
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = sql;
+        foreach (var (name, value) in parameters)
+        {
+            command.Parameters.AddWithValue(name, value);
+        }
+
+        var result = await command.ExecuteScalarAsync();
+        Assert.NotNull(result);
+        return (T)result!;
+    }
+
+    private static async Task SetTenantForAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid tenant)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "select set_config('app.tenant_id', @tid, true)";
+        command.Parameters.AddWithValue("@tid", tenant.ToString());
+        await command.ExecuteNonQueryAsync();
+    }
+
     private static async Task SetTenantAsync(NpgsqlConnection connection, NpgsqlTransaction transaction)
     {
         await using var command = connection.CreateCommand();
