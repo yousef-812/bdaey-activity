@@ -11,6 +11,7 @@ namespace Bdaey.Api.Tenancy;
 ///                                  seed when BDAEY_SEED_DEV=1 in Development
 ///   dotnet Bdaey.Api.dll purge     remove expired sessions and reset tokens, every tenant
 ///   dotnet Bdaey.Api.dll expire-orders  cancel unpaid transfer orders whose hold ran out
+///   dotnet Bdaey.Api.dll expire-reservations  release stock holds whose expiry has passed
 ///   dotnet Bdaey.Api.dll overdue   remind every overdue invoice that is past its due date
 ///   dotnet Bdaey.Api.dll price-notices  tell every active shop about a price that starts
 ///                                  next month, once per shop and version
@@ -59,6 +60,11 @@ public static class MaintenanceCli
         if (string.Equals(args[0], "expire-orders", StringComparison.OrdinalIgnoreCase))
         {
             return await ExpireOrdersAsync(configuration, output);
+        }
+
+        if (string.Equals(args[0], "expire-reservations", StringComparison.OrdinalIgnoreCase))
+        {
+            return await ExpireReservationsAsync(configuration, output);
         }
 
         if (string.Equals(args[0], "overdue", StringComparison.OrdinalIgnoreCase))
@@ -122,6 +128,20 @@ public static class MaintenanceCli
         var job = new Storefront.OrderExpiryJob(configuration);
         var cancelled = await job.RunAsync(CancellationToken.None);
         await output.WriteLineAsync($"Cancelled {cancelled.Count} expired order(s).");
+        return 0;
+    }
+
+    private static async Task<int> ExpireReservationsAsync(IConfiguration configuration, TextWriter output)
+    {
+        if (string.IsNullOrEmpty(configuration.GetConnectionString("Migrations")))
+        {
+            await output.WriteLineAsync("Connection string 'Migrations' is not configured.");
+            return 2;
+        }
+
+        var job = new Inventory.ReservationExpiryJob(configuration, TimeProvider.System);
+        var released = await job.RunAsync(CancellationToken.None);
+        await output.WriteLineAsync($"Released {released.Count} expired reservation(s).");
         return 0;
     }
 
