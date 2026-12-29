@@ -1,4 +1,5 @@
 using System.Net;
+using Npgsql;
 using System.Text.Json;
 using Bdaey.Api.Tests.Identity;
 using Microsoft.AspNetCore.Hosting;
@@ -54,6 +55,31 @@ public sealed class StorefrontTests : StorefrontTestBase
         Assert.Equal(
             HttpStatusCode.NotFound,
             (await guest.SendAsync(GuestRequest(HttpMethod.Get, TenancyFixture.HostA, $"/api/store/products/{slug}"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_Shop_That_Has_Never_Opened_Its_Settings_Still_Shows_Its_Name()
+    {
+        // No store_profile row: this shop has never saved its settings. The heading a guest
+        // sees must still be the shop's name rather than nothing at all.
+        await using (var connection = new NpgsqlConnection(Fixture.OwnerConnectionString))
+        {
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                select set_config('app.tenant_id', cast(@tenant as text), true);
+                delete from store_profile where tenant_id = @tenant;
+                """;
+            command.Parameters.AddWithValue("@tenant", TenancyFixture.TenantA);
+            await command.ExecuteNonQueryAsync();
+        }
+
+        var guest = Guest();
+        var home = await guest.SendAsync(GuestRequest(HttpMethod.Get, TenancyFixture.HostA, "/api/store/home"));
+        Assert.Equal(HttpStatusCode.OK, home.StatusCode);
+
+        using var body = JsonDocument.Parse(await home.Content.ReadAsStringAsync());
+        Assert.Equal("Acme", body.RootElement.GetProperty("profile").GetProperty("name").GetString());
     }
 
     [Fact]
