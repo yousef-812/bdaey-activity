@@ -196,7 +196,8 @@ section li img {
   /* Anchor to the top: a crop that keeps the head beats a centre crop that decapitates a model. */
   object-position: center top;
   border-radius: var(--image-radius);
-  background: color-mix(in srgb, var(--color-muted) 10%, var(--color-surface));
+  /* No background here: a fractional layout can leave a hairline of it peeking round a cover
+     image, which reads as a frame inside the card's own border. An empty card is a shorter card. */
   margin-block-end: var(--space-1);
 }
 
@@ -845,7 +846,7 @@ section li span + span {
   --space-6: 2.25rem;
   --radius: 0;
   --border-width: 2px;
-  --grid-min: 17rem;
+  --grid-min: 14rem;
   --button-height: 3.5rem;
   --image-radius: 0;
   --card-image-ratio: 1 / 1;
