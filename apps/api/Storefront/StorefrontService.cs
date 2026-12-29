@@ -507,10 +507,15 @@ public sealed class StorefrontService
     // ---- helpers ----
 
     /// <summary>
-    /// The shop's profile. A shop that has never opened its settings has no row yet, and
-    /// reads never create one: every read here runs in a read-only transaction. The row is
-    /// written the first time the owner saves the settings, or by the migration for the
-    /// tenants that existed when the shop did.
+    /// The shop's profile. A shop that has never opened its settings has no row yet, and reads
+    /// never create one: every read here runs in a read-only transaction. The row is written the
+    /// first time the owner saves the settings, or by the migration for the tenants that existed
+    /// when the storefront did.
+    ///
+    /// A shop with no row still has a name - the tenant's - so the read falls back to it rather
+    /// than showing a blank heading to every visitor until the owner happens to save once. Only
+    /// the name falls back: every other column is the shop's own, and its absence means the
+    /// defaults the view already carries.
     /// </summary>
     private async Task<StoreProfileView> ProfileAsync(
         NpgsqlConnection connection,
@@ -520,8 +525,16 @@ public sealed class StorefrontService
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            select name, logo_key, colors::text, whatsapp, payment_instructions, return_policy, pickup_enabled
-            from store_profile where tenant_id = @tenantId
+            select coalesce(p.name, t.name),
+                   p.logo_key,
+                   coalesce(p.colors::text, '{}'),
+                   p.whatsapp,
+                   p.payment_instructions,
+                   p.return_policy,
+                   coalesce(p.pickup_enabled, false)
+            from tenants t
+            left join store_profile p on p.tenant_id = t.id
+            where t.id = @tenantId
             """;
         command.Parameters.AddWithValue("@tenantId", _session.TenantId);
 
