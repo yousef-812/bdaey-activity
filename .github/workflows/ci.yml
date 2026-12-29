@@ -371,6 +371,14 @@ jobs:
           printf '%s' "$page" | head -c 400
           echo
           if ! printf '%s' "$page" | grep -q 'Acme'; then
+          echo "--- environment"
+          docker compose exec -T api printenv ASPNETCORE_ENVIRONMENT || true
+          docker compose exec -T api printenv BDAEY_INTERNAL_TOKEN || true
+          docker compose exec -T web printenv BDAEY_INTERNAL_TOKEN || true
+          echo "--- the same request from inside the web container"
+          docker compose exec -T web node -e "fetch("http://api:8080/api/store/home",{headers:{accept:"application/json","x-bdaey-tenant-host":"acme.localhost","x-bdaey-internal":process.env.BDAEY_INTERNAL_TOKEN||""}}).then(async r=>{console.log("api status",r.status);console.log((await r.text()).slice(0,300))}).catch(e=>console.log("fetch failed",String(e)))" || true
+          echo "--- api log"
+          docker compose logs --no-color --tail=30 api || true
             echo "::error::the storefront did not render the seeded shop for acme.localhost"
             exit 1
           fi
