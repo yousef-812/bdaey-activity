@@ -82,13 +82,19 @@ public sealed class AuthTestClient
         object? body = null,
         bool withCsrf = true,
         string? origin = null,
-        string? host = null)
+        string? host = null,
+        string? idempotencyKey = null)
     {
         var request = NewRequest(HttpMethod.Post, path, host);
 
         if (body is not null)
         {
             request.Content = JsonContent.Create(body);
+        }
+
+        if (idempotencyKey is not null)
+        {
+            request.Headers.Add("Idempotency-Key", idempotencyKey);
         }
 
         if (withCsrf && CsrfToken is not null)

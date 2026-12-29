@@ -57,7 +57,13 @@ public sealed record ReserveInput(
     DateTime? ExpiresAt);
 
 /// <summary>A receipt that has been posted.</summary>
-public sealed record ReceiptRecord(Guid Id, Guid BranchId, string? Note, List<ReceiptLineRecord> Lines, DateTime CreatedAt);
+public sealed record ReceiptRecord(
+    Guid Id,
+    Guid BranchId,
+    string? Note,
+    List<ReceiptLineRecord> Lines,
+    DateTime CreatedAt,
+    bool Replayed = false);
 
 /// <summary>One posted receipt line.</summary>
 public sealed record ReceiptLineRecord(Guid VariantId, int Quantity, decimal? UnitCost);

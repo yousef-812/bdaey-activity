@@ -603,6 +603,12 @@ public DbSet<ServicePrice> ServicePrices => Set<ServicePrice>();
             e.Property(r => r.Note).HasColumnName("note").HasColumnType("text");
             e.Property(r => r.CreatedBy).HasColumnName("created_by");
             e.Property(r => r.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.Property(r => r.IdempotencyKey).HasColumnName("idempotency_key").HasMaxLength(200);
+            e.Property(r => r.IdempotencyHash).HasColumnName("idempotency_hash").HasMaxLength(64);
+            e.HasIndex(r => new { r.TenantId, r.IdempotencyKey })
+                .HasDatabaseName("ux_receipts_tenant_id_idempotency_key")
+                .HasFilter("idempotency_key IS NOT NULL")
+                .IsUnique();
             e.HasOne<Branch>().WithMany()
                 .HasForeignKey(r => new { r.TenantId, r.BranchId })
                 .OnDelete(DeleteBehavior.Cascade);

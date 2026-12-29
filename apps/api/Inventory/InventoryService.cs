@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Bdaey.Api.Catalog;
 using Bdaey.Api.Identity;
@@ -337,6 +339,7 @@ public sealed class InventoryService
 
     public Task<InventoryResult<ReceiptRecord>> ReceiveAsync(
         ReceiptInput input,
+        string? idempotencyKey,
         Guid actorUserId,
         CancellationToken cancellationToken) =>
         _db.InTenantAsync(
@@ -385,22 +388,95 @@ public sealed class InventoryService
                     checkedLines.Add(line);
                 }
 
+                if (idempotencyKey is { Length: > 200 })
+                {
+                    return InventoryResult<ReceiptRecord>.Rejected(
+                        "an idempotency key may be at most 200 characters");
+                }
+
+                var idempotencyHash = idempotencyKey is null
+                    ? null
+                    : IdempotencyHashOf(branchId, checkedLines, CatalogRules.Trimmed(input.Note));
+
                 await LockAsync(connection, transaction, branchId, checkedLines.Select(l => l.VariantId!.Value), ct);
 
                 var receiptId = Guid.NewGuid();
+                var inserted = false;
                 await using (var insert = connection.CreateCommand())
                 {
                     insert.Transaction = transaction;
+
+                    // The unique index on (tenant, key) is what settles a race between two
+                    // retries: one insert wins and the other returns no row, in the same
+                    // transaction, so the goods are posted once whatever the timing.
                     insert.CommandText = """
-                        insert into receipts (tenant_id, id, branch_id, note, created_by)
-                        values (@tenantId, @id, @branchId, @note, @createdBy)
+                        insert into receipts (tenant_id, id, branch_id, note, created_by, idempotency_key, idempotency_hash)
+                        values (@tenantId, @id, @branchId, @note, @createdBy, @key, @hash)
+                        on conflict (tenant_id, idempotency_key) where idempotency_key is not null do nothing
+                        returning id
                         """;
                     insert.Parameters.AddWithValue("@tenantId", _session.TenantId);
                     insert.Parameters.AddWithValue("@id", receiptId);
                     insert.Parameters.AddWithValue("@branchId", branchId);
                     insert.Parameters.AddWithValue("@note", (object?)CatalogRules.Trimmed(input.Note) ?? DBNull.Value);
                     insert.Parameters.AddWithValue("@createdBy", actorUserId);
-                    await insert.ExecuteNonQueryAsync(ct);
+                    insert.Parameters.AddWithValue("@key", (object?)idempotencyKey ?? DBNull.Value);
+                    insert.Parameters.AddWithValue("@hash", (object?)idempotencyHash ?? DBNull.Value);
+                    inserted = await insert.ExecuteScalarAsync(ct) is not null;
+                }
+
+                if (!inserted)
+                {
+                    // The key is already used. The same request is a retry, and the goods are
+                    // already in: answer with the receipt that was created. A different request
+                    // under the same key is refused, because answering with the first receipt
+                    // would hide a second delivery.
+                    await using var existing = connection.CreateCommand();
+                    existing.Transaction = transaction;
+                    existing.CommandText = """
+                        select id, branch_id, note, created_at, idempotency_hash
+                        from receipts
+                        where tenant_id = @tenantId and idempotency_key = @key
+                        """;
+                    existing.Parameters.AddWithValue("@tenantId", _session.TenantId);
+                    existing.Parameters.AddWithValue("@key", idempotencyKey!);
+
+                    Guid storedId;
+                    Guid storedBranch;
+                    string? storedNote;
+                    DateTime storedAt;
+                    string? storedHash;
+
+                    await using (var reader = await existing.ExecuteReaderAsync(ct))
+                    {
+                        if (!await reader.ReadAsync(ct))
+                        {
+                            return InventoryResult<ReceiptRecord>.Conflict(
+                                "that idempotency key is already used by another receipt; use a new one");
+                        }
+
+                        storedId = reader.GetGuid(0);
+                        storedBranch = reader.GetGuid(1);
+                        storedNote = reader.IsDBNull(2) ? null : reader.GetString(2);
+                        storedAt = reader.GetDateTime(3);
+                        storedHash = reader.IsDBNull(4) ? null : reader.GetString(4);
+                    }
+
+                    if (!string.Equals(storedHash, idempotencyHash, StringComparison.Ordinal))
+                    {
+                        return InventoryResult<ReceiptRecord>.Conflict(
+                            "that idempotency key is already used by a different receipt; use a new one");
+                    }
+
+                    return InventoryResult<ReceiptRecord>.Ok(new ReceiptRecord(
+                        storedId,
+                        storedBranch,
+                        storedNote,
+                        checkedLines
+                            .Select(l => new ReceiptLineRecord(l.VariantId!.Value, l.Quantity!.Value, l.UnitCost))
+                            .ToList(),
+                        storedAt,
+                        Replayed: true));
                 }
 
                 foreach (var line in checkedLines)
@@ -441,6 +517,34 @@ public sealed class InventoryService
                     DateTime.UtcNow));
             },
             cancellationToken);
+
+    /// <summary>
+    /// A hash of what the caller asked for. Canonical - the same fields in the same order
+    /// whatever order the JSON arrived in - so a retried POST with the same key can be told
+    /// apart from a different request that reuses the key.
+    ///
+    /// Every field the receipt response carries belongs in this hash. A replay answers with the
+    /// lines from the request rather than the rows in the database, which is honest only because
+    /// the hash covers every one of them: the next person who adds a field to the response and
+    /// forgets this method gets a replay reporting something the stored receipt does not say,
+    /// and it will be a money field.
+    /// </summary>
+    private static string IdempotencyHashOf(Guid branchId, IEnumerable<ReceiptLineInput> lines, string? note)
+    {
+        var canonical = JsonSerializer.Serialize(new
+        {
+            branchId,
+            note,
+            lines = lines.Select(l => new
+            {
+                variantId = l.VariantId,
+                quantity = l.Quantity,
+                unitCost = l.UnitCost,
+            }),
+        });
+
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
+    }
 
     // ---- writing stock off (or on) by hand ----
 

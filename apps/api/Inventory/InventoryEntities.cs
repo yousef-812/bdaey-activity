@@ -120,6 +120,19 @@ public class Receipt
     public Guid? CreatedBy { get; set; }
 
     public DateTime CreatedAt { get; set; }
+
+    /// <summary>
+    /// The caller's Idempotency-Key when it sent one. Unique per shop, so a retried POST lands on
+    /// the receipt it already created instead of posting the goods a second time.
+    /// </summary>
+    public string? IdempotencyKey { get; set; }
+
+    /// <summary>
+    /// A hash of the request that created the receipt. The same key with the same body is a
+    /// replay; the same key with a different body is refused, because returning the first
+    /// receipt for a different payload could hide a second delivery.
+    /// </summary>
+    public string? IdempotencyHash { get; set; }
 }
 
 /// <summary>One line of a receipt: how much of a variant, and what it cost.</summary>

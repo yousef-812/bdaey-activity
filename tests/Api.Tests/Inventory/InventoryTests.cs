@@ -80,6 +80,118 @@ public sealed class InventoryTests : IClassFixture<TenancyApiFactory>
     }
 
     [Fact]
+    public async Task A_Retried_Receipt_With_The_Same_Key_Posts_The_Goods_Once()
+    {
+        var owner = await LoginAsync(TenancyFixture.HostA, TenancyFixture.AcmeOwnerEmail);
+        var branch = await CreateBranchAsync(owner, Unique("store"), isOnline: false);
+        var variant = await CreateVariantAsync(owner);
+        var key = Guid.NewGuid().ToString("N");
+        var body = new
+        {
+            branchId = branch,
+            note = "delivery, retried",
+            lines = new[] { new { variantId = variant, quantity = 5, unitCost = 2m } },
+        };
+
+        var first = await owner.PostJsonAsync(ReceiptsPath, body, idempotencyKey: key);
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        var firstBody = await ReadJsonAsync(first);
+        Assert.False(firstBody.GetProperty("replayed").GetBoolean());
+
+        // The client timed out and retried. Same key, same body: the goods are already in, so
+        // the answer is the receipt that was created, marked as a replay and not as a creation.
+        var second = await owner.PostJsonAsync(ReceiptsPath, body, idempotencyKey: key);
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        var secondBody = await ReadJsonAsync(second);
+        Assert.Equal(firstBody.GetProperty("id").GetGuid(), secondBody.GetProperty("id").GetGuid());
+        Assert.True(secondBody.GetProperty("replayed").GetBoolean());
+
+        var row = await ReadStockRowAsync(owner, branch, variant);
+        Assert.Equal(5, row.GetProperty("onHand").GetInt32());
+        Assert.Equal(5, await SumMovementsAsync(branch, variant));
+    }
+
+    [Fact]
+    public async Task The_Same_Key_With_A_Different_Receipt_Is_Refused()
+    {
+        var owner = await LoginAsync(TenancyFixture.HostA, TenancyFixture.AcmeOwnerEmail);
+        var branch = await CreateBranchAsync(owner, Unique("store"), isOnline: false);
+        var variant = await CreateVariantAsync(owner);
+        var key = Guid.NewGuid().ToString("N");
+
+        var first = await owner.PostJsonAsync(ReceiptsPath, new
+        {
+            branchId = branch,
+            note = "delivery",
+            lines = new[] { new { variantId = variant, quantity = 5, unitCost = 2m } },
+        }, idempotencyKey: key);
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+
+        // Same key, different goods. Answering with the first receipt would hide a delivery, so
+        // this is refused and says what to do about it.
+        var second = await owner.PostJsonAsync(ReceiptsPath, new
+        {
+            branchId = branch,
+            note = "delivery",
+            lines = new[] { new { variantId = variant, quantity = 6, unitCost = 2m } },
+        }, idempotencyKey: key);
+        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+        Assert.Contains("use a new one", await second.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+
+        var row = await ReadStockRowAsync(owner, branch, variant);
+        Assert.Equal(5, row.GetProperty("onHand").GetInt32());
+    }
+
+    [Fact]
+    public async Task Two_Receipts_With_No_Key_Are_Two_Receipts()
+    {
+        var owner = await LoginAsync(TenancyFixture.HostA, TenancyFixture.AcmeOwnerEmail);
+        var branch = await CreateBranchAsync(owner, Unique("store"), isOnline: false);
+        var variant = await CreateVariantAsync(owner);
+        var body = new
+        {
+            branchId = branch,
+            note = "no key at all",
+            lines = new[] { new { variantId = variant, quantity = 2, unitCost = 1m } },
+        };
+
+        // A caller that sends no key has asked for no protection, and the behaviour is what it
+        // was before any of this existed.
+        Assert.Equal(HttpStatusCode.Created, (await owner.PostJsonAsync(ReceiptsPath, body)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await owner.PostJsonAsync(ReceiptsPath, body)).StatusCode);
+
+        var row = await ReadStockRowAsync(owner, branch, variant);
+        Assert.Equal(4, row.GetProperty("onHand").GetInt32());
+    }
+
+    [Fact]
+    public async Task Two_Parallel_Retries_With_One_Key_Create_One_Receipt()
+    {
+        var owner = await LoginAsync(TenancyFixture.HostA, TenancyFixture.AcmeOwnerEmail);
+        var branch = await CreateBranchAsync(owner, Unique("store"), isOnline: false);
+        var variant = await CreateVariantAsync(owner);
+        var key = Guid.NewGuid().ToString("N");
+        var body = new
+        {
+            branchId = branch,
+            note = "two clients, one key",
+            lines = new[] { new { variantId = variant, quantity = 4, unitCost = 1m } },
+        };
+
+        // The unique index settles the race, not a read-then-write: one of these creates and the
+        // other replays, and the shelf only moves once.
+        var responses = await Task.WhenAll(
+            owner.PostJsonAsync(ReceiptsPath, body, idempotencyKey: key),
+            owner.PostJsonAsync(ReceiptsPath, body, idempotencyKey: key));
+
+        var bodies = await Task.WhenAll(responses.Select(ReadJsonAsync));
+        Assert.Single(bodies.Select(b => b.GetProperty("id").GetGuid()).Distinct());
+
+        var row = await ReadStockRowAsync(owner, branch, variant);
+        Assert.Equal(4, row.GetProperty("onHand").GetInt32());
+        Assert.Equal(4, await SumMovementsAsync(branch, variant));
+    }
+    [Fact]
     public async Task An_Adjustment_Needs_A_Reason_And_The_Permission()
     {
         var owner = await LoginAsync(TenancyFixture.HostA, TenancyFixture.AcmeOwnerEmail);

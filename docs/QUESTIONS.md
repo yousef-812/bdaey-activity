@@ -202,11 +202,21 @@ Anything that needs the owner's word is listed as an open question.
 
 ### Known gaps
 
-- **A repeated receipt POST is a new receipt.** There is no idempotency key on receipts
-  yet, so a client that retries a receive after a timeout records the goods twice. The
-  count apply and the transfer transitions are safe from that, because each moves a status
-  conditionally; a receipt is a create. An `Idempotency-Key` header stored per tenant is the
-  fix when the receiving UI ships.
+- **A receipt is idempotent when the caller says so.** `POST /api/receipts` honours an
+  `Idempotency-Key` header: the same key with the same body answers with the receipt it
+  already created, marked `replayed` and with 200 rather than 201, and the same key with a
+  different body is refused with 409 rather than answered with the first receipt, because
+  that would hide a second delivery. A request with no header behaves exactly as it did
+  before. The check and the insert are one statement under a unique index, so two retries
+  arriving together create one receipt rather than two.
+- **The race is settled in the database, not in a test harness.** The unique index is what makes
+  two retries create one receipt, including two API replicas racing on the same key. The test
+  runs both requests in one process; a two-process race would need a harness of its own, and the
+  index does not care which process sends the second one.
+- **Keys are honoured indefinitely** (not the owner's decision yet, and deliberately the safe
+  side of it). Nothing expires a key. Expiring one means a retry older than the window posts
+  the goods twice, so if the receipts table ever grows enough to matter, the window is his to
+  choose and the code keeps doing the safe thing until he does.
 - **Expired reservations are not swept.** `expires_at` is recorded and honoured by nothing
   yet: a hold that expires stays counted as reserved until it is released or consumed. The
   expiry job belongs with the POS station, where the timeout has a meaning.

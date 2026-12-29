@@ -113,8 +113,14 @@ public static class InventoryEndpoints
         HttpContext context,
         InventoryService service,
         ReceiptInput request,
-        CancellationToken cancellationToken) =>
-        Respond(await service.ReceiveAsync(request, CurrentUserId(context), cancellationToken), created: true);
+        CancellationToken cancellationToken)
+    {
+        var result = await service.ReceiveAsync(
+            request, IdempotencyKey(context), CurrentUserId(context), cancellationToken);
+
+        // A retry that landed on an existing receipt is not a creation, and the status says so.
+        return Respond(result, created: result.Value is not { Replayed: true });
+    }
 
     private static async Task<IResult> AdjustAsync(
         HttpContext context,
@@ -223,6 +229,16 @@ public static class InventoryEndpoints
                 statusCode: StatusCodes.Status409Conflict),
             _ => Results.BadRequest(new { error = result.Message }),
         };
+
+    /// <summary>
+    /// The caller's Idempotency-Key when it sent one. A retried POST carrying the same key lands
+    /// on the receipt it already created instead of posting the goods a second time.
+    /// </summary>
+    private static string? IdempotencyKey(HttpContext context) =>
+        context.Request.Headers.TryGetValue("Idempotency-Key", out var value)
+        && !string.IsNullOrWhiteSpace(value.ToString())
+            ? value.ToString().Trim()
+            : null;
 
     private static Guid CurrentUserId(HttpContext context) =>
         Guid.Parse(context.User.FindFirstValue(ClaimTypes.NameIdentifier)
