@@ -904,3 +904,21 @@ section h2 {
   }
 }
 
+
+/* The header carries its own inset, so the shop name and the cart badge sit the same distance
+   from the edge of the screen instead of one of them hugging it. */
+.store-header {
+  padding-inline: 1rem;
+}
+
+@media (min-width: 768px) {
+  .store-header {
+    padding-inline: 2rem;
+  }
+}
+
+/* The announcement is a band of its own, not the top edge of the header. */
+.announcement + .store-header {
+  margin-block-start: 0.75rem;
+}
+
