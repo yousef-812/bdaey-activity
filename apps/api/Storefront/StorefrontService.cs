@@ -633,7 +633,19 @@ public sealed class StorefrontService
                    coalesce(bool_or(v.is_active and coalesce(s.on_hand - s.reserved - b.safety_reserve, 0) > 0), false),
                    (select i.object_key from product_images i
                      where i.tenant_id = @tenantId and i.product_id = @productId
-                     order by i.sort, i.created_at limit 1)
+                     order by i.sort, i.created_at limit 1),
+                   (select i.object_key from product_images i
+                     where i.tenant_id = @tenantId and i.product_id = @productId
+                     order by i.sort, i.created_at offset 1 limit 1),
+                   (select p.description_ar from products p
+                     where p.tenant_id = @tenantId and p.id = @productId),
+                   coalesce((select array_agg(ov.value order by ov.sort)
+                               from product_options po
+                               join product_option_values ov
+                                 on ov.tenant_id = po.tenant_id and ov.option_id = po.id
+                              where po.tenant_id = @tenantId and po.product_id = @productId
+                                and po.sort = (select min(sort) from product_options
+                                                where tenant_id = @tenantId and product_id = @productId)), '{}')
             from variants v
             left join branches b on b.tenant_id = v.tenant_id and b.is_online and b.is_active
             left join stock s on s.tenant_id = v.tenant_id and s.variant_id = v.id and s.branch_id = b.id
@@ -656,7 +668,10 @@ public sealed class StorefrontService
             reader.GetDecimal(0),
             reader.IsDBNull(1) ? null : reader.GetDecimal(1),
             reader.GetBoolean(2),
-            reader.IsDBNull(3) ? null : Catalog.ImageUrl.For(reader.GetString(3)));
+            reader.IsDBNull(3) ? null : Catalog.ImageUrl.For(reader.GetString(3)),
+            reader.IsDBNull(4) ? null : Catalog.ImageUrl.For(reader.GetString(4)),
+            reader.IsDBNull(5) ? null : reader.GetString(5),
+            reader.GetFieldValue<string[]>(6).ToList());
     }
 
     private async Task<List<StoreProductView>> ManualSectionAsync(

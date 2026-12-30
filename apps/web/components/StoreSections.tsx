@@ -1,4 +1,5 @@
 import { CartCount } from '@/components/AnnouncementStrip';
+import { ProductCard } from '@/components/ProductCard';
 import { formatPrice } from '@/lib/money';
 import type { StoreCategory, StoreFace, StoreProduct, StoreProfile, StoreSection } from '@/lib/storefront';
 
@@ -115,18 +116,7 @@ export function ProductRow({
       <ul>
         {shown.map((product) => (
           <li key={product.id}>
-            <a className="card" href={`/shop/${product.slug}`}>
-              <span className="card-media">
-                {product.imageUrl ? (
-                  <img src={product.imageUrl} alt={product.nameAr} width={480} height={600} loading="lazy" />
-                ) : (
-                  <span className="card-media-empty" aria-hidden="true" />
-                )}
-                {product.available ? null : <span className="card-badge">نفد</span>}
-              </span>
-              <span className="card-name">{product.nameAr}</span>
-              <span className="card-price">{formatPrice(product.price)}</span>
-            </a>
+            <ProductCard product={product} />
           </li>
         ))}
       </ul>
