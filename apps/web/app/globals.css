@@ -1915,3 +1915,165 @@ h1, h2, h3, button, input, select, textarea {
   color: var(--color-muted);
   overflow: hidden;
 }
+
+/* ---- the product page, below the buy area ----
+   A breadcrumb that says where the buyer is, selling points as bullets, two closed accordions,
+   other things from the shop, and the questions a shop answers on every product. */
+
+.product-crumbs {
+  display: flex;
+  gap: 0.4rem;
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+}
+
+.product-crumbs a {
+  color: var(--color-muted);
+}
+
+.product-description ul {
+  margin: 0;
+  padding-inline-start: 1.1rem;
+  display: grid;
+  gap: 0.3rem;
+  max-width: 62ch;
+}
+
+.product-description li {
+  font-size: var(--text-m);
+  line-height: var(--leading-body);
+}
+
+.accordions {
+  display: grid;
+  border-block-start: 1px solid var(--color-line);
+}
+
+.accordion {
+  border-block-end: 1px solid var(--color-line);
+}
+
+.accordion-title,
+.faq-question {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  padding: 0.85rem 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font-size: var(--text-s);
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+
+.accordion-body,
+.faq-answer {
+  margin: 0 0 0.9rem;
+  font-size: var(--text-s);
+  line-height: var(--leading-body);
+  color: var(--color-muted);
+  max-width: 62ch;
+}
+
+/* ---- the buy actions: outlined add, solid buy it now ---- */
+
+.buy-actions {
+  display: grid;
+  gap: 0.5rem;
+}
+
+@media (min-width: 480px) {
+  .buy-actions {
+    grid-template-columns: auto 1fr 1fr;
+    align-items: center;
+  }
+}
+
+.buy-add {
+  border: 1px solid var(--color-text);
+  background: none;
+  color: var(--color-text);
+  border-radius: 0;
+  padding: 0.7rem 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.buy-add:disabled,
+.buy-now:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.buy-now {
+  border: 0;
+  border-radius: 0;
+  padding: 0.7rem 1rem;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* ---- the FAQ ---- */
+
+.faq ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-block-start: 1px solid var(--color-line);
+}
+
+.faq-item {
+  border-block-end: 1px solid var(--color-line);
+}
+
+/* ---- the bar that follows the page ---- */
+
+.buy-stuck {
+  position: fixed;
+  inset-inline: 0;
+  inset-block-end: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 0.6rem var(--space-4);
+  border-block-start: 1px solid var(--color-line);
+  background: var(--color-surface);
+}
+
+.buy-stuck-text {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.buy-stuck-name {
+  font-size: var(--text-s);
+  font-weight: 600;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.buy-stuck-meta {
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+}
+
+.buy-stuck-add {
+  flex: 0 0 auto;
+  padding: 0.55rem 1.1rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-weight: 600;
+  cursor: pointer;
+}

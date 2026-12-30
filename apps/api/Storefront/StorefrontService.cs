@@ -193,6 +193,7 @@ public sealed class StorefrontService
             async (connection, transaction, ct) =>
             {
                 Guid id;
+                Guid? categoryId;
                 string nameAr, nameEn, slugValue, descriptionAr;
                 string? descriptionEn;
 
@@ -201,7 +202,7 @@ public sealed class StorefrontService
                     command.Transaction = transaction;
                     command.CommandText = """
                         select id, name_ar, coalesce(name_en, ''), slug, coalesce(description_ar, ''),
-                               description_en
+                               description_en, category_id
                         from products
                         where tenant_id = @tenantId and slug = @slug and status = 'active'
                         """;
@@ -220,6 +221,7 @@ public sealed class StorefrontService
                     slugValue = reader.GetString(3);
                     descriptionAr = reader.GetString(4);
                     descriptionEn = reader.IsDBNull(5) ? null : reader.GetString(5);
+                    categoryId = reader.IsDBNull(6) ? null : reader.GetGuid(6);
                 }
 
                 var variants = await VariantViewsAsync(connection, transaction, id, ct);
@@ -227,7 +229,8 @@ public sealed class StorefrontService
                 var options = await OptionViewsAsync(connection, transaction, id, ct);
 
                 return new StoreProductDetail(
-                    id, slugValue, nameAr, nameEn, descriptionAr, descriptionEn, variants, images, options);
+                    id, slugValue, nameAr, nameEn, descriptionAr, descriptionEn, variants, images, options,
+                    categoryId);
             },
             cancellationToken);
 
