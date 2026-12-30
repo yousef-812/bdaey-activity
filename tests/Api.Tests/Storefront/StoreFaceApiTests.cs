@@ -25,7 +25,7 @@ public sealed class StoreFaceApiTests : IClassFixture<TenancyApiFactory>
     [Fact]
     public async Task A_Shop_That_Has_Set_Nothing_Reads_Back_An_Empty_Face()
     {
-        var owner = await LoginAsync(TenancyFixture.HostA, TenancyFixture.AcmeOwnerEmail);
+        var owner = await LoginAsync(TenancyFixture.HostSolo, TenancyFixture.SoloOwnerEmail);
 
         var response = await owner.GetAsync(FacePath);
 
@@ -40,7 +40,7 @@ public sealed class StoreFaceApiTests : IClassFixture<TenancyApiFactory>
     [Fact]
     public async Task A_Saved_Block_Round_Trips_And_The_Others_Stay_Empty()
     {
-        var owner = await LoginAsync(TenancyFixture.HostA, TenancyFixture.AcmeOwnerEmail);
+        var owner = await LoginAsync(TenancyFixture.HostSolo, TenancyFixture.SoloOwnerEmail);
 
         var saved = await owner.PutJsonAsync(FacePath, new
         {
@@ -65,7 +65,7 @@ public sealed class StoreFaceApiTests : IClassFixture<TenancyApiFactory>
     [Fact]
     public async Task A_Refused_Block_Writes_Nothing()
     {
-        var owner = await LoginAsync(TenancyFixture.HostA, TenancyFixture.AcmeOwnerEmail);
+        var owner = await LoginAsync(TenancyFixture.HostSolo, TenancyFixture.SoloOwnerEmail);
 
         var refused = await owner.PutJsonAsync(FacePath, new
         {
@@ -85,7 +85,7 @@ public sealed class StoreFaceApiTests : IClassFixture<TenancyApiFactory>
     [Fact]
     public async Task An_Unknown_Key_Is_Refused_Rather_Than_Ignored()
     {
-        var owner = await LoginAsync(TenancyFixture.HostA, TenancyFixture.AcmeOwnerEmail);
+        var owner = await LoginAsync(TenancyFixture.HostSolo, TenancyFixture.SoloOwnerEmail);
 
         var response = await owner.PutJsonAsync(FacePath, new { hero = new { line = "سطر", colour = "red" } });
 
