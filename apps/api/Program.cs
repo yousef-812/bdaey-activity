@@ -92,6 +92,7 @@ builder.Services.AddScoped<InventoryService>();
 
 // The storefront: what a guest sees, and the orders the shop processes.
 builder.Services.AddScoped<StorefrontService>();
+builder.Services.AddScoped<StoreAssetStore>();
 builder.Services.AddScoped<StoreFaceStore>();
 builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<OrderExpiryJob>();

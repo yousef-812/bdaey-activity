@@ -357,7 +357,7 @@ public static class CatalogEndpoints
         R2Options objectStore,
         CancellationToken cancellationToken)
     {
-        if (!ImageKey.IsValid(key))
+        if (!ImageKey.IsValid(key) && !StoreAssetKey.IsValid(key))
         {
             return Results.NotFound();
         }

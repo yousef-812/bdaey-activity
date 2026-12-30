@@ -73,7 +73,7 @@ public sealed class LocalDiskObjectStorage : IObjectStorage
     /// </summary>
     private string PathFor(string key)
     {
-        if (!ImageKey.IsValid(key))
+        if (!ImageKey.IsValid(key) && !StoreAssetKey.IsValid(key))
         {
             throw new ArgumentException("the object key is not a catalog key", nameof(key));
         }
