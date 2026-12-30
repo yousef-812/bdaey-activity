@@ -45,7 +45,7 @@ public sealed class StoreFaceStore
 
     public Task<StoreFaceView> ReadAsync(CancellationToken cancellationToken) =>
         _db.InTenantAsync(
-            async (connection, transaction, ct) => await ReadAsync(connection, transaction, ct),
+            async (connection, transaction, ct) => await ReadInAsync(connection, transaction, ct),
             cancellationToken);
 
     /// <summary>
@@ -114,12 +114,16 @@ public sealed class StoreFaceStore
                 }
 
                 await AuditAsync(connection, transaction, actorUserId, ct);
-                return StoreResult<StoreFaceView>.Ok(await ReadAsync(connection, transaction, ct));
+                return StoreResult<StoreFaceView>.Ok(await ReadInAsync(connection, transaction, ct));
             },
             cancellationToken);
     }
 
-    private static async Task<StoreFaceView> ReadAsync(
+    /// <summary>
+    /// The face as a caller already inside a tenant transaction reads it, so the profile and the
+    /// face come from one connection and one transaction rather than two round trips.
+    /// </summary>
+    public static async Task<StoreFaceView> ReadInAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         CancellationToken cancellationToken)
