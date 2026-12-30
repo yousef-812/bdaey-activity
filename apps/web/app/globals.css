@@ -1354,3 +1354,80 @@ h1, h2, h3, button, input, select, textarea {
   width: 72px;
   height: 90px;
 }
+/* ---- the product card ----
+   The card appears eight times on a listing, so it carries more of the shop's impression than
+   any single section. The photograph is the card; the name and the price sit under it, with the
+   price set apart in its own weight so a row of cards can be read at a glance. */
+
+.product-row ul {
+  gap: var(--space-3) var(--space-2);
+}
+
+.product-row li {
+  list-style: none;
+}
+
+.card {
+  display: grid;
+  gap: 0.35rem;
+  text-decoration: none;
+  color: inherit;
+}
+
+.card-media {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.card-media img,
+.card-media-empty {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  transition: transform 240ms ease;
+}
+
+.card-media-empty {
+  background: color-mix(in srgb, var(--color-muted) 8%, var(--color-surface));
+}
+
+.card-badge {
+  position: absolute;
+  inset-block-start: 0.5rem;
+  inset-inline-start: 0.5rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: var(--color-text);
+  color: var(--color-surface);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
+.card-name {
+  font-size: var(--text-s);
+  line-height: var(--leading-snug);
+  color: var(--color-text);
+}
+
+.card-price {
+  font-size: var(--text-s);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+
+@media (hover: hover) and (min-width: 768px) {
+  .card:hover .card-media img {
+    transform: scale(1.04);
+  }
+
+  .card:hover .card-name {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
