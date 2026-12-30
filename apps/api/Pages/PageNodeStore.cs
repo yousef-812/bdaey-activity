@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Bdaey.Api.Identity;
 using Bdaey.Api.Storefront;
 using Bdaey.Api.Tenancy;
 using Npgsql;
@@ -43,9 +44,12 @@ public sealed class PageNodeStore
 
     private readonly TenantDb _db;
 
-    public PageNodeStore(TenantDb db)
+    private readonly TenantSession _session;
+
+    public PageNodeStore(TenantDb db, TenantSession session)
     {
         _db = db;
+        _session = session;
     }
 
     public Task<PageTreeView> ReadAsync(string page, CancellationToken cancellationToken) =>
@@ -89,6 +93,7 @@ public sealed class PageNodeStore
     public Task<StoreResult<PageTreeView>> ReplaceAsync(
         string page,
         IReadOnlyList<PageNodeInput> nodes,
+        Guid actorUserId,
         CancellationToken cancellationToken)
     {
         var refusals = PageNodeRules.Validate(page, nodes);
@@ -137,6 +142,8 @@ public sealed class PageNodeStore
                     await insert.ExecuteNonQueryAsync(ct);
                 }
 
+                await AuditAsync(connection, transaction, page, nodes.Count, actorUserId, ct);
+
                 return StoreResult<PageTreeView>.Ok(
                     new PageTreeView(page, nodes
                         .OrderBy(n => n.ParentId is null ? 0 : 1)
@@ -154,6 +161,36 @@ public sealed class PageNodeStore
                         .ToList()));
             },
             cancellationToken);
+    }
+
+    /// <summary>
+    /// The trail records that a page was replaced and how many nodes it now holds, in the same
+    /// transaction as the tree itself: a saved page with no audit row would be a page nobody
+    /// can account for.
+    /// </summary>
+    private async Task AuditAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        string page,
+        int nodeCount,
+        Guid actorUserId,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            insert into audit_logs (tenant_id, actor_user_id, action, target_type, target_id, details)
+            values (@tenantId, @actorUserId, @action, @targetType, @targetId, @details::jsonb)
+            """;
+        command.Parameters.AddWithValue("@tenantId", _session.TenantId);
+        command.Parameters.AddWithValue("@actorUserId", actorUserId);
+        command.Parameters.AddWithValue("@action", AuditActions.StorePageUpdated);
+        command.Parameters.AddWithValue("@targetType", AuditTargets.Store);
+        command.Parameters.AddWithValue("@targetId", _session.TenantId);
+        command.Parameters.AddWithValue(
+            "@details",
+            JsonSerializer.Serialize(new { page, nodes = nodeCount }, Json));
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 }
 
