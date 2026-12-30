@@ -95,6 +95,8 @@ public static class StorefrontEndpoints
         settings.MapPut("/zones", UpsertZoneAsync).RequireAuthorization(StorefrontPermissions.StoreManage);
         settings.MapGet("/face", GetFaceAsync).RequireAuthorization(StorefrontPermissions.StoreManage);
         settings.MapPut("/face", PutFaceAsync).RequireAuthorization(StorefrontPermissions.StoreManage);
+        settings.MapGet("/pages/{page}", Bdaey.Api.Pages.PageEndpoints.GetAsync).RequireAuthorization(StorefrontPermissions.StoreManage);
+        settings.MapPut("/pages/{page}", Bdaey.Api.Pages.PageEndpoints.PutAsync).RequireAuthorization(StorefrontPermissions.StoreManage);
         settings.MapPost("/face/images", StoreAssetEndpoints.UploadAsync)
             .RequireAuthorization(StorefrontPermissions.StoreManage)
             .DisableAntiforgery();

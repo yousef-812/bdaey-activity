@@ -94,6 +94,7 @@ builder.Services.AddScoped<InventoryService>();
 builder.Services.AddScoped<StorefrontService>();
 builder.Services.AddScoped<StoreAssetStore>();
 builder.Services.AddScoped<StoreFaceStore>();
+builder.Services.AddScoped<Bdaey.Api.Pages.PageNodeStore>();
 builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<OrderExpiryJob>();
 // Billing and platform operations: what the platform sells, what a shop owes, and the gate

@@ -65,6 +65,9 @@ public static class AuditActions
 
     public const string StoreSectionsUpdated = "store.sections_updated";
 
+    /// <summary>A page's tree was replaced by the builder.</summary>
+    public const string StorePageUpdated = "store.page_updated";
+
     public const string ShippingZoneUpdated = "store.shipping_zone_updated";
 
     public const string PhoneBlocked = "store.phone_blocked";
