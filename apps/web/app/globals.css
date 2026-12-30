@@ -1047,3 +1047,144 @@ section h2 {
     justify-content: flex-start;
   }
 }
+
+/* ---- type scale and vertical rhythm ----
+   One scale, used everywhere: three heading sizes, one body, one small. Every rule below reads a
+   token, so the whole page moves when the tokens move, and no component carries its own number. */
+
+:root {
+  --text-xs: 0.8125rem;
+  --text-s: 0.9rem;
+  --text-m: 1.0625rem;
+  --text-l: 1.25rem;
+  --text-xl: 1.6rem;
+  --text-2xl: 2.1rem;
+  --text-3xl: 2.6rem;
+
+  --leading-tight: 1.15;
+  --leading-snug: 1.3;
+  --leading-body: 1.7;
+
+  --rhythm-section: 3.5rem;
+  --rhythm-block: 1.5rem;
+}
+
+body {
+  font-size: var(--text-m);
+  line-height: var(--leading-body);
+}
+
+/* Three heading sizes, and nothing else claims one. */
+h1,
+.product-info h1 {
+  font-size: var(--text-2xl);
+  line-height: var(--leading-tight);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+section h2,
+.product-row h2,
+.editorial h2,
+.product-description h2 {
+  font-size: var(--text-xl);
+  line-height: var(--leading-snug);
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+
+h3 {
+  font-size: var(--text-l);
+  line-height: var(--leading-snug);
+  font-weight: 600;
+}
+
+/* Small: the label above a control, the delivery estimate, a caption. */
+.product-name-en,
+.crumbs,
+.delivery-line,
+label,
+.buy-label {
+  font-size: var(--text-s);
+  line-height: var(--leading-snug);
+  font-weight: 400;
+  color: var(--color-muted);
+}
+
+/* The price is the one number that leads: bigger than the body, tighter than the title. */
+.buy-price strong,
+.product-row li span:first-of-type {
+  font-size: var(--text-l);
+  line-height: var(--leading-tight);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.product-row li span + span {
+  font-size: var(--text-xs);
+}
+
+.product-description p {
+  font-size: var(--text-m);
+  line-height: var(--leading-body);
+  max-width: 62ch;
+}
+
+/* A button reads as a control, not as text: one size, one weight. */
+.hero-button,
+.buy button,
+.sticky-buy button {
+  font-size: var(--text-m);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+/* ---- rhythm: sections breathe, blocks inside them do not ---- */
+
+main > section,
+main > .product-row,
+main > .editorial,
+main > .trust-strip,
+main > .category-row {
+  margin-block: var(--rhythm-section);
+}
+
+main > section:first-child,
+main > .product-row:first-child {
+  margin-block-start: var(--rhythm-block);
+}
+
+.product-row h2,
+.editorial h2,
+.product-description h2 {
+  margin-block: 0 var(--rhythm-block);
+}
+
+/* ---- the product page: a column that matches the picture, not a card floating in space ---- */
+
+.product .gallery-main {
+  max-height: 68vh;
+  aspect-ratio: 4 / 5;
+}
+
+@media (min-width: 900px) {
+  .product {
+    row-gap: var(--rhythm-block);
+    column-gap: var(--space-6);
+  }
+
+  .product .product-info {
+    padding-block-start: var(--space-2);
+    display: grid;
+    gap: var(--rhythm-block);
+    align-content: start;
+  }
+
+  .product .product-info h1 {
+    margin: 0;
+  }
+
+  .product .product-info .buy {
+    margin: 0;
+  }
+}
