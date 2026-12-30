@@ -16,13 +16,18 @@ public sealed record AnnouncementSettings(string? Text, bool Enabled)
 }
 
 /// <summary>The band at the top of the home page. An image, a line, or both; a button is optional.</summary>
-public sealed record HeroSettings(string? ImageKey, string? Line, string? ButtonLabel, string? ButtonHref)
+/// <param name="ImageUrl">
+/// The address the browser loads, worked out by the server from <paramref name="ImageKey"/>. The
+/// client renders this and never builds a path of its own, so the day the uploader changes how a
+/// key maps to a URL, nothing on the page has to know.
+/// </param>
+public sealed record HeroSettings(string? ImageKey, string? Line, string? ButtonLabel, string? ButtonHref, string? ImageUrl = null)
 {
     public static readonly HeroSettings Empty = new(null, null, null, null);
 }
 
 /// <summary>The band that gives a small catalogue a reason to exist.</summary>
-public sealed record EditorialSettings(string? ImageKey, string? Heading, string? Body)
+public sealed record EditorialSettings(string? ImageKey, string? Heading, string? Body, string? ImageUrl = null)
 {
     public static readonly EditorialSettings Empty = new(null, null, null);
 }

@@ -14,7 +14,7 @@ export function Hero({ face }: { face?: StoreFace }) {
 
   return (
     <section className="hero">
-      {hero.imageKey ? <img src={`/images/${hero.imageKey}`} alt="" /> : null}
+      {hero.imageUrl ? <img src={hero.imageUrl} alt="" /> : null}
       {hero.line ? <p className="hero-line">{hero.line}</p> : null}
       {hero.buttonLabel && hero.buttonHref ? (
         <a className="hero-button" href={hero.buttonHref}>
@@ -41,16 +41,28 @@ export function CategoryRow({ categories }: { categories: StoreCategory[] }) {
   );
 }
 
-export function ProductRow({ section }: { section: StoreSection }) {
+export function ProductRow({
+  section,
+  limit = 4,
+  showAllHref,
+}: {
+  section: StoreSection;
+  /** How many the row shows before it offers the rest. The listing page passes its own count. */
+  limit?: number;
+  /** Where "شوف الكل" goes. A row that shows everything has no link. */
+  showAllHref?: string;
+}) {
   if (section.products.length === 0) {
     return null;
   }
+
+  const shown = section.products.slice(0, limit);
 
   return (
     <section className="product-row">
       {section.title ? <h2>{section.title}</h2> : null}
       <ul>
-        {section.products.slice(0, 4).map((product) => (
+        {shown.map((product) => (
           <li key={product.id}>
             <a href={`/shop/${product.slug}`}>
               {product.imageUrl ? (
@@ -63,6 +75,11 @@ export function ProductRow({ section }: { section: StoreSection }) {
           </li>
         ))}
       </ul>
+      {showAllHref && section.products.length > shown.length ? (
+        <a className="row-more" href={showAllHref}>
+          شوف الكل
+        </a>
+      ) : null}
     </section>
   );
 }
@@ -75,7 +92,7 @@ export function EditorialBand({ face }: { face?: StoreFace }) {
 
   return (
     <section className="editorial">
-      {editorial.imageKey ? <img src={`/images/${editorial.imageKey}`} alt="" /> : null}
+      {editorial.imageUrl ? <img src={editorial.imageUrl} alt="" /> : null}
       <div>
         {editorial.heading ? <h2>{editorial.heading}</h2> : null}
         {editorial.body ? <p>{editorial.body}</p> : null}

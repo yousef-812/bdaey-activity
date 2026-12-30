@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Bdaey.Api.Catalog;
 using Bdaey.Api.Identity;
 using Bdaey.Api.Tenancy;
 using Npgsql;
@@ -148,10 +149,22 @@ public sealed class StoreFaceStore
 
         // A stored block that cannot be read is treated as absent rather than as an error: a
         // shop's page must render even if a document was written by an older build.
+        var hero = Read<HeroSettings>(stored, HeroKey) ?? HeroSettings.Empty;
+        if (hero.ImageKey is { Length: > 0 } heroKey)
+        {
+            hero = hero with { ImageUrl = ImageUrl.For(heroKey) };
+        }
+
+        var editorial = Read<EditorialSettings>(stored, EditorialKey) ?? EditorialSettings.Empty;
+        if (editorial.ImageKey is { Length: > 0 } editorialKey)
+        {
+            editorial = editorial with { ImageUrl = ImageUrl.For(editorialKey) };
+        }
+
         return new StoreFaceView(
             Read<AnnouncementSettings>(stored, AnnouncementKey) ?? AnnouncementSettings.Empty,
-            Read<HeroSettings>(stored, HeroKey) ?? HeroSettings.Empty,
-            Read<EditorialSettings>(stored, EditorialKey) ?? EditorialSettings.Empty,
+            hero,
+            editorial,
             Read<TrustSettings>(stored, TrustKey) ?? TrustSettings.Empty,
             Read<SocialSettings>(stored, SocialKey) ?? SocialSettings.Empty,
             Read<DeliverySettings>(stored, DeliveryKey) ?? DeliverySettings.Empty);

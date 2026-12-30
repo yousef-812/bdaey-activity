@@ -45,7 +45,7 @@ export default async function ShopPage() {
           {home.profile.name}
         </a>
         <nav aria-label="روابط المتجر">
-          <a href="/shop">الكل</a>
+          <a href="/shop/all">الكل</a>
           {categories.slice(0, 3).map((category) => (
             <a key={category.id} href={`/shop?category=${category.slug}`}>
               {category.nameAr}
@@ -59,15 +59,17 @@ export default async function ShopPage() {
       </header>
 
       <main>
+        {/* The shop's name is a link in the header, so the page needs its own heading. */}
+        <h1 className="page-title">{home.profile.name}</h1>
         <Hero face={face} />
         <CategoryRow categories={categories} />
 
-        {home.sections[0] ? <ProductRow section={home.sections[0]} /> : null}
+        {home.sections[0] ? <ProductRow section={home.sections[0]} showAllHref="/shop/all" /> : null}
         <EditorialBand face={face} />
         <TrustStrip face={face} />
-        {home.sections[1] ? <ProductRow section={home.sections[1]} /> : null}
+        {home.sections[1] ? <ProductRow section={home.sections[1]} showAllHref="/shop/all" /> : null}
         {home.sections.slice(2).map((section, index) => (
-          <ProductRow key={`${section.kind}-${index}`} section={section} />
+          <ProductRow key={`${section.kind}-${index}`} section={section} showAllHref="/shop/all" />
         ))}
       </main>
 

@@ -25,6 +25,8 @@ export type StoreAnnouncement = {
 /** The band at the top of the home page: an image, a line, or both. A button is optional. */
 export type StoreHero = {
   imageKey?: string | null;
+  /** The address the browser loads, worked out by the API. The page never builds one. */
+  imageUrl?: string | null;
   line?: string | null;
   buttonLabel?: string | null;
   buttonHref?: string | null;
@@ -33,6 +35,7 @@ export type StoreHero = {
 /** The band that gives a small catalogue a reason to exist. */
 export type StoreEditorial = {
   imageKey?: string | null;
+  imageUrl?: string | null;
   heading?: string | null;
   body?: string | null;
 };
