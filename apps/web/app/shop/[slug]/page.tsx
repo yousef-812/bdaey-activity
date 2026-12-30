@@ -49,8 +49,11 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         <ProductGallery images={product.images} name={product.nameAr} />
 
         <div className="product-info">
-          <h1>{product.nameAr}</h1>
-          {product.nameEn ? <p className="product-name-en">{product.nameEn}</p> : null}
+          {/* The English name is inside the heading, so it cannot render above the Arabic title. */}
+          <h1>
+            {product.nameAr}
+            {product.nameEn ? <span className="product-name-en">{product.nameEn}</span> : null}
+          </h1>
 
           {/* One price, once: the buy card prints it for the variant actually chosen. */}
           <ProductBuy product={product} />

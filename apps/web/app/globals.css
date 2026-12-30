@@ -1293,3 +1293,15 @@ h1, h2, h3, button, input, select, textarea {
     grid-row: 3;
   }
 }
+
+/* The English name is a span inside the heading, so the Arabic title always comes first and no
+   grid placement can invert them. */
+.product .product-info h1 .product-name-en {
+  display: block;
+  margin-block-start: 0.35rem;
+  font-size: var(--text-s);
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
