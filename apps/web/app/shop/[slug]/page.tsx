@@ -1,9 +1,11 @@
 import { notFound } from 'next/navigation';
 
 import { AnnouncementStrip } from '@/components/AnnouncementStrip';
+import { ProductAccordions, type AccordionItem } from '@/components/ProductAccordions';
 import { ProductBuy } from '@/components/ProductBuy';
+import { ProductFaq, type FaqItem } from '@/components/ProductFaq';
 import { ProductGallery } from '@/components/ProductGallery';
-import { DeliveryLine, StoreFooter, StoreHeader } from '@/components/StoreSections';
+import { DeliveryLine, ProductRow, StoreFooter, StoreHeader } from '@/components/StoreSections';
 import { fetchStore } from '@/lib/api';
 import type { StoreCategory, StoreHome, StoreProductDetail } from '@/lib/storefront';
 
@@ -12,14 +14,10 @@ export const dynamic = 'force-dynamic';
 /**
  * One product, rendered on the server for the host the visitor asked for.
  *
- * Everything on the page comes from the storefront API's own product view, which is narrower
- * than the staff one: a price, whether it can be bought, its images by key and its options.
- * The page never asks for a stock count, so it cannot print one.
- *
  * The frame is the home page's frame: the same announcement strip, the same header, the same
- * footer, from the same components. The text column carries the title, the English name, the
- * buy card and then the delivery estimate, in that order; the picture and its thumbnails are
- * the other column.
+ * footer, from the same components. Below the buy area the page answers the questions a shop
+ * answers on every product: what it is, how to care for it, what size to take, when it arrives,
+ * and what other people bought.
  */
 export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -34,7 +32,56 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   }
 
   const profile = home?.profile ?? null;
-  const announcement = profile?.face?.announcement;
+  const face = profile?.face ?? null;
+  const announcement = face?.announcement;
+  const delivery = face?.delivery?.estimate ?? null;
+  const returnPolicy = profile?.returnPolicy ?? null;
+  const payment = profile?.paymentInstructions ?? null;
+
+  // Selling points: the product's own description, split where the shop wrote a line break or a
+  // bullet. A description with one sentence stays one bullet rather than being padded.
+  const points = (product.descriptionAr ?? '')
+    .split(/\r?\n|•/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+
+  const accordions: AccordionItem[] = [];
+  if (product.options.length > 0) {
+    accordions.push({
+      title: 'المقاسات',
+      body: `المقاسات المتاحة: ${product.options
+        .map((option) => `${option.name} ${option.values.join('، ')}`)
+        .join(' · ')}.`,
+    });
+  }
+  if (delivery) {
+    accordions.push({ title: 'التوصيل', body: delivery });
+  }
+
+  const faq: FaqItem[] = [];
+  if (delivery) {
+    faq.push({ question: 'التوصيل بياخد قد إيه؟', answer: delivery });
+  }
+  if (returnPolicy) {
+    faq.push({ question: 'أقدر أرجّع المنتج؟', answer: returnPolicy });
+  }
+  if (payment) {
+    faq.push({ question: 'أدفع إزاي؟', answer: payment });
+  }
+  if (product.options.length > 0) {
+    faq.push({
+      question: 'أختار مقاس إيه؟',
+      answer: `المقاسات المتاحة ${product.options[0].values.join('، ')}. لو بين مقاسين، خد الأكبر.`,
+    });
+  }
+
+  // Other things from the shop, taken from the shelves the shop already publishes, with this
+  // product removed so the page does not offer what is already on screen.
+  const related = (home?.sections ?? [])
+    .flatMap((section) => section.products)
+    .filter((candidate, index, all) =>
+      candidate.id !== product.id && all.findIndex((other) => other.id === candidate.id) === index)
+    .slice(0, 4);
 
   return (
     <>
@@ -42,29 +89,43 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
       {profile ? <StoreHeader profile={profile} categories={categories ?? []} /> : null}
 
       <main className="product">
+        <nav className="product-crumbs" aria-label="مسار">
+          <a href="/shop">المتجر</a>
+          <span aria-hidden="true">/</span>
+          <span>{product.nameAr}</span>
+        </nav>
 
-<ProductGallery images={product.images} name={product.nameAr} />
+        <ProductGallery images={product.images} name={product.nameAr} />
 
         <div className="product-info">
-          {/* The English name is inside the heading, so it cannot render above the Arabic title. */}
           <h1>
             {product.nameAr}
             {product.nameEn ? <span className="product-name-en">{product.nameEn}</span> : null}
           </h1>
 
-          {/* One price, once: the buy card prints it for the variant actually chosen. */}
           <ProductBuy product={product} />
 
-          {/* Under the button, and gone when the shop has set no estimate. */}
           {profile ? <DeliveryLine profile={profile} /> : null}
         </div>
 
-        {product.descriptionAr ? (
+        {points.length > 0 ? (
           <section className="product-description">
             <h2>الوصف</h2>
-            <p>{product.descriptionAr}</p>
+            <ul>
+              {points.map((point) => (
+                <li key={point}>{point}</li>
+              ))}
+            </ul>
           </section>
         ) : null}
+
+        <ProductAccordions items={accordions} />
+
+        {related.length > 0 ? (
+          <ProductRow section={{ kind: 'related', title: 'المزيد من المتجر', products: related }} />
+        ) : null}
+
+        <ProductFaq items={faq} />
       </main>
 
       {profile ? <StoreFooter profile={profile} /> : null}
