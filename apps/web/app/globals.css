@@ -1446,3 +1446,87 @@ h1, h2, h3, button, input, select, textarea {
   width: 100%;
   height: auto;
 }
+/* ---- the hero, and the three things on the home page ----
+   The band is the picture with the shop's line and button on it, not a text block in a box. When
+   the shop has sent no banner, the newest product's photograph stands in, cropped wide. */
+
+.hero-with-picture {
+  position: relative;
+  display: grid;
+  align-content: end;
+  gap: var(--space-2);
+  min-height: 40vh;
+  padding: var(--space-4);
+  overflow: hidden;
+  border-radius: 14px;
+}
+
+.hero-with-picture img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+}
+
+.hero-with-picture::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.08));
+  z-index: 1;
+}
+
+.hero-with-picture .hero-line,
+.hero-with-picture .hero-button {
+  position: relative;
+  z-index: 2;
+}
+
+.hero-with-picture .hero-line {
+  margin: 0;
+  padding: 0;
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.hero-with-picture .hero-button {
+  justify-self: start;
+  margin: 0;
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+@media (min-width: 900px) {
+  .hero-with-picture {
+    min-height: 46vh;
+  }
+}
+
+/* A hero with no picture holds only its own content, with no band of empty space around it. */
+.hero:not(.hero-with-picture) {
+  padding-block: var(--space-3);
+}
+
+/* The shop's name is already the header's link, so the page heading stays for structure and
+   screen readers and is not printed a second time. */
+.page-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The announcement at phone width drops a size so the whole line, threshold included, fits on
+   one line. An ellipsis here hides the number, which is the only part worth reading. */
+@media (max-width: 480px) {
+  .announcement {
+    font-size: 0.72rem;
+    padding-inline: 0.4rem;
+  }
+}

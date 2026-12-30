@@ -45,7 +45,9 @@ export default async function ShopPage() {
       <main>
         {/* The shop's name is a link in the header, so the page needs its own heading. */}
         <h1 className="page-title">{home.profile.name}</h1>
-        <Hero face={face} />
+        {/* Until the shop sends a banner of its own, the newest product's photograph fills the
+            band, cropped wide, so the hero is never an empty strip of text. */}
+        <Hero face={face} fallbackImageUrl={home.sections[0]?.products[0]?.imageUrl ?? null} />
         <CategoryRow categories={categories} />
 
         {home.sections[0] ? <ProductRow section={home.sections[0]} showAllHref="/shop/all" /> : null}

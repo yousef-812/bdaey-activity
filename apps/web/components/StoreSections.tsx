@@ -39,15 +39,16 @@ export function StoreHeader({
   );
 }
 
-export function Hero({ face }: { face?: StoreFace }) {
+export function Hero({ face, fallbackImageUrl }: { face?: StoreFace; fallbackImageUrl?: string | null }) {
   const hero = face?.hero;
-  if (!hero || (!hero.imageKey && !hero.line)) {
+  const picture = hero?.imageUrl ?? fallbackImageUrl ?? null;
+  if (!hero || (!picture && !hero.line)) {
     return null;
   }
 
   return (
-    <section className="hero">
-      {hero.imageUrl ? <img src={hero.imageUrl} alt="" /> : null}
+    <section className={picture ? 'hero hero-with-picture' : 'hero'}>
+      {picture ? <img src={picture} alt="" /> : null}
       {hero.line ? <p className="hero-line">{hero.line}</p> : null}
       {hero.buttonLabel && hero.buttonHref ? (
         <a className="hero-button" href={hero.buttonHref}>
