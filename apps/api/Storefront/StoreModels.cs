@@ -70,7 +70,7 @@ public sealed record StoreVariantView(Guid Id, string Sku, decimal Price, decima
 public sealed record StoreOptionView(string Name, List<string> Values);
 
 /// <summary>A category a guest can browse.</summary>
-public sealed record StoreCategoryView(Guid Id, Guid? ParentId, string NameAr, string? NameEn, string Slug, int Sort);
+public sealed record StoreCategoryView(Guid Id, Guid? ParentId, string NameAr, string? NameEn, string Slug, int Sort, string? ImageUrl = null);
 
 /// <summary>What delivery costs to one governorate.</summary>
 public sealed record StoreZoneView(string Governorate, decimal Fee);

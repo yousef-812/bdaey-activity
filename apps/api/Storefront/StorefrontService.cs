@@ -87,10 +87,19 @@ public sealed class StorefrontService
                 await using var command = connection.CreateCommand();
                 command.Transaction = transaction;
                 command.CommandText = """
-                    select id, parent_id, name_ar, name_en, slug, sort
-                    from categories
-                    where tenant_id = @tenantId and is_active
-                    order by parent_id nulls first, sort, name_ar
+                    select c.id, c.parent_id, c.name_ar, c.name_en, c.slug, c.sort,
+                           (select i.object_key
+                              from products p
+                              join product_images i on i.tenant_id = p.tenant_id and i.product_id = p.id
+                             where p.tenant_id = c.tenant_id
+                               and (p.category_id = c.id
+                                    or p.category_id in (select ch.id from categories ch
+                                                          where ch.tenant_id = c.tenant_id and ch.parent_id = c.id))
+                             order by i.sort, i.created_at
+                             limit 1)
+                    from categories c
+                    where c.tenant_id = @tenantId and c.is_active
+                    order by c.parent_id nulls first, c.sort, c.name_ar
                     """;
                 command.Parameters.AddWithValue("@tenantId", _session.TenantId);
 
@@ -103,7 +112,8 @@ public sealed class StorefrontService
                         reader.GetString(2),
                         reader.IsDBNull(3) ? null : reader.GetString(3),
                         reader.GetString(4),
-                        reader.GetInt32(5)));
+                        reader.GetInt32(5),
+                        reader.IsDBNull(6) ? null : Catalog.ImageUrl.For(reader.GetString(6))));
                 }
 
                 return categories;

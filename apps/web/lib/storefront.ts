@@ -88,6 +88,8 @@ export type StoreCategory = {
   nameEn?: string | null;
   slug: string;
   sort: number;
+  /** The category's own picture, or the first product photograph inside it. */
+  imageUrl?: string | null;
 };
 
 /** One product on a shelf. */
