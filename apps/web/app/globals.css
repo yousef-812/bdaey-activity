@@ -2077,3 +2077,35 @@ h1, h2, h3, button, input, select, textarea {
   font-weight: 600;
   cursor: pointer;
 }
+
+/* ---- polish from the review of the product page ----
+   The description is text, not a form field; the icons on a card are hints, not buttons shouting
+   for attention. */
+
+.product-description {
+  border: 0;
+  padding: 0;
+  background: none;
+  border-radius: 0;
+}
+
+.product-description h2 {
+  margin-block: 0 var(--space-2);
+}
+
+.card-action {
+  width: 24px;
+  height: 24px;
+  background: transparent;
+  color: var(--color-text);
+  filter: drop-shadow(0 1px 2px rgba(255, 255, 255, 0.95)) drop-shadow(0 0 1px rgba(0, 0, 0, 0.35));
+}
+
+.card-action svg {
+  width: 16px;
+  height: 16px;
+}
+
+.card-action-saved {
+  color: var(--color-primary);
+}

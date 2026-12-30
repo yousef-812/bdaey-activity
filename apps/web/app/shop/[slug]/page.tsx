@@ -7,7 +7,7 @@ import { ProductFaq, type FaqItem } from '@/components/ProductFaq';
 import { ProductGallery } from '@/components/ProductGallery';
 import { DeliveryLine, ProductRow, StoreFooter, StoreHeader } from '@/components/StoreSections';
 import { fetchStore } from '@/lib/api';
-import type { StoreCategory, StoreHome, StoreProductDetail } from '@/lib/storefront';
+import type { StoreCategory, StoreHome, StoreProduct, StoreProductDetail } from '@/lib/storefront';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,6 +30,8 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   if (!product) {
     notFound();
   }
+
+  const productCategory = (categories ?? []).find((category) => category.id === product.categoryId) ?? null;
 
   const profile = home?.profile ?? null;
   const face = profile?.face ?? null;
@@ -75,13 +77,33 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     });
   }
 
-  // Other things from the shop, taken from the shelves the shop already publishes, with this
-  // product removed so the page does not offer what is already on screen.
-  const related = (home?.sections ?? [])
+  // Two rows, each from a category the shop actually has: the product's own neighbours first,
+  // then the next category along, falling back to the shop's other products when a category is
+  // too thin to fill a row.
+  const sameCategory = product.categoryId
+    ? ((await fetchStore<{ items: StoreProduct[] }>(
+        `/api/store/products?category=${product.categoryId}&limit=8`,
+      ))?.items ?? [])
+    : [];
+  const related = sameCategory.filter((item) => item.id !== product.id).slice(0, 4);
+
+  const neighbourCategory = (categories ?? []).find(
+    (category) => category.id !== product.categoryId && !category.parentId,
+  );
+  const neighbourItems = neighbourCategory
+    ? ((await fetchStore<{ items: StoreProduct[] }>(
+        `/api/store/products?category=${neighbourCategory.id}&limit=8`,
+      ))?.items ?? [])
+    : [];
+  const neighbours = neighbourItems.filter((item) => item.id !== product.id).slice(0, 8);
+
+  const otherProducts = (home?.sections ?? [])
     .flatMap((section) => section.products)
     .filter((candidate, index, all) =>
-      candidate.id !== product.id && all.findIndex((other) => other.id === candidate.id) === index)
-    .slice(0, 4);
+      candidate.id !== product.id && all.findIndex((other) => other.id === candidate.id) === index);
+
+  const wider = neighbours.length > 0 ? neighbours : otherProducts.slice(0, 8);
+  const widerTitle = neighbours.length > 0 ? 'من أقسام تانية' : 'المزيد من المتجر';
 
   return (
     <>
@@ -91,6 +113,12 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
       <main className="product">
         <nav className="product-crumbs" aria-label="مسار">
           <a href="/shop">المتجر</a>
+          {productCategory ? (
+            <>
+              <span aria-hidden="true">/</span>
+              <a href={`/shop?category=${productCategory.slug}`}>{productCategory.nameAr}</a>
+            </>
+          ) : null}
           <span aria-hidden="true">/</span>
           <span>{product.nameAr}</span>
         </nav>
@@ -122,7 +150,11 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         <ProductAccordions items={accordions} />
 
         {related.length > 0 ? (
-          <ProductRow section={{ kind: 'related', title: 'المزيد من المتجر', products: related }} />
+          <ProductRow section={{ kind: 'related', title: 'من نفس القسم', products: related }} />
+        ) : null}
+
+        {wider.length > 0 ? (
+          <ProductRow section={{ kind: 'neighbours', title: widerTitle, products: wider }} />
         ) : null}
 
         <ProductFaq items={faq} />
