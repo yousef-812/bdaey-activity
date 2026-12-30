@@ -1431,3 +1431,18 @@ h1, h2, h3, button, input, select, textarea {
     text-underline-offset: 3px;
   }
 }
+
+/* The card is a photograph with its name and price under it, not a boxed tile: the older rules
+   gave every list item a border and padding, which is what made the picture sit inside a frame. */
+.product-row li {
+  border: 0;
+  padding: 0;
+  background: none;
+  border-radius: 0;
+}
+
+.product-row li img,
+.card-media img {
+  width: 100%;
+  height: auto;
+}
