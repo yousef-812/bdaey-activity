@@ -16,6 +16,54 @@ export type StorePalette = {
   muted: string;
 };
 
+/** One line across the top of the shop, which a guest may dismiss. */
+export type StoreAnnouncement = {
+  text?: string | null;
+  enabled: boolean;
+};
+
+/** The band at the top of the home page: an image, a line, or both. A button is optional. */
+export type StoreHero = {
+  imageKey?: string | null;
+  line?: string | null;
+  buttonLabel?: string | null;
+  buttonHref?: string | null;
+};
+
+/** The band that gives a small catalogue a reason to exist. */
+export type StoreEditorial = {
+  imageKey?: string | null;
+  heading?: string | null;
+  body?: string | null;
+};
+
+/** Copy-only promises: delivery, exchange, WhatsApp. */
+export type StoreTrust = {
+  lines: string[];
+};
+
+export type StoreSocial = {
+  instagram?: string | null;
+};
+
+export type StoreDelivery = {
+  estimate?: string | null;
+};
+
+/**
+ * The parts of a shop's face that are not a colour. Every block is optional, and a shop that
+ * sets none of them still gets a page that works: a section renders only when its block
+ * carries something to render.
+ */
+export type StoreFace = {
+  announcement?: StoreAnnouncement;
+  hero?: StoreHero;
+  editorial?: StoreEditorial;
+  trust?: StoreTrust;
+  social?: StoreSocial;
+  delivery?: StoreDelivery;
+};
+
 export type StoreProfile = {
   name: string;
   /** The corrected palette. Absent on an older API; the stylesheet's defaults cover that. */
@@ -25,6 +73,18 @@ export type StoreProfile = {
   paymentInstructions?: string | null;
   returnPolicy?: string | null;
   pickupEnabled: boolean;
+  /** Absent on an older API; a page renders the plain version then. */
+  face?: StoreFace;
+};
+
+/** A category a guest can browse. Staff own it; the shop only reads it. */
+export type StoreCategory = {
+  id: string;
+  parentId?: string | null;
+  nameAr: string;
+  nameEn?: string | null;
+  slug: string;
+  sort: number;
 };
 
 /** One product on a shelf. */
