@@ -1,3 +1,4 @@
+import { CartCount } from '@/components/AnnouncementStrip';
 import { formatPrice } from '@/lib/money';
 import type { StoreCategory, StoreFace, StoreProduct, StoreProfile, StoreSection } from '@/lib/storefront';
 
@@ -5,6 +6,38 @@ import type { StoreCategory, StoreFace, StoreProduct, StoreProfile, StoreSection
  * The shop's sections. Each one renders only when the shop has something for it to render, so a
  * shop that has set nothing still gets a page rather than a page full of empty frames.
  */
+
+/**
+ * The frame every shop page wears: the shop's name, the way into the catalogue, and the cart.
+ * The home page and a product page use this one component, so the two cannot drift apart.
+ */
+export function StoreHeader({
+  profile,
+  categories,
+}: {
+  profile: StoreProfile;
+  categories: StoreCategory[];
+}) {
+  return (
+    <header className="store-header">
+      <a className="store-name" href="/shop">
+        {profile.name}
+      </a>
+      <nav aria-label="روابط المتجر">
+        <a href="/shop/all">الكل</a>
+        {categories.slice(0, 3).map((category) => (
+          <a key={category.id} href={`/shop?category=${category.slug}`}>
+            {category.nameAr}
+          </a>
+        ))}
+      </nav>
+      <a className="cart-link" href="/shop/cart">
+        السلة
+        <CartCount />
+      </a>
+    </header>
+  );
+}
 
 export function Hero({ face }: { face?: StoreFace }) {
   const hero = face?.hero;

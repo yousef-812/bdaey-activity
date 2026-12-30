@@ -1,5 +1,4 @@
 import { fetchStore } from '@/lib/api';
-import { CartCount } from '@/components/AnnouncementStrip';
 import { AnnouncementStrip } from '@/components/AnnouncementStrip';
 import {
   CategoryRow,
@@ -7,6 +6,7 @@ import {
   Hero,
   ProductRow,
   StoreFooter,
+  StoreHeader,
   TrustStrip,
 } from '@/components/StoreSections';
 import type { StoreCategory, StoreHome } from '@/lib/storefront';
@@ -40,23 +40,7 @@ export default async function ShopPage() {
     <>
       {announcement?.enabled && announcement.text ? <AnnouncementStrip text={announcement.text} /> : null}
 
-      <header className="store-header">
-        <a className="store-name" href="/shop">
-          {home.profile.name}
-        </a>
-        <nav aria-label="روابط المتجر">
-          <a href="/shop/all">الكل</a>
-          {categories.slice(0, 3).map((category) => (
-            <a key={category.id} href={`/shop?category=${category.slug}`}>
-              {category.nameAr}
-            </a>
-          ))}
-        </nav>
-        <a className="cart-link" href="/shop/cart">
-          السلة
-          <CartCount />
-        </a>
-      </header>
+      <StoreHeader profile={home.profile} categories={categories} />
 
       <main>
         {/* The shop's name is a link in the header, so the page needs its own heading. */}
