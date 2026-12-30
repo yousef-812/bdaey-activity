@@ -67,7 +67,9 @@ public sealed record StoreProductDetail(
     string? DescriptionEn,
     List<StoreVariantView> Variants,
     List<string> Images,
-    List<StoreOptionView> Options);
+    List<StoreOptionView> Options,
+    /// <summary>The category the product belongs to, so its page can offer its own neighbours.</summary>
+    Guid? CategoryId = null);
 
 /// <summary>One buyable variant on the storefront.</summary>
 public sealed record StoreVariantView(Guid Id, string Sku, decimal Price, decimal? CompareAtPrice, bool Available, List<string> Values);

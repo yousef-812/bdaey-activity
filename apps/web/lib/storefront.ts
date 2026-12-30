@@ -136,6 +136,8 @@ export type StoreProductDetail = {
   /** Paths the browser can load, such as /images/<key>; the edge sends them to the API. */
   images: string[];
   options: StoreOption[];
+  /** The category the product belongs to, so its page can offer its own neighbours. */
+  categoryId?: string | null;
 };
 
 /** One block of the home page. */
