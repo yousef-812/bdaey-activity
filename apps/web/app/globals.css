@@ -1325,3 +1325,32 @@ h1, h2, h3, button, input, select, textarea {
 .product .product-info > * + * {
   margin-block-start: var(--space-3);
 }
+/* ---- three fixes on the product screen ---- */
+
+/* The announcement is one line at any width: a long line ends in an ellipsis rather than
+   wrapping, because a wrapped line breaks the number in half and reads as two messages. */
+.announcement > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 480px) {
+  .announcement {
+    font-size: var(--text-xs);
+  }
+}
+
+/* The thumbnails belong to the picture: same edge, same width, no floating. */
+.product .gallery-thumbs {
+  width: 100%;
+  justify-content: flex-start;
+  align-items: stretch;
+}
+
+.product .gallery-thumb img {
+  width: 72px;
+  height: 90px;
+}

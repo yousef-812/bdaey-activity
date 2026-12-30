@@ -42,11 +42,8 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
       {profile ? <StoreHeader profile={profile} categories={categories ?? []} /> : null}
 
       <main className="product">
-        <p className="crumbs">
-          <a href="/shop">المتجر</a>
-        </p>
 
-        <ProductGallery images={product.images} name={product.nameAr} />
+<ProductGallery images={product.images} name={product.nameAr} />
 
         <div className="product-info">
           {/* The English name is inside the heading, so it cannot render above the Arabic title. */}
