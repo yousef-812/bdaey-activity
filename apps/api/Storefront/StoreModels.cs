@@ -40,7 +40,13 @@ public sealed record StoreProductView(
     decimal Price,
     decimal? CompareAtPrice,
     bool Available,
-    string? ImageUrl);
+    string? ImageUrl,
+    /// <summary>The second photograph, shown while a pointer rests on the card.</summary>
+    string? HoverImageUrl = null,
+    /// <summary>One line of description, for the card.</summary>
+    string? Description = null,
+    /// <summary>The values of the product's first option, drawn as circles on the card.</summary>
+    List<string>? OptionValues = null);
 
 /// <summary>One block of the home page.</summary>
 public sealed record StoreSectionView(string Kind, string? Title, List<StoreProductView> Products);

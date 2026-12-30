@@ -102,6 +102,9 @@ export type StoreProduct = {
   compareAtPrice?: number | null;
   available: boolean;
   imageUrl?: string | null;
+  hoverImageUrl?: string | null;
+  description?: string | null;
+  optionValues?: string[] | null;
 };
 
 /** One buyable variant: the thing a cart line points at. */
