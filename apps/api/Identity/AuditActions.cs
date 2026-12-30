@@ -61,6 +61,8 @@ public static class AuditActions
 
     public const string StoreFaceUpdated = "store.face_updated";
 
+    public const string StoreAssetUploaded = "store.asset_uploaded";
+
     public const string StoreSectionsUpdated = "store.sections_updated";
 
     public const string ShippingZoneUpdated = "store.shipping_zone_updated";

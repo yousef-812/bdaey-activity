@@ -95,6 +95,9 @@ public static class StorefrontEndpoints
         settings.MapPut("/zones", UpsertZoneAsync).RequireAuthorization(StorefrontPermissions.StoreManage);
         settings.MapGet("/face", GetFaceAsync).RequireAuthorization(StorefrontPermissions.StoreManage);
         settings.MapPut("/face", PutFaceAsync).RequireAuthorization(StorefrontPermissions.StoreManage);
+        settings.MapPost("/face/images", StoreAssetEndpoints.UploadAsync)
+            .RequireAuthorization(StorefrontPermissions.StoreManage)
+            .DisableAntiforgery();
         settings.MapGet("/blocklist", ListBlockedAsync).RequireAuthorization(StorefrontPermissions.StoreManage);
         settings.MapPost("/blocklist", BlockAsync).RequireAuthorization(StorefrontPermissions.StoreManage);
         settings.MapDelete("/blocklist/{phone}", UnblockAsync).RequireAuthorization(StorefrontPermissions.StoreManage);
