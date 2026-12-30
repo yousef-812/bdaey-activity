@@ -17,8 +17,9 @@ export const dynamic = 'force-dynamic';
  * The page never asks for a stock count, so it cannot print one.
  *
  * The frame is the home page's frame: the same announcement strip, the same header, the same
- * footer, from the same components. A product page that wore its own bare link read as a
- * different site.
+ * footer, from the same components. The text column carries the title, the English name, the
+ * buy card and then the delivery estimate, in that order; the picture and its thumbnails are
+ * the other column.
  */
 export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -45,9 +46,6 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           <a href="/shop">المتجر</a>
         </p>
 
-        {/* Above the picture, and gone when the shop has set no estimate. */}
-        {profile ? <DeliveryLine profile={profile} /> : null}
-
         <ProductGallery images={product.images} name={product.nameAr} />
 
         <div className="product-info">
@@ -56,6 +54,9 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
 
           {/* One price, once: the buy card prints it for the variant actually chosen. */}
           <ProductBuy product={product} />
+
+          {/* Under the button, and gone when the shop has set no estimate. */}
+          {profile ? <DeliveryLine profile={profile} /> : null}
         </div>
 
         {product.descriptionAr ? (
