@@ -689,3 +689,255 @@ section h2 {
   padding-block-end: 0.4rem;
 }
 
+
+/* ---- the shop's sections ----
+   Every value here comes from a token the owner's palette feeds, so a new section inherits the
+   shop's colours rather than carrying its own. */
+
+.announcement {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 0.6rem 1rem;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-size: 0.95rem;
+}
+
+.announcement button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 1.1rem;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.store-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 1rem 0;
+  border-block-end: 1px solid var(--color-line);
+}
+
+.store-name {
+  font-family: var(--heading-family, inherit);
+  font-weight: 700;
+  font-size: 1.35rem;
+}
+
+.store-header nav {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.cart-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.cart-count:not(:empty) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 999px;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-size: 0.8rem;
+}
+
+.hero {
+  position: relative;
+  margin-block: 1.5rem;
+  border-radius: var(--image-radius, 0);
+  overflow: hidden;
+}
+
+.hero img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+
+.hero-line {
+  margin: 1rem 0 0;
+  font-family: var(--heading-family, inherit);
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.hero-button {
+  display: inline-block;
+  margin-block-start: 0.75rem;
+  padding: 0.7rem 1.25rem;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  border-radius: var(--radius, 0);
+}
+
+.category-row {
+  display: flex;
+  gap: 0.75rem;
+  overflow-x: auto;
+  padding-block: 0.5rem 1.25rem;
+}
+
+.category-row a {
+  flex: 0 0 auto;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+}
+
+.product-row ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  /* Two cards on a phone, three from a tablet: eight products are four screens, not eight. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+@media (min-width: 768px) {
+  .product-row ul {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.product-row li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.product-row li a {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  font-weight: 600;
+}
+
+.product-row li img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  object-position: center top;
+  border-radius: var(--image-radius, 0);
+}
+
+.editorial {
+  display: grid;
+  gap: 1rem;
+  margin-block: 2rem;
+  padding-block: 1.5rem;
+  border-block: 1px solid var(--color-line);
+}
+
+@media (min-width: 768px) {
+  .editorial {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+  }
+}
+
+.editorial img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--image-radius, 0);
+}
+
+.editorial h2 {
+  margin-block-start: 0;
+}
+
+.trust-strip {
+  list-style: none;
+  margin: 2rem 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+  text-align: center;
+}
+
+@media (min-width: 768px) {
+  .trust-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.trust-strip li {
+  padding: 0.9rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius, 0);
+  font-size: 0.95rem;
+}
+
+.store-footer {
+  margin-block-start: 2.5rem;
+  padding-block: 1.5rem;
+  border-block-start: 1px solid var(--color-line);
+  font-size: 0.95rem;
+}
+
+.delivery-line {
+  margin-block: 0 0.75rem;
+  font-weight: 600;
+}
+
+
+@media (min-width: 1024px) {
+  .product-row ul {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+
+/* The header carries its own inset, so the shop name and the cart badge sit the same distance
+   from the edge of the screen instead of one of them hugging it. */
+.store-header {
+  padding-inline: 1rem;
+}
+
+@media (min-width: 768px) {
+  .store-header {
+    padding-inline: 2rem;
+  }
+}
+
+/* The announcement is a band of its own, not the top edge of the header. */
+.announcement + .store-header {
+  margin-block-start: 0.75rem;
+}
+
+
+/* The listing's own heading, and the link that takes a buyer from a short row to everything. */
+.page-title {
+  margin-block: 1rem 0.5rem;
+  font-size: 1.5rem;
+}
+
+.listing-count {
+  margin-block: 0 1rem;
+  color: var(--color-muted);
+}
+
+.row-more {
+  display: inline-block;
+  margin-block-start: 0.75rem;
+  font-weight: 600;
+  text-decoration: underline;
+}
+

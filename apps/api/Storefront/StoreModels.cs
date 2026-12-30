@@ -22,7 +22,14 @@ public sealed record StoreProfileView(
     /// document is the owner's picks, and this is the corrected set. See StorePalette for what is
     /// derived and why the two are not the same.
     /// </summary>
-    StorePaletteView Palette);
+    StorePaletteView Palette,
+
+    /// <summary>
+    /// The parts of the shop's face that are not a colour: announcement, hero, editorial, trust,
+    /// social and the delivery line. Every block is optional, and a shop that sets none of them
+    /// still gets a page that works.
+    /// </summary>
+    StoreFaceView Face);
 
 /// <summary>One product on a shelf: enough to show, nothing that is the shop's business.</summary>
 public sealed record StoreProductView(

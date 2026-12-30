@@ -554,21 +554,36 @@ public sealed class StorefrontService
         {
             return new StoreProfileView(
                 string.Empty, null, JsonDocument.Parse("{}").RootElement.Clone(), null, null, null, false,
-                StorePalette.Default);
+                StorePalette.Default,
+                StoreFaceView.Empty);
         }
 
         // The stored document is the owner's picks; the palette beside it is what the storefront
         // renders, with the values that decide readability computed from theirs.
         var colors = JsonDocument.Parse(reader.GetString(2)).RootElement.Clone();
+
+        // Every column is copied out before the reader closes: one command at a time on one
+        // connection, and the face is the second command.
+        var name = reader.GetString(0);
+        var logoKey = reader.IsDBNull(1) ? null : reader.GetString(1);
+        var whatsapp = reader.IsDBNull(3) ? null : reader.GetString(3);
+        var paymentInstructions = reader.IsDBNull(4) ? null : reader.GetString(4);
+        var returnPolicy = reader.IsDBNull(5) ? null : reader.GetString(5);
+        var pickupEnabled = reader.GetBoolean(6);
+
+        await reader.DisposeAsync();
+        var face = await StoreFaceStore.ReadInAsync(connection, transaction, cancellationToken);
+
         return new StoreProfileView(
-            reader.GetString(0),
-            reader.IsDBNull(1) ? null : reader.GetString(1),
+            name,
+            logoKey,
             colors,
-            reader.IsDBNull(3) ? null : reader.GetString(3),
-            reader.IsDBNull(4) ? null : reader.GetString(4),
-            reader.IsDBNull(5) ? null : reader.GetString(5),
-            reader.GetBoolean(6),
-            StorePalette.From(colors));
+            whatsapp,
+            paymentInstructions,
+            returnPolicy,
+            pickupEnabled,
+            StorePalette.From(colors),
+            face);
     }
 
     /// <summary>
