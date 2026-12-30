@@ -1530,3 +1530,122 @@ h1, h2, h3, button, input, select, textarea {
     padding-inline: 0.4rem;
   }
 }
+
+/* ---- the hero, three ways ----
+   1. A shop with no picture: words only, holding their own height.
+   2. A shop with a product photograph standing in: the picture above the words on a phone, beside
+      them on a wide screen. Words never sit on a photograph that was not made for them.
+   3. A shop with its own banner: the words on the banner, over a scrim strong enough to read. */
+
+.hero:not(.hero-with-banner):not(.hero-with-fallback) {
+  padding-block: var(--space-3);
+}
+
+.hero-with-fallback {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0;
+}
+
+.hero-with-fallback img {
+  display: block;
+  width: 100%;
+  height: 40vh;
+  object-fit: cover;
+  border-radius: 14px;
+}
+
+.hero-with-fallback .hero-copy {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+.hero-with-fallback .hero-line {
+  margin: 0;
+}
+
+@media (min-width: 900px) {
+  .hero-with-fallback {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--space-6);
+  }
+
+  .hero-with-fallback img {
+    height: 46vh;
+    grid-column: 2;
+  }
+
+  .hero-with-fallback .hero-copy {
+    grid-column: 1;
+    grid-row: 1;
+    align-content: center;
+  }
+
+  .hero-with-fallback .hero-line {
+    font-size: var(--text-2xl);
+    line-height: var(--leading-tight);
+    font-weight: 700;
+  }
+}
+
+.hero-with-banner {
+  position: relative;
+  display: grid;
+  align-content: end;
+  gap: var(--space-2);
+  min-height: 40vh;
+  padding: var(--space-4);
+  overflow: hidden;
+  border-radius: 14px;
+}
+
+.hero-with-banner img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+}
+
+/* Two stops, not a flat tint: the words sit on the darkest part, and the lightest part of a
+   bright banner still carries white text. */
+.hero-with-banner::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top,
+    rgba(0, 0, 0, 0.78) 0%,
+    rgba(0, 0, 0, 0.55) 45%,
+    rgba(0, 0, 0, 0.25) 100%
+  );
+  z-index: 1;
+}
+
+.hero-with-banner .hero-copy {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+.hero-with-banner .hero-line {
+  margin: 0;
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+.hero-with-banner .hero-button {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+@media (min-width: 900px) {
+  .hero-with-banner {
+    min-height: 46vh;
+  }
+}

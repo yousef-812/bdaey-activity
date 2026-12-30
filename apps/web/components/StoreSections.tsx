@@ -41,20 +41,28 @@ export function StoreHeader({
 
 export function Hero({ face, fallbackImageUrl }: { face?: StoreFace; fallbackImageUrl?: string | null }) {
   const hero = face?.hero;
-  const picture = hero?.imageUrl ?? fallbackImageUrl ?? null;
+  // The shop's own banner is made to carry text on it. A product photograph standing in is not,
+  // so it sits beside the words at a wide width and above them on a phone, never under them.
+  const banner = hero?.imageUrl ?? null;
+  const fallback = banner ? null : (fallbackImageUrl ?? null);
+  const picture = banner ?? fallback;
   if (!hero || (!picture && !hero.line)) {
     return null;
   }
 
+  const kind = banner ? 'hero hero-with-banner' : fallback ? 'hero hero-with-fallback' : 'hero';
+
   return (
-    <section className={picture ? 'hero hero-with-picture' : 'hero'}>
+    <section className={kind}>
       {picture ? <img src={picture} alt="" /> : null}
-      {hero.line ? <p className="hero-line">{hero.line}</p> : null}
-      {hero.buttonLabel && hero.buttonHref ? (
-        <a className="hero-button" href={hero.buttonHref}>
-          {hero.buttonLabel}
-        </a>
-      ) : null}
+      <div className="hero-copy">
+        {hero.line ? <p className="hero-line">{hero.line}</p> : null}
+        {hero.buttonLabel && hero.buttonHref ? (
+          <a className="hero-button" href={hero.buttonHref}>
+            {hero.buttonLabel}
+          </a>
+        ) : null}
+      </div>
     </section>
   );
 }
