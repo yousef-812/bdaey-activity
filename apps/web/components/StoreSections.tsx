@@ -68,15 +68,24 @@ export function Hero({ face, fallbackImageUrl }: { face?: StoreFace; fallbackIma
 }
 
 export function CategoryRow({ categories }: { categories: StoreCategory[] }) {
-  if (categories.length === 0) {
+  const shown = categories.filter((category) => !category.parentId).slice(0, 6);
+
+  if (shown.length === 0) {
     return null;
   }
 
   return (
     <nav className="category-row" aria-label="الأقسام">
-      {categories.slice(0, 4).map((category) => (
-        <a key={category.id} href={`/shop?category=${category.slug}`}>
-          {category.nameAr}
+      {shown.map((category) => (
+        <a key={category.id} className="category-tile" href={`/shop?category=${category.slug}`}>
+          <span className="category-tile-media">
+            {category.imageUrl ? (
+              <img src={category.imageUrl} alt="" width={320} height={400} loading="lazy" />
+            ) : (
+              <span className="category-tile-empty" aria-hidden="true" />
+            )}
+          </span>
+          <span className="category-tile-name">{category.nameAr}</span>
         </a>
       ))}
     </nav>
@@ -173,18 +182,39 @@ export function StoreFooter({ profile }: { profile: StoreProfile }) {
 
   return (
     <footer className="store-footer">
-      {profile.whatsapp ? (
-        <p>
-          <a href={`https://wa.me/${profile.whatsapp.replace(/[^0-9]/g, '')}`}>واتساب</a>
-        </p>
-      ) : null}
-      {instagram ? (
-        <p>
-          <a href={`https://instagram.com/${instagram}`}>إنستجرام</a>
-        </p>
-      ) : null}
-      {profile.returnPolicy ? <p>{profile.returnPolicy}</p> : null}
-      {profile.paymentInstructions ? <p>{profile.paymentInstructions}</p> : null}
+      <div className="footer-columns">
+        {profile.whatsapp || instagram ? (
+          <div className="footer-column">
+            <h2>تواصل</h2>
+            {profile.whatsapp ? (
+              <p>
+                <a href={`https://wa.me/${profile.whatsapp.replace(/[^0-9]/g, '')}`}>واتساب</a>
+              </p>
+            ) : null}
+            {instagram ? (
+              <p>
+                <a href={`https://instagram.com/${instagram}`}>إنستجرام</a>
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
+        {profile.returnPolicy ? (
+          <div className="footer-column">
+            <h2>الاسترجاع</h2>
+            <p>{profile.returnPolicy}</p>
+          </div>
+        ) : null}
+
+        {profile.paymentInstructions ? (
+          <div className="footer-column">
+            <h2>الدفع</h2>
+            <p>{profile.paymentInstructions}</p>
+          </div>
+        ) : null}
+      </div>
+
+      <p className="footer-name">{profile.name}</p>
     </footer>
   );
 }

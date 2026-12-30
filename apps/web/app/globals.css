@@ -1649,3 +1649,99 @@ h1, h2, h3, button, input, select, textarea {
     min-height: 46vh;
   }
 }
+
+/* ---- category tiles ----
+   A category with no picture of its own borrows the first product's photograph, so a tile is
+   never an empty rectangle. */
+
+.category-row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(120px, 1fr);
+  gap: var(--space-2);
+  overflow-x: auto;
+  padding-block-end: var(--space-1);
+}
+
+.category-tile {
+  display: grid;
+  gap: 0.4rem;
+  text-decoration: none;
+  color: inherit;
+}
+
+.category-tile-media {
+  display: block;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.category-tile-media img,
+.category-tile-empty {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+}
+
+.category-tile-empty {
+  background: color-mix(in srgb, var(--color-muted) 8%, var(--color-surface));
+}
+
+.category-tile-name {
+  font-size: var(--text-s);
+  text-align: center;
+}
+
+/* ---- the footer ----
+   Columns of real information: how to reach the shop, what it does about returns, how it takes
+   money. Each column renders only when the shop has filled it in. */
+
+.store-footer {
+  margin-block-start: var(--rhythm-section);
+  padding-block: var(--space-6) var(--space-5);
+  border-block-start: 1px solid var(--color-line);
+}
+
+.footer-columns {
+  display: grid;
+  gap: var(--space-5);
+  max-width: 1180px;
+  margin: 0 auto;
+  padding-inline: var(--space-4);
+}
+
+.footer-column h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-s);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--color-text);
+}
+
+.footer-column p {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-s);
+  line-height: var(--leading-body);
+  color: var(--color-muted);
+}
+
+.footer-column a {
+  color: var(--color-text);
+}
+
+.footer-name {
+  max-width: 1180px;
+  margin: var(--space-5) auto 0;
+  padding-inline: var(--space-4);
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+}
+
+@media (min-width: 768px) {
+  .footer-columns {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
