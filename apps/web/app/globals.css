@@ -1305,3 +1305,14 @@ h1, h2, h3, button, input, select, textarea {
   text-transform: uppercase;
   color: var(--color-muted);
 }
+
+/* The text column is a plain block, not a grid: the order of the title, the buy card and the
+   delivery line is the order they are written in the page, which nothing can invert. */
+.product .product-info {
+  display: block;
+  position: static;
+}
+
+.product .product-info > * + * {
+  margin-block-start: var(--space-3);
+}
