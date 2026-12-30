@@ -1257,7 +1257,16 @@ h1, h2, h3, button, input, select, textarea {
 }
 
 .product .gallery-main {
-  max-height: 48vh;
+  max-height: 32vh;
+}
+
+.product .gallery-thumbs {
+  gap: 0.4rem;
+}
+
+.product .gallery-thumb img {
+  width: 44px;
+  height: 56px;
 }
 
 @media (min-width: 900px) {
