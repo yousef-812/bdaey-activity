@@ -941,3 +941,711 @@ section h2 {
   text-decoration: underline;
 }
 
+
+/* ---- product page: the same frame as the home, and a gallery that is a gallery ---- */
+
+.product {
+  display: grid;
+  gap: var(--space-4, 1rem);
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: var(--space-4, 1rem) var(--space-4, 1rem) var(--space-7, 3rem);
+}
+
+.product .delivery-line {
+  margin: 0;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  background: var(--color-surface);
+  color: var(--color-muted);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.gallery {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.gallery-main {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  border-radius: 14px;
+  background: var(--color-surface);
+  display: block;
+}
+
+.gallery-thumbs {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+}
+
+.gallery-thumb {
+  padding: 0;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  background: var(--color-surface);
+  overflow: hidden;
+  cursor: pointer;
+  line-height: 0;
+}
+
+.gallery-thumb img {
+  width: 64px;
+  height: 80px;
+  object-fit: cover;
+  display: block;
+}
+
+.gallery-thumb-active {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 1px var(--color-primary);
+}
+
+.product-info h1 {
+  margin: 0.25rem 0 0.15rem;
+}
+
+.product-name-en {
+  margin: 0 0 var(--space-3, 0.75rem);
+}
+
+@media (min-width: 900px) {
+  .product {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    align-items: start;
+    column-gap: var(--space-6, 2rem);
+  }
+
+  .product .crumbs,
+  .product .delivery-line {
+    grid-column: 1 / -1;
+  }
+
+  .product .gallery {
+    grid-column: 1;
+  }
+
+  .product .product-info {
+    grid-column: 2;
+    position: sticky;
+    top: var(--space-5, 1.5rem);
+  }
+
+  .product .product-description {
+    grid-column: 1 / -1;
+  }
+
+  .gallery-thumbs {
+    justify-content: flex-start;
+  }
+}
+
+/* ---- type scale and vertical rhythm ----
+   One scale, used everywhere: three heading sizes, one body, one small. Every rule below reads a
+   token, so the whole page moves when the tokens move, and no component carries its own number. */
+
+:root {
+  --text-xs: 0.8125rem;
+  --text-s: 0.9rem;
+  --text-m: 1.0625rem;
+  --text-l: 1.25rem;
+  --text-xl: 1.6rem;
+  --text-2xl: 2.1rem;
+  --text-3xl: 2.6rem;
+
+  --leading-tight: 1.15;
+  --leading-snug: 1.3;
+  --leading-body: 1.7;
+
+  --rhythm-section: 3.5rem;
+  --rhythm-block: 1.5rem;
+}
+
+body {
+  font-size: var(--text-m);
+  line-height: var(--leading-body);
+}
+
+/* Three heading sizes, and nothing else claims one. */
+h1,
+.product-info h1 {
+  font-size: var(--text-2xl);
+  line-height: var(--leading-tight);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+section h2,
+.product-row h2,
+.editorial h2,
+.product-description h2 {
+  font-size: var(--text-xl);
+  line-height: var(--leading-snug);
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+
+h3 {
+  font-size: var(--text-l);
+  line-height: var(--leading-snug);
+  font-weight: 600;
+}
+
+/* Small: the label above a control, the delivery estimate, a caption. */
+.product-name-en,
+.crumbs,
+.delivery-line,
+label,
+.buy-label {
+  font-size: var(--text-s);
+  line-height: var(--leading-snug);
+  font-weight: 400;
+  color: var(--color-muted);
+}
+
+/* The price is the one number that leads: bigger than the body, tighter than the title. */
+.buy-price strong,
+.product-row li span:first-of-type {
+  font-size: var(--text-l);
+  line-height: var(--leading-tight);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.product-row li span + span {
+  font-size: var(--text-xs);
+}
+
+.product-description p {
+  font-size: var(--text-m);
+  line-height: var(--leading-body);
+  max-width: 62ch;
+}
+
+/* A button reads as a control, not as text: one size, one weight. */
+.hero-button,
+.buy button,
+.sticky-buy button {
+  font-size: var(--text-m);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+/* ---- rhythm: sections breathe, blocks inside them do not ---- */
+
+main > section,
+main > .product-row,
+main > .editorial,
+main > .trust-strip,
+main > .category-row {
+  margin-block: var(--rhythm-section);
+}
+
+main > section:first-child,
+main > .product-row:first-child {
+  margin-block-start: var(--rhythm-block);
+}
+
+.product-row h2,
+.editorial h2,
+.product-description h2 {
+  margin-block: 0 var(--rhythm-block);
+}
+
+/* ---- the product page: a column that matches the picture, not a card floating in space ---- */
+
+.product .gallery-main {
+  max-height: 68vh;
+  aspect-ratio: 4 / 5;
+}
+
+@media (min-width: 900px) {
+  .product {
+    row-gap: var(--rhythm-block);
+    column-gap: var(--space-6);
+  }
+
+  .product .product-info {
+    padding-block-start: var(--space-2);
+    display: grid;
+    gap: var(--rhythm-block);
+    align-content: start;
+  }
+
+  .product .product-info h1 {
+    margin: 0;
+  }
+
+  .product .product-info .buy {
+    margin: 0;
+  }
+}
+
+/* The shop's own typeface, served from this site: Cairo, variable 400-700, Arabic, Latin and
+   Latin extended. Self-hosted, so a page never waits on a font host that may be unreachable here. */
+@font-face {
+  font-family: 'Cairo';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('/fonts/SLXVc1nY6HkvangtZmpQdkhzfH5lkSscQyyS4J0.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB, U+10E60-10E7E, U+10EC2-10EC7, U+10EC9-10EEE, U+10EF0-10EFF, U+1EE00-1EE03, U+1EE05-1EE1F, U+1EE21-1EE22, U+1EE24, U+1EE27, U+1EE29-1EE32, U+1EE34-1EE37, U+1EE39, U+1EE3B, U+1EE42, U+1EE47, U+1EE49, U+1EE4B, U+1EE4D-1EE4F, U+1EE51-1EE52, U+1EE54, U+1EE57, U+1EE59, U+1EE5B, U+1EE5D, U+1EE5F, U+1EE61-1EE62, U+1EE64, U+1EE67-1EE6A, U+1EE6C-1EE72, U+1EE74-1EE77, U+1EE79-1EE7C, U+1EE7E, U+1EE80-1EE89, U+1EE8B-1EE9B, U+1EEA1-1EEA3, U+1EEA5-1EEA9, U+1EEAB-1EEBB, U+1EEF0-1EEF1;
+}
+@font-face {
+  font-family: 'Cairo';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('/fonts/SLXVc1nY6HkvangtZmpQdkhzfH5lkSscSCyS4J0.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Cairo';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('/fonts/SLXVc1nY6HkvangtZmpQdkhzfH5lkSscRiyS.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+body,
+h1, h2, h3, button, input, select, textarea {
+  font-family: 'Cairo', system-ui, -apple-system, 'Segoe UI', Tahoma, Arial, sans-serif;
+}
+
+/* ---- composition: two equal halves on a wide screen, a shop on a phone ----
+   The text column carries the title, the English name, the buy card and the delivery estimate,
+   in that order and stated as order, so no rule elsewhere can reorder them. The picture column
+   is as tall as the picture, so there is no ragged edge and no card floating in whitespace. */
+
+.product .product-info > h1 {
+  order: 1;
+  margin: 0;
+}
+
+.product .product-info > .product-name-en {
+  order: 2;
+  margin: 0;
+  font-size: var(--text-s);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+.product .product-info > .buy {
+  order: 3;
+  margin: 0;
+}
+
+.product .product-info > .delivery-line {
+  order: 4;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: start;
+  font-size: var(--text-s);
+  color: var(--color-muted);
+}
+
+.product .gallery-main {
+  max-height: 32vh;
+}
+
+.product .gallery-thumbs {
+  gap: 0.4rem;
+}
+
+.product .gallery-thumb img {
+  width: 44px;
+  height: 56px;
+}
+
+@media (min-width: 900px) {
+  .product {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    column-gap: var(--space-6);
+    row-gap: var(--rhythm-block);
+  }
+
+  .product .gallery {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .product .product-info {
+    grid-column: 1;
+    grid-row: 2;
+    position: sticky;
+    top: var(--space-5);
+    display: grid;
+    gap: var(--space-3);
+    align-content: start;
+  }
+
+  .product .gallery-main {
+    max-height: none;
+    aspect-ratio: 4 / 5;
+  }
+
+  .product .product-description {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+}
+
+/* The English name is a span inside the heading, so the Arabic title always comes first and no
+   grid placement can invert them. */
+.product .product-info h1 .product-name-en {
+  display: block;
+  margin-block-start: 0.35rem;
+  font-size: var(--text-s);
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+/* The text column is a plain block, not a grid: the order of the title, the buy card and the
+   delivery line is the order they are written in the page, which nothing can invert. */
+.product .product-info {
+  display: block;
+  position: static;
+}
+
+.product .product-info > * + * {
+  margin-block-start: var(--space-3);
+}
+/* ---- three fixes on the product screen ---- */
+
+/* The announcement is one line at any width: a long line ends in an ellipsis rather than
+   wrapping, because a wrapped line breaks the number in half and reads as two messages. */
+.announcement > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 480px) {
+  .announcement {
+    font-size: var(--text-xs);
+  }
+}
+
+/* The thumbnails belong to the picture: same edge, same width, no floating. */
+.product .gallery-thumbs {
+  width: 100%;
+  justify-content: flex-start;
+  align-items: stretch;
+}
+
+.product .gallery-thumb img {
+  width: 72px;
+  height: 90px;
+}
+/* ---- the product card ----
+   The card appears eight times on a listing, so it carries more of the shop's impression than
+   any single section. The photograph is the card; the name and the price sit under it, with the
+   price set apart in its own weight so a row of cards can be read at a glance. */
+
+.product-row ul {
+  gap: var(--space-3) var(--space-2);
+}
+
+.product-row li {
+  list-style: none;
+}
+
+.card {
+  display: grid;
+  gap: 0.35rem;
+  text-decoration: none;
+  color: inherit;
+}
+
+.card-media {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.card-media img,
+.card-media-empty {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  transition: transform 240ms ease;
+}
+
+.card-media-empty {
+  background: color-mix(in srgb, var(--color-muted) 8%, var(--color-surface));
+}
+
+.card-badge {
+  position: absolute;
+  inset-block-start: 0.5rem;
+  inset-inline-start: 0.5rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: var(--color-text);
+  color: var(--color-surface);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
+.card-name {
+  font-size: var(--text-s);
+  line-height: var(--leading-snug);
+  color: var(--color-text);
+}
+
+.card-price {
+  font-size: var(--text-s);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+
+@media (hover: hover) and (min-width: 768px) {
+  .card:hover .card-media img {
+    transform: scale(1.04);
+  }
+
+  .card:hover .card-name {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+/* The card is a photograph with its name and price under it, not a boxed tile: the older rules
+   gave every list item a border and padding, which is what made the picture sit inside a frame. */
+.product-row li {
+  border: 0;
+  padding: 0;
+  background: none;
+  border-radius: 0;
+}
+
+.product-row li img,
+.card-media img {
+  width: 100%;
+  height: auto;
+}
+/* ---- the hero, and the three things on the home page ----
+   The band is the picture with the shop's line and button on it, not a text block in a box. When
+   the shop has sent no banner, the newest product's photograph stands in, cropped wide. */
+
+.hero-with-picture {
+  position: relative;
+  display: grid;
+  align-content: end;
+  gap: var(--space-2);
+  min-height: 40vh;
+  padding: var(--space-4);
+  overflow: hidden;
+  border-radius: 14px;
+}
+
+.hero-with-picture img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+}
+
+.hero-with-picture::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.08));
+  z-index: 1;
+}
+
+.hero-with-picture .hero-line,
+.hero-with-picture .hero-button {
+  position: relative;
+  z-index: 2;
+}
+
+.hero-with-picture .hero-line {
+  margin: 0;
+  padding: 0;
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.hero-with-picture .hero-button {
+  justify-self: start;
+  margin: 0;
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+@media (min-width: 900px) {
+  .hero-with-picture {
+    min-height: 46vh;
+  }
+}
+
+/* A hero with no picture holds only its own content, with no band of empty space around it. */
+.hero:not(.hero-with-picture) {
+  padding-block: var(--space-3);
+}
+
+/* The shop's name is already the header's link, so the page heading stays for structure and
+   screen readers and is not printed a second time. */
+.page-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The announcement at phone width drops a size so the whole line, threshold included, fits on
+   one line. An ellipsis here hides the number, which is the only part worth reading. */
+@media (max-width: 480px) {
+  .announcement {
+    font-size: 0.72rem;
+    padding-inline: 0.4rem;
+  }
+}
+
+/* ---- the hero, three ways ----
+   1. A shop with no picture: words only, holding their own height.
+   2. A shop with a product photograph standing in: the picture above the words on a phone, beside
+      them on a wide screen. Words never sit on a photograph that was not made for them.
+   3. A shop with its own banner: the words on the banner, over a scrim strong enough to read. */
+
+.hero:not(.hero-with-banner):not(.hero-with-fallback) {
+  padding-block: var(--space-3);
+}
+
+.hero-with-fallback {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0;
+}
+
+.hero-with-fallback img {
+  display: block;
+  width: 100%;
+  height: 40vh;
+  object-fit: cover;
+  border-radius: 14px;
+}
+
+.hero-with-fallback .hero-copy {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+.hero-with-fallback .hero-line {
+  margin: 0;
+}
+
+@media (min-width: 900px) {
+  .hero-with-fallback {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--space-6);
+  }
+
+  .hero-with-fallback img {
+    height: 46vh;
+    grid-column: 2;
+  }
+
+  .hero-with-fallback .hero-copy {
+    grid-column: 1;
+    grid-row: 1;
+    align-content: center;
+  }
+
+  .hero-with-fallback .hero-line {
+    font-size: var(--text-2xl);
+    line-height: var(--leading-tight);
+    font-weight: 700;
+  }
+}
+
+.hero-with-banner {
+  position: relative;
+  display: grid;
+  align-content: end;
+  gap: var(--space-2);
+  min-height: 40vh;
+  padding: var(--space-4);
+  overflow: hidden;
+  border-radius: 14px;
+}
+
+.hero-with-banner img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+}
+
+/* Two stops, not a flat tint: the words sit on the darkest part, and the lightest part of a
+   bright banner still carries white text. */
+.hero-with-banner::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top,
+    rgba(0, 0, 0, 0.78) 0%,
+    rgba(0, 0, 0, 0.55) 45%,
+    rgba(0, 0, 0, 0.25) 100%
+  );
+  z-index: 1;
+}
+
+.hero-with-banner .hero-copy {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+.hero-with-banner .hero-line {
+  margin: 0;
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+.hero-with-banner .hero-button {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+@media (min-width: 900px) {
+  .hero-with-banner {
+    min-height: 46vh;
+  }
+}
