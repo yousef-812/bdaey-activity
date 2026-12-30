@@ -57,8 +57,8 @@ namespace Bdaey.Api.Migrations
             ALTER TABLE page_nodes FORCE ROW LEVEL SECURITY;
 
             CREATE POLICY page_nodes_isolation ON page_nodes
-                USING (tenant_id = current_setting('app.tenant_id', true)::uuid)
-                WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid);
+                USING (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)
+                WITH CHECK (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid);
 
             GRANT SELECT, INSERT, UPDATE, DELETE ON page_nodes TO bdaey_app;
             """);
