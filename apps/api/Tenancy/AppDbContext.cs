@@ -3,6 +3,7 @@ using Bdaey.Api.Catalog;
 using Bdaey.Api.Inventory;
 using Bdaey.Api.Storefront;
 using Bdaey.Api.Identity;
+using Bdaey.Api.Pages;
 using Bdaey.Api.Platform;
 using Microsoft.EntityFrameworkCore;
 
@@ -39,6 +40,9 @@ public class AppDbContext : DbContext
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
 
     // The catalog: what the shop sells.
+    // The page builder: every page is a tree of nodes the shop's owner arranges.
+    public DbSet<PageNode> PageNodes => Set<PageNode>();
+
     public DbSet<Category> Categories => Set<Category>();
 
     public DbSet<Product> Products => Set<Product>();
@@ -1250,6 +1254,33 @@ public DbSet<ServicePrice> ServicePrices => Set<ServicePrice>();
             e.Property(a => a.Details).HasColumnName("details").HasColumnType("jsonb").IsRequired();
             e.Property(a => a.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
             e.HasIndex(a => a.CreatedAt).IsDescending().HasDatabaseName("ix_platform_audit_logs_created_at");
+        });
+
+        modelBuilder.Entity<PageNode>(e =>
+        {
+            e.ToTable("page_nodes", table =>
+            {
+                table.HasCheckConstraint("CK_page_nodes_kind", "kind in ('container', 'component')");
+                table.HasCheckConstraint("CK_page_nodes_page", "page in ('home', 'product', 'listing', 'cart')");
+                table.HasCheckConstraint("CK_page_nodes_sort", "sort >= 0");
+            });
+            e.HasKey(n => new { n.TenantId, n.Id });
+            e.Property(n => n.TenantId).HasColumnName("tenant_id");
+            e.Property(n => n.Id).HasColumnName("id").ValueGeneratedOnAdd();
+            e.Property(n => n.Page).HasColumnName("page").HasMaxLength(20).IsRequired();
+            e.Property(n => n.ParentId).HasColumnName("parent_id");
+            e.Property(n => n.Kind).HasColumnName("kind").HasMaxLength(20).IsRequired();
+            e.Property(n => n.Type).HasColumnName("type").HasMaxLength(40).IsRequired();
+            e.Property(n => n.Sort).HasColumnName("sort");
+            e.Property(n => n.Enabled).HasColumnName("enabled").HasDefaultValue(true);
+            e.Property(n => n.Settings).HasColumnName("settings").HasColumnType("jsonb").IsRequired();
+            e.Property(n => n.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.HasIndex(n => new { n.TenantId, n.Page, n.ParentId, n.Sort })
+                .HasDatabaseName("ix_page_nodes_tenant_id_page_parent_id_sort");
+            e.HasOne<PageNode>()
+                .WithMany()
+                .HasForeignKey(n => new { n.TenantId, n.ParentId })
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

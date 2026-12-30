@@ -1961,6 +1961,77 @@ namespace Bdaey.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Bdaey.Api.Pages.PageNode", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<bool>("Enabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("enabled");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Page")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("page");
+
+                    b.Property<Guid?>("ParentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parent_id");
+
+                    b.Property<string>("Settings")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("settings");
+
+                    b.Property<int>("Sort")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("type");
+
+                    b.HasKey("TenantId", "Id");
+
+                    b.HasIndex("TenantId", "ParentId");
+
+                    b.HasIndex("TenantId", "Page", "ParentId", "Sort")
+                        .HasDatabaseName("ix_page_nodes_tenant_id_page_parent_id_sort");
+
+                    b.ToTable("page_nodes", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_page_nodes_kind", "kind in ('container', 'component')");
+
+                            t.HasCheckConstraint("CK_page_nodes_page", "page in ('home', 'product', 'listing', 'cart')");
+
+                            t.HasCheckConstraint("CK_page_nodes_sort", "sort >= 0");
+                        });
+                });
+
             modelBuilder.Entity("Bdaey.Api.Platform.PlatformAdmin", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3123,6 +3194,14 @@ namespace Bdaey.Api.Migrations
                         .HasForeignKey("TenantId", "VariantId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Bdaey.Api.Pages.PageNode", b =>
+                {
+                    b.HasOne("Bdaey.Api.Pages.PageNode", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ParentId")
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("Bdaey.Api.Platform.PlatformRecoveryCode", b =>
