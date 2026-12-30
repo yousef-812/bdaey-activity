@@ -2109,3 +2109,26 @@ h1, h2, h3, button, input, select, textarea {
 .card-action-saved {
   color: var(--color-primary);
 }
+
+/* Accordion and FAQ headers are plain rows: no list markers, no dashes. */
+.accordions,
+.faq ul,
+.product-description ul,
+.accordion,
+.faq-item {
+  list-style: none;
+}
+
+.accordion-title::marker,
+.faq-question::marker,
+.accordion-title::before,
+.faq-question::before,
+.faq-answer::before,
+.accordion-body::before {
+  content: none;
+}
+
+.faq-item::before,
+.accordion::before {
+  content: none;
+}

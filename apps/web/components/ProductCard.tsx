@@ -106,15 +106,6 @@ export function ProductCard({ product }: { product: StoreProduct }) {
       {product.description ? <p className="card-line">{product.description}</p> : null}
       <span className="card-price">{formatPrice(product.price)}</span>
 
-      {product.optionValues && product.optionValues.length > 1 ? (
-        <ul className="card-swatches">
-          {product.optionValues.slice(0, 5).map((value) => (
-            <li key={value} className="card-swatch" title={value}>
-              <span>{value.slice(0, 1)}</span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
     </article>
   );
 }
