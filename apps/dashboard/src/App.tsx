@@ -491,7 +491,7 @@ export default function App() {
         >
           <div
             className="builder-canvas"
-            style={{ width: canvasWidth, transform: `scale(${canvasScale})`, transformOrigin: 'top center' }}
+            style={{ width: canvasWidth, zoom: canvasScale }}
           >
             {(childrenOf.get(null) ?? []).map((node) => (
               <CanvasNode
