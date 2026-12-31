@@ -31,6 +31,25 @@ type PageTree = { page: string; nodes: { id: string; parentId: string | null; ki
 
 const API = (import.meta.env.VITE_API_BASE as string | undefined) ?? '';
 
+const TYPE_LABELS: Record<string, string> = {
+  row: 'صف',
+  stack: 'عمود',
+  grid: 'شبكة',
+  hero: 'بانر',
+  banner: 'بانر',
+  text: 'نص',
+  product_card: 'بطاقة منتج',
+  category_tile: 'قسم',
+  footer_columns: 'تذييل',
+  specs: 'مواصفات',
+  accordion: 'أسئلة وأجوبة',
+  buy_block: 'بلوك الشراء',
+};
+
+function labelOf(type: string): string {
+  return TYPE_LABELS[type] ?? type;
+}
+
 const PALETTE: { type: string; label: string; kind: 'container' | 'component' }[] = [
   { type: 'row', label: 'صف', kind: 'container' },
   { type: 'stack', label: 'عمود', kind: 'container' },
@@ -125,6 +144,7 @@ export default function App() {
   const [past, setPast] = useState<Node[][]>([]);
   const [future, setFuture] = useState<Node[][]>([]);
   const [dragging, setDragging] = useState<string | null>(null);
+  const [zoom, setZoom] = useState<number | null>(null);
   const [email, setEmail] = useState('owner@acme.localhost');
   const [password, setPassword] = useState('');
   const dragTarget = useRef<string | null>(null);
@@ -360,7 +380,8 @@ export default function App() {
     [commit, nodes],
   );
 
-  const canvasWidth = breakpoint === 'desktop' ? 1100 : 390;
+  const canvasWidth = breakpoint === 'desktop' ? 1280 : 390;
+  const canvasScale = breakpoint === 'desktop' ? Math.min(1, (zoom ?? 0.55)) : Math.min(1, zoom ?? 0.8);
   const selectedNode = nodes.find((node) => node.id === selected) ?? null;
 
   if (!signedIn) {
@@ -403,6 +424,21 @@ export default function App() {
             الجوال
           </button>
         </div>
+        <div className="builder-group">
+          <button
+            type="button"
+            onClick={() => setZoom(Math.max(0.3, (zoom ?? (breakpoint === 'desktop' ? 0.55 : 0.8)) - 0.1))}
+          >
+            −
+          </button>
+          <span className="builder-zoom">{Math.round((zoom ?? (breakpoint === 'desktop' ? 0.55 : 0.8)) * 100)}%</span>
+          <button
+            type="button"
+            onClick={() => setZoom(Math.min(1, (zoom ?? (breakpoint === 'desktop' ? 0.55 : 0.8)) + 0.1))}
+          >
+            +
+          </button>
+        </div>
         <span className="builder-status">{status}</span>
         <button type="button" className="save" onClick={() => void save()}>
           حفظ
@@ -435,7 +471,7 @@ export default function App() {
                   style={{ paddingInlineStart: node.parentId ? 18 : 0 }}
                   onClick={() => setSelected(node.id)}
                 >
-                  {node.type}
+                  {labelOf(node.type)}
                 </li>
               ))}
           </ul>
@@ -453,7 +489,10 @@ export default function App() {
             }
           }}
         >
-          <div className="builder-canvas" style={{ width: canvasWidth }}>
+          <div
+            className="builder-canvas"
+            style={{ width: canvasWidth, transform: `scale(${canvasScale})`, transformOrigin: 'top center' }}
+          >
             {(childrenOf.get(null) ?? []).map((node) => (
               <CanvasNode
                 key={node.id}
@@ -478,7 +517,7 @@ export default function App() {
         <aside className="builder-settings">
           {selectedNode ? (
             <>
-              <h2>{selectedNode.type}</h2>
+              <h2>{labelOf(selectedNode.type)}</h2>
               <label>
                 <input
                   type="checkbox"
@@ -765,7 +804,7 @@ function CanvasNode({
       ) : node.type === 'product_card' ? (
         <div className="canvas-card">
           <div className="canvas-card-photo" />
-          <strong>{str(node.settings, 'product') || str(node.settings, 'category') || 'بطاقة منتج'}</strong>
+          <strong>{str(node.settings, 'product') || str(node.settings, 'category') || labelOf('product_card')}</strong>
           <span>{num(node.settings, 'count', 1)} قطعة</span>
         </div>
       ) : node.type === 'banner' || node.type === 'hero' ? (
@@ -797,8 +836,21 @@ function CanvasNode({
           <span>{str(node.settings, 'delivery')}</span>
           <span className="canvas-buy-actions">أضيفي للسلة · اشتري الآن</span>
         </div>
+      ) : node.type === 'footer_columns' ? (
+        <div className="canvas-footer">
+          {itemsOf({ items: (node.settings.columns as unknown[]) ?? [] }).map((column, index) => (
+            <div key={index}>
+              <strong>{String(column.title ?? '')}</strong>
+              <ul>
+                {(Array.isArray(column.links) ? column.links : []).map((link, linkIndex) => (
+                  <li key={linkIndex}>{String((link as Record<string, unknown>)?.label ?? '')}</li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
       ) : (
-        <div className="canvas-plain">{node.type}</div>
+        <div className="canvas-plain">{labelOf(node.type)}</div>
       )}
     </div>
   );
