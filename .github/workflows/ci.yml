@@ -40,7 +40,7 @@ jobs:
       # lockfile per app cannot describe it.
       # The lockfile is generated on the developer's Windows machine, so it carries no Linux
       # native bindings; installing from package.json gets the right ones.
-      - run: rm -f package-lock.json && npm install --include=optional --no-audit --no-fund
+      - run: rm -f package-lock.json && npm install --include=optional --no-audit --no-fund --fetch-retries=5 --fetch-timeout=60000
       - run: npm run typecheck --workspace @bdaey/${{ matrix.app }}
       - run: npm test --workspace @bdaey/${{ matrix.app }}
       - run: npm run build --workspace @bdaey/${{ matrix.app }}
