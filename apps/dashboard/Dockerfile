@@ -3,7 +3,7 @@ FROM node:26-alpine AS build
 WORKDIR /app
 COPY packages/store-ui /packages/store-ui
 COPY apps/dashboard/package.json apps/dashboard/package-lock.json ./
-RUN npm ci
+RUN npm install --no-audit --no-fund
 COPY apps/dashboard/ ./
 RUN npm run build
 
