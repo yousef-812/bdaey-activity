@@ -1,0 +1,120 @@
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+
+import { PageTree, buildTree, type PageNodeView } from './PageTree';
+import type { StoreProduct } from '@/lib/storefront';
+
+/**
+ * The renderer's contract, which is the whole reason the tree is data: a node that is switched
+ * off never reaches the DOM, a container with nothing left in it disappears rather than leaving a
+ * gap, the order the owner set is the order the customer sees, and a type this shop cannot draw
+ * yet is skipped instead of printed.
+ */
+
+function node(overrides: Partial<PageNodeView> & Pick<PageNodeView, 'id' | 'type'>): PageNodeView {
+  return {
+    parentId: null,
+    kind: 'component',
+    sort: 0,
+    enabled: true,
+    settings: '{}',
+    ...overrides,
+  };
+}
+
+const product = (slug: string, name: string): StoreProduct => ({
+  id: slug,
+  slug,
+  nameAr: name,
+  price: 100,
+  available: true,
+});
+
+// Keyed by node id, because that is how the renderer looks a card's products up.
+const products = new Map<string, StoreProduct[]>([
+  ['a', [product('a', 'المنتج أ')]],
+  ['b', [product('b', 'المنتج ب')]],
+  ['card', [product('c', 'المنتج ج')]],
+]);
+
+describe('PageTree', () => {
+  it('keeps the order the owner set, not the order the rows arrived in', () => {
+    const roots = buildTree([
+      node({ id: 'b', type: 'product_card', sort: 1, settings: '{"product":"b"}' }),
+      node({ id: 'a', type: 'product_card', sort: 0, settings: '{"product":"a"}' }),
+    ]);
+
+    const { container } = render(<PageTree roots={roots} products={products} categories={[]} />);
+    const text = container.textContent ?? '';
+
+    expect(text.indexOf('المنتج أ')).toBeGreaterThanOrEqual(0);
+    expect(text.indexOf('المنتج أ')).toBeLessThan(text.indexOf('المنتج ب'));
+  });
+
+  it('leaves a disabled node out of the DOM entirely', () => {
+    const roots = buildTree([
+      node({ id: 'a', type: 'text', sort: 0, settings: '{"text":"مرئي"}' }),
+      node({ id: 'b', type: 'text', sort: 1, enabled: false, settings: '{"text":"مخفي"}' }),
+    ]);
+
+    render(<PageTree roots={roots} products={products} categories={[]} />);
+
+    expect(screen.getByText('مرئي')).toBeTruthy();
+    expect(screen.queryByText('مخفي')).toBeNull();
+  });
+
+  it('drops a container whose children are all disabled, rather than leaving an empty frame', () => {
+    const roots = buildTree([
+      node({ id: 'box', kind: 'container', type: 'row', sort: 0, settings: '{"direction":"vertical"}' }),
+      node({ id: 'child', parentId: 'box', type: 'text', sort: 0, enabled: false, settings: '{"text":"مخفي"}' }),
+    ]);
+
+    const { container } = render(<PageTree roots={roots} products={products} categories={[]} />);
+
+    expect(container.querySelector('.page-container')).toBeNull();
+  });
+
+  it('keeps a container that still has something visible in it', () => {
+    const roots = buildTree([
+      node({ id: 'box', kind: 'container', type: 'row', sort: 0, settings: '{"direction":"vertical"}' }),
+      node({ id: 'child', parentId: 'box', type: 'text', sort: 0, settings: '{"text":"داخل الصندوق"}' }),
+    ]);
+
+    const { container } = render(<PageTree roots={roots} products={products} categories={[]} />);
+
+    expect(container.querySelector('.page-container')).toBeTruthy();
+    expect(screen.getByText('داخل الصندوق')).toBeTruthy();
+  });
+
+  it('skips a component type it does not know instead of printing its raw settings', () => {
+    const roots = buildTree([
+      node({ id: 'x', type: 'not_a_component_yet', sort: 0, settings: '{"text":"لا يجب أن يظهر"}' }),
+    ]);
+
+    const { container } = render(<PageTree roots={roots} products={products} categories={[]} />);
+
+    expect(container.textContent).not.toContain('لا يجب أن يظهر');
+    expect(container.textContent).not.toContain('not_a_component_yet');
+  });
+
+  it('renders a container as a grid when it says so, with its own columns and gap', () => {
+    const roots = buildTree([
+      node({
+        id: 'grid',
+        kind: 'container',
+        type: 'grid',
+        sort: 0,
+        settings: '{"direction":"grid","columns":3,"gap":12,"padding":8}',
+      }),
+      node({ id: 'a', parentId: 'grid', type: 'product_card', sort: 0, settings: '{"product":"a"}' }),
+    ]);
+
+    const { container } = render(<PageTree roots={roots} products={products} categories={[]} />);
+    const grid = container.querySelector('.page-container') as HTMLElement;
+
+    expect(grid.style.display).toBe('grid');
+    expect(grid.style.gridTemplateColumns).toContain('repeat(3');
+    expect(grid.style.gap).toBe('12px');
+    expect(grid.style.padding).toBe('8px');
+  });
+});

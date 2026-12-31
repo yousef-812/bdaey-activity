@@ -1,7 +1,6 @@
 import type { CSSProperties } from 'react';
 
 import { ProductCard } from '@/components/ProductCard';
-import { fetchStore } from '@/lib/api';
 import type { StoreCategory, StoreProduct } from '@/lib/storefront';
 
 /**
@@ -287,29 +286,4 @@ function Node({
       // A type the shop does not know how to draw yet is skipped rather than shown as raw JSON.
       return null;
   }
-}
-
-/** The page the builder saved for this shop, or null when nothing has been built yet. */
-export async function loadPageTree(
-  categories: StoreCategory[],
-): Promise<{ roots: PageTreeNode[]; products: Map<string, StoreProduct[]> } | null> {
-  const tree = await fetchStore<PageTreeView>('/api/store/page/home');
-  if (!tree || tree.nodes.length === 0) {
-    return null;
-  }
-
-  const roots = buildTree(tree.nodes);
-  const products = await loadProducts(
-    tree.nodes,
-    (slug) => fetchStore<StoreProduct>(`/api/store/products/${slug}`),
-    async (categoryId, limit) => {
-      const page = await fetchStore<{ items: StoreProduct[] }>(
-        `/api/store/products?category=${categoryId}&limit=${limit}`,
-      );
-      return page?.items ?? [];
-    },
-    categories,
-  );
-
-  return { roots, products };
 }
