@@ -72,7 +72,6 @@ const PALETTE: PaletteItem[] = [
   { type: 'text', label: 'نص', kind: 'component' },
   { type: 'product_card', label: 'بطاقة منتج', kind: 'component', preset: { variant: 'default' } },
   { type: 'product_card', label: 'بطاقة صغيرة', kind: 'component', preset: { variant: 'compact' } },
-  { type: 'product_card', label: 'بطاقة كبيرة', kind: 'component', preset: { variant: 'feature' } },
   { type: 'category_row', label: 'أقسام', kind: 'component' },
   { type: 'category_tile', label: 'قسم', kind: 'component' },
   { type: 'footer_columns', label: 'تذييل', kind: 'component' },
@@ -936,18 +935,34 @@ function fixtures(nodes: Node[]): Map<string, import('@bdaey/store-ui').StorePro
   return map;
 }
 
+/**
+ * The shop's categories, with real pictures. The canvas draws the categories row from these, and a
+ * tile node picks its own out of them by slug; a row with no categories would draw nothing at all,
+ * so the fixtures are the shop's actual sections rather than an empty list.
+ */
+const DEMO_CATEGORIES: import('@bdaey/store-ui').StoreCategory[] = [
+  { id: 'demo-clothing', nameAr: 'ملابس', slug: 'clothing', sort: 0, imageUrl: DEMO_PRODUCTS[0].imageUrl },
+  { id: 'demo-bags', nameAr: 'شنط', slug: 'bags', sort: 1, imageUrl: DEMO_PRODUCTS[2].imageUrl },
+  { id: 'demo-shoes', nameAr: 'أحذية', slug: 'shoes', sort: 2, imageUrl: DEMO_PRODUCTS[1].imageUrl },
+  { id: 'demo-outer', nameAr: 'جاكيتات', slug: 'outerwear', sort: 3, imageUrl: DEMO_PRODUCTS[3].imageUrl },
+];
+
 function categoryFixtures(nodes: Node[]): import('@bdaey/store-ui').StoreCategory[] {
-  return nodes
+  const named = nodes
     .filter((node) => node.type === 'category_tile' && str(node.settings, 'category'))
-    .map((node, index) => ({
-      id: node.id,
-      nameAr: str(node.settings, 'category'),
-      slug: str(node.settings, 'category'),
-      sort: node.sort,
-      // A tile with no picture is not the tile the owner is judging, so the canvas borrows a real
-      // photograph from the shop's own products.
-      imageUrl: DEMO_PRODUCTS[index % DEMO_PRODUCTS.length].imageUrl,
-    }));
+    .map((node) => str(node.settings, 'category'));
+
+  if (named.length === 0) {
+    return DEMO_CATEGORIES;
+  }
+
+  return named.map((slug, index) => ({
+    id: `tile-${slug}`,
+    nameAr: DEMO_CATEGORIES.find((category) => category.slug === slug)?.nameAr ?? slug,
+    slug,
+    sort: index,
+    imageUrl: DEMO_CATEGORIES[index % DEMO_CATEGORIES.length].imageUrl,
+  }));
 }
 
 /**
