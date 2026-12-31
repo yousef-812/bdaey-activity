@@ -1,23 +1,18 @@
-# ---- build ----
-FROM node:26-alpine AS deps
-WORKDIR /app
-COPY packages/store-ui /packages/store-ui
-COPY apps/web/package.json apps/web/package-lock.json ./
-RUN npm install --no-audit --no-fund
-
+# One install for the whole workspace, with the sources in place: the shared store package is a
+# workspace member, and the binaries npm links for each workspace only exist once its sources are
+# there. The root lockfile describes all of them.
 FROM node:26-alpine AS build
-WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
-COPY apps/web/ ./
-RUN npm run build
+WORKDIR /repo
+COPY . .
+RUN npm ci --no-audit --no-fund
+RUN npm run build --workspace @bdaey/web
 
-# ---- runtime ----
 FROM node:26-alpine AS runtime
-WORKDIR /app
+WORKDIR /repo
 ENV NODE_ENV=production
-COPY --from=build /app/.next/standalone ./
-COPY --from=build /app/.next/static ./.next/static
-COPY --from=build /app/public ./public
+COPY --from=build /repo/apps/web/.next/standalone ./
+COPY --from=build /repo/apps/web/.next/static ./apps/web/.next/static
+COPY --from=build /repo/apps/web/public ./apps/web/public
 EXPOSE 3000
 USER node
-CMD ["node", "server.js"]
+CMD ["node", "apps/web/server.js"]

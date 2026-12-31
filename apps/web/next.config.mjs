@@ -1,6 +1,10 @@
+import path from 'node:path';
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'standalone',
+  // The workspace root, so the standalone output carries the shared package with it.
+  outputFileTracingRoot: path.resolve(import.meta.dirname, '../..'),
   // The store components live in packages/store-ui so the builder canvas renders the same
   // components the shop does; they are outside this app, which Next needs to be told.
   experimental: { externalDir: true },

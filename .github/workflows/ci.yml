@@ -28,20 +28,20 @@ jobs:
       fail-fast: false
       matrix:
         app: [web, dashboard, platform]
-    defaults:
-      run:
-        working-directory: apps/${{ matrix.app }}
+
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 26
           cache: npm
-          cache-dependency-path: apps/${{ matrix.app }}/package-lock.json
+          cache-dependency-path: package-lock.json
+      # One install for the workspace: the shared store package lives outside the apps, so a
+      # lockfile per app cannot describe it.
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
+      - run: npm run typecheck --workspace @bdaey/${{ matrix.app }}
+      - run: npm test --workspace @bdaey/${{ matrix.app }}
+      - run: npm run build --workspace @bdaey/${{ matrix.app }}
 
   backup-restore:
     name: backup and restore

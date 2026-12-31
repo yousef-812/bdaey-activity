@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@bdaey/store-ui": "file:../../packages/store-ui",
+    "@bdaey/store-ui": "*",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1"
