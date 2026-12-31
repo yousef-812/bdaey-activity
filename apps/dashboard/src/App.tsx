@@ -149,6 +149,18 @@ export default function App() {
   const [future, setFuture] = useState<Node[][]>([]);
   const [dragging, setDragging] = useState<string | null>(null);
   const [zoom, setZoom] = useState<number | null>(null);
+  const [review, setReview] = useState(false);
+  const [confirmed, setConfirmed] = useState<{ at: string; snapshot: string } | null>(() => {
+    try {
+      const raw = window.localStorage.getItem('bdaey.review.v1');
+      return raw ? (JSON.parse(raw) as { at: string; snapshot: string }) : null;
+    } catch {
+      return null;
+    }
+  });
+  // The canvas is a desktop tool: below this width the editor refuses rather than squeezing the
+  // shop into a phone. Reviewing the shop on a phone is the shop's job, not the builder's.
+  const [narrow, setNarrow] = useState(false);
   const [email, setEmail] = useState('owner@acme.localhost');
   const [password, setPassword] = useState('');
   const dragTarget = useRef<string | null>(null);
@@ -168,6 +180,14 @@ export default function App() {
     setNodes(toNodes(tree));
     setStatus('محفوظ');
     setSignedIn(true);
+  }, []);
+
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 899px)');
+    const sync = () => setNarrow(media.matches);
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
   }, []);
 
   useEffect(() => {
@@ -226,6 +246,23 @@ export default function App() {
     }
     setStatus('محفوظ');
   }, [nodes]);
+
+  /**
+   * The owner designs for the computer; the phone arrangement is derived. So the last step is a
+   * look at both side by side, and a confirm that records what was looked at: if the design
+   * changes afterwards the confirmation goes stale and has to be given again.
+   */
+  const confirmReview = useCallback(() => {
+    const record = { at: new Date().toISOString(), snapshot: JSON.stringify(nodes) };
+    setConfirmed(record);
+    try {
+      window.localStorage.setItem('bdaey.review.v1', JSON.stringify(record));
+    } catch {
+      // A browser that refuses storage simply does not remember the confirmation.
+    }
+    setStatus('تم تأكيد العرض على الكمبيوتر والجوال');
+    void save();
+  }, [nodes, save]);
 
   const login = useCallback(async () => {
     const response = await fetch(`${API}/api/auth/login`, {
@@ -386,9 +423,25 @@ export default function App() {
     [commit, nodes],
   );
 
+  // A confirmation is about a particular design: once the nodes change it no longer holds.
+  const staleConfirmation = confirmed !== null && confirmed.snapshot !== JSON.stringify(nodes);
+
   const canvasWidth = breakpoint === 'desktop' ? 1280 : 390;
   const canvasScale = breakpoint === 'desktop' ? Math.min(1, (zoom ?? 0.55)) : Math.min(1, zoom ?? 0.8);
   const selectedNode = nodes.find((node) => node.id === selected) ?? null;
+
+  if (narrow) {
+    return (
+      <main className="builder-guard">
+        <h1>التصميم يحتاج شاشة كمبيوتر</h1>
+        <p>
+          لوحة التصميم تعمل على شاشة كبيرة. من التلفون تقدر تراجع المتجر كما يراه العميل، أما تعديل
+          التصميم نفسه فيحتاج جهاز كمبيوتر.
+        </p>
+        <a href="/">عرض المتجر</a>
+      </main>
+    );
+  }
 
   if (!signedIn) {
     return (
@@ -410,8 +463,31 @@ export default function App() {
     );
   }
 
+  const pageTree = (
+    <PageTree
+      roots={buildTree(wireNodes(nodes))}
+      products={fixtures(nodes)}
+      categories={categoryFixtures(nodes)}
+      wrap={(node, content) => (
+        <CanvasShell
+          key={node.id}
+          node={nodes.find((candidate) => candidate.id === node.id) ?? null}
+          selected={selected}
+          dragging={dragging}
+          onSelect={setSelected}
+          onDragStartNode={setDragging}
+          onDropNode={reparent}
+          onAdd={addNode}
+          onText={(id, value) => updateSettings(id, { text: value })}
+        >
+          {content}
+        </CanvasShell>
+      )}
+    />
+  );
+
   return (
-    <div className="builder">
+    <div className={review ? 'builder is-reviewing' : 'builder'}>
       <header className="builder-bar">
         <strong>الصفحة الرئيسية</strong>
         <div className="builder-group">
@@ -428,6 +504,9 @@ export default function App() {
           </button>
           <button type="button" className={breakpoint === 'mobile' ? 'on' : ''} onClick={() => setBreakpoint('mobile')}>
             الجوال
+          </button>
+          <button type="button" className={review ? 'on' : ''} onClick={() => setReview((open) => !open)}>
+            مراجعة
           </button>
         </div>
         <div className="builder-group">
@@ -495,33 +574,61 @@ export default function App() {
             }
           }}
         >
-          <div
-            className="builder-canvas store-ui"
-            style={{ width: canvasWidth, zoom: canvasScale }}
-            onClick={() => setSelected(null)}
-          >
-            <PageTree
-              roots={buildTree(wireNodes(nodes))}
-              products={fixtures(nodes)}
-              categories={categoryFixtures(nodes)}
-              wrap={(node, content) => (
-                <CanvasShell
-                  key={node.id}
-                  node={nodes.find((candidate) => candidate.id === node.id) ?? null}
-                  selected={selected}
-                  dragging={dragging}
-                  onSelect={setSelected}
-                  onDragStartNode={setDragging}
-                  onDropNode={reparent}
-                  onAdd={addNode}
-                  onText={(id, value) => updateSettings(id, { text: value })}
-                >
-                  {content}
-                </CanvasShell>
-              )}
-            />
-            {nodes.length === 0 ? <p className="builder-empty">اسحب عنصراً من اليمين لتبدأ.</p> : null}
-          </div>
+          {review ? (
+            <div className="builder-review">
+              <div className="builder-review-head">
+                <div>
+                  <strong>راجع الصفحة قبل الحفظ</strong>
+                  <p>
+                    هكذا ستبدو على الكمبيوتر، وهكذا على التلفون. ترتيب التلفون مشتق من تصميم
+                    الكمبيوتر، وتقدر تعدله بعد كده من وضع الجوال.
+                  </p>
+                </div>
+                <div className="builder-review-actions">
+                  <button type="button" className="save" onClick={confirmReview}>
+                    تأكيد العرض
+                  </button>
+                  <button type="button" onClick={() => setReview(false)}>
+                    عودة للتعديل
+                  </button>
+                  {confirmed ? (
+                    <span className={staleConfirmation ? 'builder-note' : 'builder-ok'}>
+                      {staleConfirmation
+                        ? 'التصميم تغيّر بعد آخر تأكيد'
+                        : `تم التأكيد ${new Date(confirmed.at).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}`}
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+              <div className="builder-review-panes">
+                <figure className="builder-review-pane">
+                  <figcaption>الكمبيوتر · 1280</figcaption>
+                  <div className="builder-frame">
+                    <div className="store-ui" style={{ width: 1280, zoom: 0.44 }}>
+                      {pageTree}
+                    </div>
+                  </div>
+                </figure>
+                <figure className="builder-review-pane">
+                  <figcaption>التلفون · 390</figcaption>
+                  <div className="builder-frame">
+                    <div className="store-ui" style={{ width: 390, zoom: 0.85 }}>
+                      {pageTree}
+                    </div>
+                  </div>
+                </figure>
+              </div>
+            </div>
+          ) : (
+            <div
+              className="builder-canvas store-ui"
+              style={{ width: canvasWidth, zoom: canvasScale }}
+              onClick={() => setSelected(null)}
+            >
+              {pageTree}
+              {nodes.length === 0 ? <p className="builder-empty">اسحب عنصراً من اليمين لتبدأ.</p> : null}
+            </div>
+          )}
         </div>
 
         <aside className="builder-settings">
