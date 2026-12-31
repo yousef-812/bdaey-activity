@@ -1505,3 +1505,87 @@
   margin: 0;
   max-width: 42rem;
 }
+
+/* ---- the palette: three heroes, one card three ways, a row of categories ----
+   Each variant is a class on the same component, so a node keeps its words and its picture when
+   the owner switches between them, and the shop has one implementation of each thing. */
+.store-ui .page-banner--fallback {
+  background: var(--color-surface);
+}
+.store-ui .page-banner--fallback .page-banner-copy {
+  padding: 2rem 1.5rem;
+}
+.store-ui .page-banner--banner {
+  position: relative;
+}
+.store-ui .page-banner--banner img {
+  height: clamp(16rem, 34vw, 26rem);
+}
+.store-ui .page-banner--banner .page-banner-copy {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  padding: 1.5rem 1.25rem;
+  color: #fff;
+  background: linear-gradient(to top, rgb(0 0 0 / 55%), transparent);
+}
+.store-ui .page-banner--banner .page-banner-copy p {
+  color: #f4f0e9;
+}
+.store-ui .page-banner--banner .hero-button {
+  background: #fff;
+  color: var(--color-primary);
+}
+
+.store-ui .page-category-row {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding-block-end: 4px;
+}
+.store-ui .page-category-row .page-category {
+  flex: 0 0 auto;
+  width: 11rem;
+}
+
+.store-ui .page-cards--compact .card-line {
+  display: none;
+}
+.store-ui .page-cards--compact .card-name {
+  font-size: 0.95rem;
+}
+
+@container store (max-width: 599px) {
+  .store-ui .page-banner--banner img {
+    height: clamp(12rem, 40vw, 18rem);
+  }
+  .store-ui .page-banner--banner .page-banner-copy {
+    position: static;
+    color: var(--color-text);
+    background: none;
+  }
+  .store-ui .page-banner--banner .page-banner-copy p {
+    color: var(--color-muted);
+  }
+  .store-ui .page-banner--banner .hero-button {
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+  }
+}
+
+@container store (min-width: 900px) {
+  .store-ui .page-category-row {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    overflow: visible;
+  }
+  .store-ui .page-category-row .page-category {
+    width: auto;
+  }
+  .store-ui .page-cards--feature {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .store-ui .page-cards--feature .card:first-child {
+    grid-column: span 2;
+  }
+}

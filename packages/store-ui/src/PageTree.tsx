@@ -247,8 +247,12 @@ function Node({
       if (!heading && !copy && !imageUrl) {
         return null;
       }
+      // Three heroes, one component: a picture with the words under it, a wide banner with the
+      // words on the picture, and words alone. The variant is a setting, so the same node can be
+      // switched without the owner losing what they wrote.
+      const variant = text(node.settings.variant, imageUrl ? 'picture' : 'fallback');
       return (
-        <section className="page-banner">
+        <section className={`page-banner page-banner--${variant}`}>
           {imageUrl ? <img src={imageUrl} alt="" /> : null}
           <div className="page-banner-copy">
             {heading ? <h2>{heading}</h2> : null}
@@ -268,10 +272,29 @@ function Node({
       if (items.length === 0) {
         return null;
       }
+      // One card component, three weights: the shelf card, a compact one for a dense row, and a
+      // feature card that gives one product the width of two on a wide screen.
+      const variant = text(node.settings.variant, 'default');
       return (
-        <div className="page-cards">
+        <div className={`page-cards page-cards--${variant}`}>
           {items.map((product) => (
             <ProductCard key={product.id} product={product} />
+          ))}
+        </div>
+      );
+    }
+
+    case 'category_row': {
+      if (categories.length === 0) {
+        return null;
+      }
+      return (
+        <div className="page-category-row">
+          {categories.map((category) => (
+            <a key={category.id} className="page-category" href={`/shop?category=${category.slug}`}>
+              {category.imageUrl ? <img src={category.imageUrl} alt="" /> : null}
+              <span>{category.nameAr}</span>
+            </a>
           ))}
         </div>
       );

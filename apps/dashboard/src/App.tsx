@@ -53,13 +53,26 @@ function labelOf(type: string): string {
   return TYPE_LABELS[type] ?? type;
 }
 
-const PALETTE: { type: string; label: string; kind: 'container' | 'component' }[] = [
+type PaletteItem = {
+  type: string;
+  label: string;
+  kind: 'container' | 'component';
+  /** The settings the node starts with, so a variant is a palette entry rather than a menu. */
+  preset?: Record<string, unknown>;
+};
+
+const PALETTE: PaletteItem[] = [
   { type: 'row', label: 'صف', kind: 'container' },
   { type: 'stack', label: 'عمود', kind: 'container' },
   { type: 'grid', label: 'شبكة', kind: 'container' },
-  { type: 'hero', label: 'بانر', kind: 'component' },
+  { type: 'hero', label: 'بانر بصورة', kind: 'component', preset: { variant: 'picture' } },
+  { type: 'hero', label: 'بانر عريض', kind: 'component', preset: { variant: 'banner' } },
+  { type: 'hero', label: 'بانر نصي', kind: 'component', preset: { variant: 'fallback' } },
   { type: 'text', label: 'نص', kind: 'component' },
-  { type: 'product_card', label: 'بطاقة منتج', kind: 'component' },
+  { type: 'product_card', label: 'بطاقة منتج', kind: 'component', preset: { variant: 'default' } },
+  { type: 'product_card', label: 'بطاقة صغيرة', kind: 'component', preset: { variant: 'compact' } },
+  { type: 'product_card', label: 'بطاقة كبيرة', kind: 'component', preset: { variant: 'feature' } },
+  { type: 'category_row', label: 'أقسام', kind: 'component' },
   { type: 'category_tile', label: 'قسم', kind: 'component' },
   { type: 'footer_columns', label: 'تذييل', kind: 'component' },
   { type: 'specs', label: 'مواصفات', kind: 'component' },
@@ -293,7 +306,12 @@ export default function App() {
   }, [nodes]);
 
   const addNode = useCallback(
-    (type: string, kind: 'container' | 'component', parentId: string | null) => {
+    (
+      type: string,
+      kind: 'container' | 'component',
+      parentId: string | null,
+      preset?: Record<string, unknown>,
+    ) => {
       const siblings = childrenOf.get(parentId) ?? [];
       const node: Node = {
         id: newId(),
@@ -302,8 +320,8 @@ export default function App() {
         type,
         sort: siblings.length,
         enabled: true,
-        settings:
-          kind === 'container'
+        settings: {
+          ...(kind === 'container'
             ? { direction: type === 'stack' ? 'vertical' : 'horizontal', gap: 16, padding: 0, columns: type === 'grid' ? 3 : 0 }
             : type === 'text'
               ? { text: 'نص جديد', size: 'body' }
@@ -317,7 +335,9 @@ export default function App() {
                       ? { product: 'white-cotton-shirt', delivery: 'التوصيل خلال ثلاثة أيام' }
                       : type === 'sticky_buy'
                         ? { product: 'white-cotton-shirt', label: 'أضيفي للسلة' }
-                        : {},
+                        : {}),
+          ...(preset ?? {}),
+        },
       };
       commit([...nodes, node]);
       setSelected(node.id);
@@ -539,7 +559,14 @@ export default function App() {
               type="button"
               draggable
               onDragStart={(event) => event.dataTransfer.setData('text/palette', `${item.type}|${item.kind}`)}
-              onClick={() => addNode(item.type, item.kind, selectedNode?.kind === 'container' ? selectedNode.id : null)}
+              onClick={() =>
+                addNode(
+                  item.type,
+                  item.kind,
+                  selectedNode?.kind === 'container' ? selectedNode.id : null,
+                  item.preset,
+                )
+              }
             >
               {item.label}
             </button>
