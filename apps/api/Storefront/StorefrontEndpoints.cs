@@ -48,6 +48,7 @@ public static class StorefrontEndpoints
         store.MapGet("/products", ListProductsAsync).AllowAnonymous();
         store.MapGet("/products/{slug}", GetProductAsync).AllowAnonymous();
         store.MapGet("/zones", ListZonesAsync).AllowAnonymous();
+        store.MapGet("/page/{page}", Bdaey.Api.Pages.PageEndpoints.GetAsync).AllowAnonymous();
 
         store.MapPost("/cart/quote", QuoteAsync)
             .AllowAnonymous()

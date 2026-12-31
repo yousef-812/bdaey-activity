@@ -1,0 +1,315 @@
+import type { CSSProperties } from 'react';
+
+import { ProductCard } from '@/components/ProductCard';
+import { fetchStore } from '@/lib/api';
+import type { StoreCategory, StoreProduct } from '@/lib/storefront';
+
+/**
+ * The shop's page, rendered from the tree the builder saved.
+ *
+ * A node is either a container that holds other nodes or a component that draws something. The
+ * renderer knows the component types and nothing else: a node that is switched off is skipped, a
+ * container with nothing left in it is skipped too, so neither ever reaches the DOM. That is the
+ * whole contract, and it is why the same tree can be drawn by the editor and by the shop.
+ */
+
+export type PageNodeView = {
+  id: string;
+  parentId: string | null;
+  kind: string;
+  type: string;
+  sort: number;
+  enabled: boolean;
+  settings: string;
+};
+
+export type PageTreeView = {
+  page: string;
+  nodes: PageNodeView[];
+};
+
+export type PageTreeNode = Omit<PageNodeView, 'settings'> & {
+  settings: Record<string, unknown>;
+  children: PageTreeNode[];
+};
+
+function readSettings(node: PageNodeView): Record<string, unknown> {
+  try {
+    const parsed = JSON.parse(node.settings || '{}');
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** The flat rows the API returns, turned into the tree the renderer walks. */
+export function buildTree(nodes: PageNodeView[]): PageTreeNode[] {
+  const byId = new Map<string, PageTreeNode>();
+  for (const node of nodes) {
+    byId.set(node.id, { ...node, settings: readSettings(node), children: [] });
+  }
+
+  const roots: PageTreeNode[] = [];
+  for (const node of byId.values()) {
+    const parent = node.parentId ? byId.get(node.parentId) : undefined;
+    if (parent) {
+      parent.children.push(node);
+    } else if (!node.parentId) {
+      roots.push(node);
+    }
+  }
+
+  const sortDeep = (list: PageTreeNode[]) => {
+    list.sort((a, b) => a.sort - b.sort);
+    for (const node of list) {
+      sortDeep(node.children);
+    }
+  };
+  sortDeep(roots);
+
+  return roots;
+}
+
+function text(value: unknown, fallback = ''): string {
+  return typeof value === 'string' ? value : fallback;
+}
+
+function number(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
+function containerStyle(settings: Record<string, unknown>): CSSProperties {
+  const direction = text(settings.direction, 'vertical');
+  const gap = number(settings.gap, 16);
+  const padding = number(settings.padding, 0);
+  const columns = number(settings.columns, 0);
+
+  if (direction === 'grid' || columns > 0) {
+    return {
+      display: 'grid',
+      gridTemplateColumns: `repeat(${columns > 0 ? columns : 2}, minmax(0, 1fr))`,
+      gap,
+      padding,
+    };
+  }
+
+  return {
+    display: 'flex',
+    flexDirection: direction === 'horizontal' ? 'row' : 'column',
+    flexWrap: settings.wrap === true ? 'wrap' : 'nowrap',
+    gap,
+    padding,
+  };
+}
+
+/** Every product a card node can ask for, fetched once, so the walk itself stays synchronous. */
+export async function loadProducts(
+  nodes: PageNodeView[],
+  fetchProduct: (slug: string) => Promise<StoreProduct | null>,
+  fetchCategoryProducts: (categoryId: string, limit: number) => Promise<StoreProduct[]>,
+  categories: StoreCategory[],
+): Promise<Map<string, StoreProduct[]>> {
+  const byNode = new Map<string, StoreProduct[]>();
+
+  for (const node of nodes) {
+    if (node.type !== 'product_card') {
+      continue;
+    }
+
+    const settings = readSettings(node);
+    const slug = text(settings.product);
+    const categorySlug = text(settings.category);
+    const count = Math.max(1, Math.min(number(settings.count, 1), 12));
+
+    if (slug) {
+      const product = await fetchProduct(slug);
+      byNode.set(node.id, product ? [product] : []);
+      continue;
+    }
+
+    if (categorySlug) {
+      const category = categories.find((candidate) => candidate.slug === categorySlug);
+      byNode.set(node.id, category ? await fetchCategoryProducts(category.id, count) : []);
+    }
+  }
+
+  return byNode;
+}
+
+export function PageTree({
+  roots,
+  products,
+  categories,
+}: {
+  roots: PageTreeNode[];
+  products: Map<string, StoreProduct[]>;
+  categories: StoreCategory[];
+}) {
+  return (
+    <div className="page-tree">
+      {roots.map((node) => (
+        <Node key={node.id} node={node} products={products} categories={categories} />
+      ))}
+    </div>
+  );
+}
+
+function Node({
+  node,
+  products,
+  categories,
+}: {
+  node: PageTreeNode;
+  products: Map<string, StoreProduct[]>;
+  categories: StoreCategory[];
+}) {
+  // A node switched off is not rendered, and neither is a container that has nothing left to
+  // hold: an editor that leaves an empty frame behind should not leave a gap on the shop.
+  if (!node.enabled) {
+    return null;
+  }
+
+  if (node.kind === 'container') {
+    const children = node.children
+      .map((child) => ({ child, rendered: <Node key={child.id} node={child} products={products} categories={categories} /> }))
+      .filter(({ child }) => child.enabled);
+
+    if (children.length === 0) {
+      return null;
+    }
+
+    return (
+      <div className="page-container" style={containerStyle(node.settings)}>
+        {children.map(({ rendered }) => rendered)}
+      </div>
+    );
+  }
+
+  switch (node.type) {
+    case 'text': {
+      const value = text(node.settings.text);
+      if (!value) {
+        return null;
+      }
+      const size = text(node.settings.size, 'body');
+      return (
+        <p className={`page-text page-text-${size}`} style={{ margin: 0 }}>
+          {value}
+        </p>
+      );
+    }
+
+    case 'banner':
+    case 'hero': {
+      const heading = text(node.settings.heading) || text(node.settings.line);
+      const copy = text(node.settings.copy);
+      const imageUrl = text(node.settings.imageUrl);
+      const label = text(node.settings.buttonLabel);
+      const href = text(node.settings.buttonHref);
+      if (!heading && !copy && !imageUrl) {
+        return null;
+      }
+      return (
+        <section className="page-banner">
+          {imageUrl ? <img src={imageUrl} alt="" /> : null}
+          <div className="page-banner-copy">
+            {heading ? <h2>{heading}</h2> : null}
+            {copy ? <p>{copy}</p> : null}
+            {label && href ? (
+              <a className="hero-button" href={href}>
+                {label}
+              </a>
+            ) : null}
+          </div>
+        </section>
+      );
+    }
+
+    case 'product_card': {
+      const items = products.get(node.id) ?? [];
+      if (items.length === 0) {
+        return null;
+      }
+      return (
+        <div className="page-cards">
+          {items.map((product) => (
+            <ProductCard key={product.id} product={product} />
+          ))}
+        </div>
+      );
+    }
+
+    case 'category_tile': {
+      const slug = text(node.settings.category);
+      const category = categories.find((candidate) => candidate.slug === slug);
+      if (!category) {
+        return null;
+      }
+      return (
+        <a className="page-category" href={`/shop?category=${category.slug}`}>
+          {category.imageUrl ? <img src={category.imageUrl} alt="" /> : null}
+          <span>{category.nameAr}</span>
+        </a>
+      );
+    }
+
+    case 'footer_columns': {
+      const columns = Array.isArray(node.settings.columns) ? node.settings.columns : [];
+      if (columns.length === 0) {
+        return null;
+      }
+      return (
+        <footer className="page-footer">
+          {columns.map((column, index) => {
+            const entry = (column ?? {}) as Record<string, unknown>;
+            const links = Array.isArray(entry.links) ? entry.links : [];
+            return (
+              <div key={index}>
+                <h3>{text(entry.title)}</h3>
+                <ul>
+                  {links.map((link, linkIndex) => {
+                    const item = (link ?? {}) as Record<string, unknown>;
+                    return (
+                      <li key={linkIndex}>
+                        <a href={text(item.href, '#')}>{text(item.label)}</a>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            );
+          })}
+        </footer>
+      );
+    }
+
+    default:
+      // A type the shop does not know how to draw yet is skipped rather than shown as raw JSON.
+      return null;
+  }
+}
+
+/** The page the builder saved for this shop, or null when nothing has been built yet. */
+export async function loadPageTree(
+  categories: StoreCategory[],
+): Promise<{ roots: PageTreeNode[]; products: Map<string, StoreProduct[]> } | null> {
+  const tree = await fetchStore<PageTreeView>('/api/store/page/home');
+  if (!tree || tree.nodes.length === 0) {
+    return null;
+  }
+
+  const roots = buildTree(tree.nodes);
+  const products = await loadProducts(
+    tree.nodes,
+    (slug) => fetchStore<StoreProduct>(`/api/store/products/${slug}`),
+    async (categoryId, limit) => {
+      const page = await fetchStore<{ items: StoreProduct[] }>(
+        `/api/store/products?category=${categoryId}&limit=${limit}`,
+      );
+      return page?.items ?? [];
+    },
+    categories,
+  );
+
+  return { roots, products };
+}
