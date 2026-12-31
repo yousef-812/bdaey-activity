@@ -1,7 +1,7 @@
-FROM node:26-alpine AS build
+﻿FROM node:26-alpine AS build
 WORKDIR /repo
 COPY . .
-RUN npm ci --no-audit --no-fund
+RUN rm -f package-lock.json && npm install --include=optional --no-audit --no-fund
 RUN npm run build --workspace @bdaey/dashboard
 
 FROM nginx:alpine AS runtime

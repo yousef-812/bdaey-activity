@@ -1,10 +1,10 @@
-# One install for the whole workspace, with the sources in place: the shared store package is a
+﻿# One install for the whole workspace, with the sources in place: the shared store package is a
 # workspace member, and the binaries npm links for each workspace only exist once its sources are
 # there. The root lockfile describes all of them.
 FROM node:26-alpine AS build
 WORKDIR /repo
 COPY . .
-RUN npm ci --no-audit --no-fund
+RUN rm -f package-lock.json && npm install --include=optional --no-audit --no-fund
 RUN npm run build --workspace @bdaey/web
 
 FROM node:26-alpine AS runtime

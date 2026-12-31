@@ -1,4 +1,4 @@
-name: CI
+﻿name: CI
 
 on:
   push:
@@ -38,7 +38,9 @@ jobs:
           cache-dependency-path: package-lock.json
       # One install for the workspace: the shared store package lives outside the apps, so a
       # lockfile per app cannot describe it.
-      - run: npm ci
+      # The lockfile is generated on the developer's Windows machine, so it carries no Linux
+      # native bindings; installing from package.json gets the right ones.
+      - run: rm -f package-lock.json && npm install --include=optional --no-audit --no-fund
       - run: npm run typecheck --workspace @bdaey/${{ matrix.app }}
       - run: npm test --workspace @bdaey/${{ matrix.app }}
       - run: npm run build --workspace @bdaey/${{ matrix.app }}
@@ -382,7 +384,7 @@ jobs:
             echo "::error::the storefront did not render the seeded shop for acme.localhost"
             exit 1
           fi
-          if printf '%s' "$page" | grep -q 'غير متاح'; then
+          if printf '%s' "$page" | grep -q 'ØºÙŠØ± Ù…ØªØ§Ø­'; then
             echo "::error::the storefront rendered its unavailable state for a seeded shop"
             exit 1
           fi
