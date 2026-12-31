@@ -1435,3 +1435,35 @@
   font: inherit;
   cursor: pointer;
 }
+/* ---- container layout, phone first ----
+   A container carries the owner's desktop values and, when it has them, its phone values. Where
+   the phone has none, the grid collapses to one column (two for a four-up row) and a row stacks:
+   the desktop arrangement is never squeezed into a phone. The counts arrive as custom properties
+   from the renderer, so an owner's own phone values win without any rule here knowing about them. */
+.store-ui .page-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--page-cols-phone, 1), minmax(0, 1fr));
+  gap: var(--page-gap, 16px);
+  padding: var(--page-padding, 0);
+}
+.store-ui .page-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--page-gap, 16px);
+  padding: var(--page-padding, 0);
+}
+.store-ui .page-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--page-gap, 16px);
+  padding: var(--page-padding, 0);
+}
+@media (min-width: 600px) {
+  .store-ui .page-grid {
+    grid-template-columns: repeat(var(--page-cols, 2), minmax(0, 1fr));
+  }
+  .store-ui .page-row {
+    flex-direction: row;
+    flex-wrap: var(--page-wrap, nowrap);
+  }
+}

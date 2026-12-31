@@ -81,27 +81,47 @@ function number(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 }
 
-function containerStyle(settings: Record<string, unknown>): CSSProperties {
-  const direction = text(settings.direction, 'vertical');
-  const gap = number(settings.gap, 16);
-  const padding = number(settings.padding, 0);
-  const columns = number(settings.columns, 0);
+/**
+ * A container's layout, at both widths.
+ *
+ * Layout is written per breakpoint - `settings.layout.desktop` and `settings.layout.mobile` - and
+ * content is not, so one node is laid out twice: phone first, then the wider screen. What the
+ * owner has not set for the phone collapses: a grid of N becomes one column, two for a four-up
+ * row, and a row stacks. An unset phone layout must never render the desktop arrangement squeezed
+ * into 390px, and an owner's own phone values still win over that default.
+ */
+function containerLayout(settings: Record<string, unknown>): { className: string; style: CSSProperties } {
+  const layout = (settings.layout ?? {}) as Record<string, Record<string, unknown>>;
+  const desktopLayout = layout.desktop ?? {};
+  const mobileLayout = layout.mobile ?? {};
 
-  if (direction === 'grid' || columns > 0) {
+  const gap = number(desktopLayout.gap, number(settings.gap, 16));
+  const padding = number(desktopLayout.padding, number(settings.padding, 0));
+  const desktopDirection = text(desktopLayout.direction, text(settings.direction, 'vertical'));
+  const mobileDirection = text(mobileLayout.direction, desktopDirection);
+  const desktopColumns = number(desktopLayout.columns, number(settings.columns, 0));
+  // Only a value the owner set for the phone counts as one; anything else is the default below,
+  // never the desktop count inherited through the base settings.
+  const mobileColumns = number(mobileLayout.columns, 0);
+
+  const vars: Record<string, string> = {
+    '--page-gap': `${gap}px`,
+    '--page-padding': `${padding}px`,
+  };
+
+  if (desktopDirection === 'grid' || mobileDirection === 'grid' || desktopColumns > 0 || mobileColumns > 0) {
+    const wide = desktopColumns > 0 ? desktopColumns : 2;
+    const phone = mobileColumns > 0 ? mobileColumns : wide >= 4 ? 2 : 1;
     return {
-      display: 'grid',
-      gridTemplateColumns: `repeat(${columns > 0 ? columns : 2}, minmax(0, 1fr))`,
-      gap,
-      padding,
+      className: 'page-container page-grid',
+      style: { ...vars, '--page-cols': String(wide), '--page-cols-phone': String(phone) } as CSSProperties,
     };
   }
 
+  const wrap = settings.wrap === true || desktopLayout.wrap === true ? 'wrap' : 'nowrap';
   return {
-    display: 'flex',
-    flexDirection: direction === 'horizontal' ? 'row' : 'column',
-    flexWrap: settings.wrap === true ? 'wrap' : 'nowrap',
-    gap,
-    padding,
+    className: `page-container ${desktopDirection === 'horizontal' ? 'page-row' : 'page-col'}`,
+    style: { ...vars, '--page-wrap': wrap } as CSSProperties,
   };
 }
 
@@ -188,8 +208,9 @@ function Node({
       return null;
     }
 
+    const layout = containerLayout(node.settings);
     const container = (
-      <div className="page-container" style={containerStyle(node.settings)}>
+      <div className={layout.className} style={layout.style}>
         {children.map(({ rendered }) => rendered)}
       </div>
     );

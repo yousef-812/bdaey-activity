@@ -528,6 +528,10 @@ export default function App() {
           {selectedNode ? (
             <>
               <h2>{labelOf(selectedNode.type)}</h2>
+              {(selectedNode.type === 'banner' || selectedNode.type === 'hero') &&
+              !str(selectedNode.settings, 'imageUrl') ? (
+                <p className="builder-note">الصورة هنا صورة معاينة: الصفحة نفسها بلا صورة بعد.</p>
+              ) : null}
               <label>
                 <input
                   type="checkbox"
@@ -690,6 +694,22 @@ export default function App() {
 }
 
 /** The tree the package renders, in the shape it expects: settings as JSON text. */
+/**
+ * The page's own hero has no picture yet, and a hero without one falls back to words on a band of
+ * colour - the variant the owner is not choosing between. The canvas shows the picture variant with
+ * a real image from this shop's own media, and the settings panel says the picture is a preview
+ * rather than letting the canvas imply the page already has one.
+ */
+const PREVIEW_HERO_IMAGE =
+  '/images/t/11111111-1111-1111-1111-111111111111/6a5951a0-2da1-4672-a73d-ad1d877f978a/657665b7-5cfe-4f87-9f7b-b1aac263e0c8.jpg';
+
+function previewSettings(node: Node): Record<string, unknown> {
+  if ((node.type === 'banner' || node.type === 'hero') && !str(node.settings, 'imageUrl')) {
+    return { ...node.settings, imageUrl: PREVIEW_HERO_IMAGE };
+  }
+  return node.settings;
+}
+
 function wireNodes(nodes: Node[]): PageNodeView[] {
   return nodes.map((node) => ({
     id: node.id,
@@ -698,7 +718,7 @@ function wireNodes(nodes: Node[]): PageNodeView[] {
     type: node.type,
     sort: node.sort,
     enabled: node.enabled,
-    settings: JSON.stringify(node.settings),
+    settings: JSON.stringify(previewSettings(node)),
   }));
 }
 
