@@ -10,7 +10,8 @@ import {
   TrustStrip,
 } from '@/components/StoreSections';
 import type { StoreCategory, StoreHome } from '@/lib/storefront';
-import { PageTree, loadPageTree } from '@/components/PageTree';
+import { PageTree } from '@/components/PageTree';
+import { loadPageTree } from '@/components/PageTreeData';
 
 export const dynamic = 'force-dynamic';
 
