@@ -370,3 +370,24 @@
   margin: 4px 0 0;
   color: #7a6d5f;
 }
+
+.canvas-sticky {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: #241d17;
+  color: #fff;
+  font-size: 13px;
+}
+
+.canvas-footer strong {
+  display: block;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+
+.canvas-footer li {
+  padding: 2px 0;
+}

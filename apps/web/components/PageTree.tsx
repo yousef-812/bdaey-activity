@@ -324,6 +324,23 @@ function Node({
       );
     }
 
+    case 'sticky_buy': {
+      // The phone's buy bar: price and the action, pinned to the bottom of the product page.
+      const items = products.get(node.id) ?? [];
+      const product = items[0];
+      if (!product) {
+        return null;
+      }
+      return (
+        <div className="page-sticky-buy">
+          <span className="page-sticky-price">{formatPrice(product.price)}</span>
+          <button type="button" className="page-sticky-action">
+            {text(node.settings.label, 'أضيفي للسلة')}
+          </button>
+        </div>
+      );
+    }
+
     case 'buy_block': {
       // The buy block is the product page's decision point: price, delivery promise, the variant
       // chips, a quantity, and the two actions the reference shop puts side by side.

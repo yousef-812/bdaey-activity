@@ -44,6 +44,7 @@ const TYPE_LABELS: Record<string, string> = {
   specs: 'مواصفات',
   accordion: 'أسئلة وأجوبة',
   buy_block: 'بلوك الشراء',
+  sticky_buy: 'شريط الشراء السفلي',
 };
 
 function labelOf(type: string): string {
@@ -62,6 +63,7 @@ const PALETTE: { type: string; label: string; kind: 'container' | 'component' }[
   { type: 'specs', label: 'مواصفات', kind: 'component' },
   { type: 'accordion', label: 'أسئلة وأجوبة', kind: 'component' },
   { type: 'buy_block', label: 'بلوك الشراء', kind: 'component' },
+  { type: 'sticky_buy', label: 'شريط الشراء السفلي', kind: 'component' },
 ];
 
 function newId(): string {
@@ -274,7 +276,9 @@ export default function App() {
                     ? { items: [{ title: 'الشحن', body: 'التوصيل خلال ثلاثة أيام' }] }
                     : type === 'buy_block'
                       ? { product: 'white-cotton-shirt', delivery: 'التوصيل خلال ثلاثة أيام' }
-                      : {},
+                      : type === 'sticky_buy'
+                        ? { product: 'white-cotton-shirt', label: 'أضيفي للسلة' }
+                        : {},
       };
       commit([...nodes, node]);
       setSelected(node.id);
@@ -835,6 +839,11 @@ function CanvasNode({
           <strong>{str(node.settings, 'product') || 'منتج'}</strong>
           <span>{str(node.settings, 'delivery')}</span>
           <span className="canvas-buy-actions">أضيفي للسلة · اشتري الآن</span>
+        </div>
+      ) : node.type === 'sticky_buy' ? (
+        <div className="canvas-sticky">
+          <strong>{str(node.settings, 'product') || 'منتج'}</strong>
+          <span>{str(node.settings, 'label') || 'أضيفي للسلة'}</span>
         </div>
       ) : node.type === 'footer_columns' ? (
         <div className="canvas-footer">

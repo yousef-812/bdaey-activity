@@ -201,4 +201,19 @@ describe('PageTree', () => {
 
     expect(container.querySelector('.page-buy')).toBeNull();
   });
+
+  it('draws the phone buy bar with the price and the action, and nothing without a product', () => {
+    const withOptions = new Map<string, StoreProduct[]>([['sticky', [product('a', 'المنتج أ')]]]);
+    const roots = buildTree([
+      node({ id: 'sticky', type: 'sticky_buy', sort: 0, settings: '{"product":"a","label":"أضيفي للسلة"}' }),
+    ]);
+
+    const { container } = render(<PageTree roots={roots} products={withOptions} categories={[]} />);
+
+    expect(container.querySelector('.page-sticky-buy')).toBeTruthy();
+    expect(screen.getByText('أضيفي للسلة')).toBeTruthy();
+
+    const empty = render(<PageTree roots={roots} products={new Map()} categories={[]} />);
+    expect(empty.container.querySelector('.page-sticky-buy')).toBeNull();
+  });
 });
