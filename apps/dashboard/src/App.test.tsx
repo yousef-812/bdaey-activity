@@ -74,8 +74,9 @@ describe('the builder', () => {
 
     render(<App />);
 
-    await waitFor(() => expect(screen.getAllByText('product_card')).toHaveLength(2));
-    expect(screen.getAllByText('row').length).toBeGreaterThan(0);
+    // The layers list and the settings header show the same Arabic names the palette uses.
+    await waitFor(() => expect(screen.getAllByText('بطاقة منتج').length).toBeGreaterThanOrEqual(2));
+    expect(screen.getAllByText('صف').length).toBeGreaterThan(0);
   });
 
   it('saves the tree back as a list of nodes', async () => {

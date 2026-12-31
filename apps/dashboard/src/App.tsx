@@ -31,6 +31,26 @@ type PageTree = { page: string; nodes: { id: string; parentId: string | null; ki
 
 const API = (import.meta.env.VITE_API_BASE as string | undefined) ?? '';
 
+const TYPE_LABELS: Record<string, string> = {
+  row: 'صف',
+  stack: 'عمود',
+  grid: 'شبكة',
+  hero: 'بانر',
+  banner: 'بانر',
+  text: 'نص',
+  product_card: 'بطاقة منتج',
+  category_tile: 'قسم',
+  footer_columns: 'تذييل',
+  specs: 'مواصفات',
+  accordion: 'أسئلة وأجوبة',
+  buy_block: 'بلوك الشراء',
+  sticky_buy: 'شريط الشراء السفلي',
+};
+
+function labelOf(type: string): string {
+  return TYPE_LABELS[type] ?? type;
+}
+
 const PALETTE: { type: string; label: string; kind: 'container' | 'component' }[] = [
   { type: 'row', label: 'صف', kind: 'container' },
   { type: 'stack', label: 'عمود', kind: 'container' },
@@ -40,6 +60,10 @@ const PALETTE: { type: string; label: string; kind: 'container' | 'component' }[
   { type: 'product_card', label: 'بطاقة منتج', kind: 'component' },
   { type: 'category_tile', label: 'قسم', kind: 'component' },
   { type: 'footer_columns', label: 'تذييل', kind: 'component' },
+  { type: 'specs', label: 'مواصفات', kind: 'component' },
+  { type: 'accordion', label: 'أسئلة وأجوبة', kind: 'component' },
+  { type: 'buy_block', label: 'بلوك الشراء', kind: 'component' },
+  { type: 'sticky_buy', label: 'شريط الشراء السفلي', kind: 'component' },
 ];
 
 function newId(): string {
@@ -86,6 +110,14 @@ function toWire(nodes: Node[]) {
   }));
 }
 
+function itemsOf(settings: Record<string, unknown>): Record<string, unknown>[] {
+  const items = settings.items;
+  if (!Array.isArray(items)) {
+    return [];
+  }
+  return items.map((item) => (item && typeof item === 'object' ? (item as Record<string, unknown>) : {}));
+}
+
 function str(settings: Record<string, unknown>, key: string, fallback = ''): string {
   const value = settings[key];
   return typeof value === 'string' ? value : fallback;
@@ -114,6 +146,7 @@ export default function App() {
   const [past, setPast] = useState<Node[][]>([]);
   const [future, setFuture] = useState<Node[][]>([]);
   const [dragging, setDragging] = useState<string | null>(null);
+  const [zoom, setZoom] = useState<number | null>(null);
   const [email, setEmail] = useState('owner@acme.localhost');
   const [password, setPassword] = useState('');
   const dragTarget = useRef<string | null>(null);
@@ -237,7 +270,15 @@ export default function App() {
               ? { text: 'نص جديد', size: 'body' }
               : type === 'product_card'
                 ? { product: 'white-cotton-shirt', count: 1 }
-                : {},
+                : type === 'specs'
+                  ? { items: [{ label: 'الخامة', value: 'قطن' }] }
+                  : type === 'accordion'
+                    ? { items: [{ title: 'الشحن', body: 'التوصيل خلال ثلاثة أيام' }] }
+                    : type === 'buy_block'
+                      ? { product: 'white-cotton-shirt', delivery: 'التوصيل خلال ثلاثة أيام' }
+                      : type === 'sticky_buy'
+                        ? { product: 'white-cotton-shirt', label: 'أضيفي للسلة' }
+                        : {},
       };
       commit([...nodes, node]);
       setSelected(node.id);
@@ -343,7 +384,8 @@ export default function App() {
     [commit, nodes],
   );
 
-  const canvasWidth = breakpoint === 'desktop' ? 1100 : 390;
+  const canvasWidth = breakpoint === 'desktop' ? 1280 : 390;
+  const canvasScale = breakpoint === 'desktop' ? Math.min(1, (zoom ?? 0.55)) : Math.min(1, zoom ?? 0.8);
   const selectedNode = nodes.find((node) => node.id === selected) ?? null;
 
   if (!signedIn) {
@@ -386,6 +428,21 @@ export default function App() {
             الجوال
           </button>
         </div>
+        <div className="builder-group">
+          <button
+            type="button"
+            onClick={() => setZoom(Math.max(0.3, (zoom ?? (breakpoint === 'desktop' ? 0.55 : 0.8)) - 0.1))}
+          >
+            −
+          </button>
+          <span className="builder-zoom">{Math.round((zoom ?? (breakpoint === 'desktop' ? 0.55 : 0.8)) * 100)}%</span>
+          <button
+            type="button"
+            onClick={() => setZoom(Math.min(1, (zoom ?? (breakpoint === 'desktop' ? 0.55 : 0.8)) + 0.1))}
+          >
+            +
+          </button>
+        </div>
         <span className="builder-status">{status}</span>
         <button type="button" className="save" onClick={() => void save()}>
           حفظ
@@ -418,7 +475,7 @@ export default function App() {
                   style={{ paddingInlineStart: node.parentId ? 18 : 0 }}
                   onClick={() => setSelected(node.id)}
                 >
-                  {node.type}
+                  {labelOf(node.type)}
                 </li>
               ))}
           </ul>
@@ -436,7 +493,10 @@ export default function App() {
             }
           }}
         >
-          <div className="builder-canvas" style={{ width: canvasWidth }}>
+          <div
+            className="builder-canvas"
+            style={{ width: canvasWidth, zoom: canvasScale }}
+          >
             {(childrenOf.get(null) ?? []).map((node) => (
               <CanvasNode
                 key={node.id}
@@ -461,7 +521,7 @@ export default function App() {
         <aside className="builder-settings">
           {selectedNode ? (
             <>
-              <h2>{selectedNode.type}</h2>
+              <h2>{labelOf(selectedNode.type)}</h2>
               <label>
                 <input
                   type="checkbox"
@@ -565,6 +625,38 @@ export default function App() {
                     <input
                       value={str(selectedNode.settings, 'buttonLabel')}
                       onChange={(event) => updateSettings(selectedNode.id, { buttonLabel: event.target.value })}
+                    />
+                  </label>
+                </>
+              ) : null}
+
+              {selectedNode.type === 'specs' || selectedNode.type === 'accordion' ? (
+                <ItemsEditor
+                  rows={itemsOf(selectedNode.settings)}
+                  keys={
+                    selectedNode.type === 'specs'
+                      ? ['label', 'value']
+                      : ['title', 'body']
+                  }
+                  labels={selectedNode.type === 'specs' ? ['الاسم', 'القيمة'] : ['العنوان', 'النص']}
+                  onChange={(rows) => updateSettings(selectedNode.id, { items: rows })}
+                />
+              ) : null}
+
+              {selectedNode.type === 'buy_block' ? (
+                <>
+                  <label>
+                    المنتج
+                    <input
+                      value={str(selectedNode.settings, 'product')}
+                      onChange={(event) => updateSettings(selectedNode.id, { product: event.target.value })}
+                    />
+                  </label>
+                  <label>
+                    سطر التوصيل
+                    <input
+                      value={str(selectedNode.settings, 'delivery')}
+                      onChange={(event) => updateSettings(selectedNode.id, { delivery: event.target.value })}
                     />
                   </label>
                 </>
@@ -716,7 +808,7 @@ function CanvasNode({
       ) : node.type === 'product_card' ? (
         <div className="canvas-card">
           <div className="canvas-card-photo" />
-          <strong>{str(node.settings, 'product') || str(node.settings, 'category') || 'بطاقة منتج'}</strong>
+          <strong>{str(node.settings, 'product') || str(node.settings, 'category') || labelOf('product_card')}</strong>
           <span>{num(node.settings, 'count', 1)} قطعة</span>
         </div>
       ) : node.type === 'banner' || node.type === 'hero' ? (
@@ -724,9 +816,99 @@ function CanvasNode({
           <strong>{str(node.settings, 'heading', 'بانر')}</strong>
           <span>{str(node.settings, 'copy')}</span>
         </div>
+      ) : node.type === 'specs' ? (
+        <dl className="canvas-specs">
+          {itemsOf(node.settings).map((row, index) => (
+            <div key={index}>
+              <dt>{String(row.label ?? '')}</dt>
+              <dd>{String(row.value ?? '')}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : node.type === 'accordion' ? (
+        <div className="canvas-accordion">
+          {itemsOf(node.settings).map((row, index) => (
+            <div key={index}>
+              <strong>{String(row.title ?? '')}</strong>
+              {index === 0 ? <span>{String(row.body ?? '')}</span> : null}
+            </div>
+          ))}
+        </div>
+      ) : node.type === 'buy_block' ? (
+        <div className="canvas-buy">
+          <strong>{str(node.settings, 'product') || 'منتج'}</strong>
+          <span>{str(node.settings, 'delivery')}</span>
+          <span className="canvas-buy-actions">أضيفي للسلة · اشتري الآن</span>
+        </div>
+      ) : node.type === 'sticky_buy' ? (
+        <div className="canvas-sticky">
+          <strong>{str(node.settings, 'product') || 'منتج'}</strong>
+          <span>{str(node.settings, 'label') || 'أضيفي للسلة'}</span>
+        </div>
+      ) : node.type === 'footer_columns' ? (
+        <div className="canvas-footer">
+          {itemsOf({ items: (node.settings.columns as unknown[]) ?? [] }).map((column, index) => (
+            <div key={index}>
+              <strong>{String(column.title ?? '')}</strong>
+              <ul>
+                {(Array.isArray(column.links) ? column.links : []).map((link, linkIndex) => (
+                  <li key={linkIndex}>{String((link as Record<string, unknown>)?.label ?? '')}</li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
       ) : (
-        <div className="canvas-plain">{node.type}</div>
+        <div className="canvas-plain">{labelOf(node.type)}</div>
       )}
+    </div>
+  );
+}
+
+/**
+ * A short list of two-field rows: a spec is a label and a value, an accordion panel is a title
+ * and its text. Rows are added and removed here rather than typed as JSON, because the owner is
+ * arranging a page, not editing a document.
+ */
+function ItemsEditor({
+  rows,
+  keys,
+  labels,
+  onChange,
+}: {
+  rows: Record<string, unknown>[];
+  keys: string[];
+  labels: string[];
+  onChange: (rows: Record<string, unknown>[]) => void;
+}) {
+  return (
+    <div className="builder-items">
+      {rows.map((row, index) => (
+        <div key={index} className="builder-item">
+          {keys.map((key, keyIndex) => (
+            <input
+              key={key}
+              value={String(row[key] ?? '')}
+              placeholder={labels[keyIndex]}
+              onChange={(event) => {
+                const next = rows.map((current, currentIndex) =>
+                  currentIndex === index ? { ...current, [key]: event.target.value } : current,
+                );
+                onChange(next);
+              }}
+            />
+          ))}
+          <button type="button" onClick={() => onChange(rows.filter((_, currentIndex) => currentIndex !== index))}>
+            حذف
+          </button>
+        </div>
+      ))}
+      <button
+        type="button"
+        onClick={() => onChange([...rows, Object.fromEntries(keys.map((key) => [key, '']))])}
+      >
+        إضافة صف
+      </button>
     </div>
   );
 }
