@@ -117,4 +117,88 @@ describe('PageTree', () => {
     expect(grid.style.gap).toBe('12px');
     expect(grid.style.padding).toBe('8px');
   });
+
+  it('renders a spec list as label and value pairs, skipping a row with neither', () => {
+    const roots = buildTree([
+      node({
+        id: 'specs',
+        type: 'specs',
+        sort: 0,
+        settings: JSON.stringify({
+          items: [
+            { label: 'الخامة', value: 'قطن' },
+            { label: '', value: '' },
+            { label: 'المقاس', value: 'M' },
+          ],
+        }),
+      }),
+    ]);
+
+    const { container } = render(<PageTree roots={roots} products={products} categories={[]} />);
+    const terms = [...container.querySelectorAll('.page-specs dt')].map((el) => el.textContent);
+
+    expect(terms).toEqual(['الخامة', 'المقاس']);
+  });
+
+  it('opens the first accordion panel and leaves the rest closed', () => {
+    const roots = buildTree([
+      node({
+        id: 'acc',
+        type: 'accordion',
+        sort: 0,
+        settings: JSON.stringify({
+          items: [
+            { title: 'الشحن', body: 'خلال ثلاثة أيام' },
+            { title: 'الاستبدال', body: 'خلال أسبوع' },
+          ],
+        }),
+      }),
+    ]);
+
+    const { container } = render(<PageTree roots={roots} products={products} categories={[]} />);
+    const panels = [...container.querySelectorAll('.page-accordion details')];
+
+    expect(panels).toHaveLength(2);
+    expect((panels[0] as HTMLDetailsElement).open).toBe(true);
+    expect((panels[1] as HTMLDetailsElement).open).toBe(false);
+  });
+
+  it('draws nothing for an accordion with no titles', () => {
+    const roots = buildTree([
+      node({ id: 'acc', type: 'accordion', sort: 0, settings: JSON.stringify({ items: [{ title: '' }] }) }),
+    ]);
+
+    const { container } = render(<PageTree roots={roots} products={products} categories={[]} />);
+
+    expect(container.querySelector('.page-accordion')).toBeNull();
+  });
+
+  it('draws the buy block from the product it points at, with the delivery line', () => {
+    const withOptions = new Map<string, StoreProduct[]>([
+      ['buy', [{ ...product('a', 'المنتج أ'), optionValues: ['S', 'M'] }]],
+    ]);
+    const roots = buildTree([
+      node({
+        id: 'buy',
+        type: 'buy_block',
+        sort: 0,
+        settings: '{"product":"a","delivery":"التوصيل خلال ٣ أيام"}',
+      }),
+    ]);
+
+    const { container } = render(<PageTree roots={roots} products={withOptions} categories={[]} />);
+
+    expect(container.querySelector('.page-buy-price')).toBeTruthy();
+    expect(screen.getByText('التوصيل خلال ٣ أيام')).toBeTruthy();
+    expect(screen.getByText('S')).toBeTruthy();
+    expect(container.querySelector('.page-buy-now')).toBeTruthy();
+  });
+
+  it('draws no buy block when its product cannot be found', () => {
+    const roots = buildTree([node({ id: 'buy', type: 'buy_block', sort: 0, settings: '{"product":"gone"}' })]);
+
+    const { container } = render(<PageTree roots={roots} products={products} categories={[]} />);
+
+    expect(container.querySelector('.page-buy')).toBeNull();
+  });
 });

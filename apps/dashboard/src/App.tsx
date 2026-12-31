@@ -40,6 +40,9 @@ const PALETTE: { type: string; label: string; kind: 'container' | 'component' }[
   { type: 'product_card', label: 'بطاقة منتج', kind: 'component' },
   { type: 'category_tile', label: 'قسم', kind: 'component' },
   { type: 'footer_columns', label: 'تذييل', kind: 'component' },
+  { type: 'specs', label: 'مواصفات', kind: 'component' },
+  { type: 'accordion', label: 'أسئلة وأجوبة', kind: 'component' },
+  { type: 'buy_block', label: 'بلوك الشراء', kind: 'component' },
 ];
 
 function newId(): string {
@@ -84,6 +87,14 @@ function toWire(nodes: Node[]) {
     enabled: node.enabled,
     settings: node.settings,
   }));
+}
+
+function itemsOf(settings: Record<string, unknown>): Record<string, unknown>[] {
+  const items = settings.items;
+  if (!Array.isArray(items)) {
+    return [];
+  }
+  return items.map((item) => (item && typeof item === 'object' ? (item as Record<string, unknown>) : {}));
 }
 
 function str(settings: Record<string, unknown>, key: string, fallback = ''): string {
@@ -237,7 +248,13 @@ export default function App() {
               ? { text: 'نص جديد', size: 'body' }
               : type === 'product_card'
                 ? { product: 'white-cotton-shirt', count: 1 }
-                : {},
+                : type === 'specs'
+                  ? { items: [{ label: 'الخامة', value: 'قطن' }] }
+                  : type === 'accordion'
+                    ? { items: [{ title: 'الشحن', body: 'التوصيل خلال ثلاثة أيام' }] }
+                    : type === 'buy_block'
+                      ? { product: 'white-cotton-shirt', delivery: 'التوصيل خلال ثلاثة أيام' }
+                      : {},
       };
       commit([...nodes, node]);
       setSelected(node.id);
@@ -570,6 +587,38 @@ export default function App() {
                 </>
               ) : null}
 
+              {selectedNode.type === 'specs' || selectedNode.type === 'accordion' ? (
+                <ItemsEditor
+                  rows={itemsOf(selectedNode.settings)}
+                  keys={
+                    selectedNode.type === 'specs'
+                      ? ['label', 'value']
+                      : ['title', 'body']
+                  }
+                  labels={selectedNode.type === 'specs' ? ['الاسم', 'القيمة'] : ['العنوان', 'النص']}
+                  onChange={(rows) => updateSettings(selectedNode.id, { items: rows })}
+                />
+              ) : null}
+
+              {selectedNode.type === 'buy_block' ? (
+                <>
+                  <label>
+                    المنتج
+                    <input
+                      value={str(selectedNode.settings, 'product')}
+                      onChange={(event) => updateSettings(selectedNode.id, { product: event.target.value })}
+                    />
+                  </label>
+                  <label>
+                    سطر التوصيل
+                    <input
+                      value={str(selectedNode.settings, 'delivery')}
+                      onChange={(event) => updateSettings(selectedNode.id, { delivery: event.target.value })}
+                    />
+                  </label>
+                </>
+              ) : null}
+
               <div className="builder-group">
                 <button type="button" onClick={() => move(selectedNode.id, -1)}>
                   أعلى
@@ -724,9 +773,81 @@ function CanvasNode({
           <strong>{str(node.settings, 'heading', 'بانر')}</strong>
           <span>{str(node.settings, 'copy')}</span>
         </div>
+      ) : node.type === 'specs' ? (
+        <dl className="canvas-specs">
+          {itemsOf(node.settings).map((row, index) => (
+            <div key={index}>
+              <dt>{String(row.label ?? '')}</dt>
+              <dd>{String(row.value ?? '')}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : node.type === 'accordion' ? (
+        <div className="canvas-accordion">
+          {itemsOf(node.settings).map((row, index) => (
+            <div key={index}>
+              <strong>{String(row.title ?? '')}</strong>
+              {index === 0 ? <span>{String(row.body ?? '')}</span> : null}
+            </div>
+          ))}
+        </div>
+      ) : node.type === 'buy_block' ? (
+        <div className="canvas-buy">
+          <strong>{str(node.settings, 'product') || 'منتج'}</strong>
+          <span>{str(node.settings, 'delivery')}</span>
+          <span className="canvas-buy-actions">أضيفي للسلة · اشتري الآن</span>
+        </div>
       ) : (
         <div className="canvas-plain">{node.type}</div>
       )}
+    </div>
+  );
+}
+
+/**
+ * A short list of two-field rows: a spec is a label and a value, an accordion panel is a title
+ * and its text. Rows are added and removed here rather than typed as JSON, because the owner is
+ * arranging a page, not editing a document.
+ */
+function ItemsEditor({
+  rows,
+  keys,
+  labels,
+  onChange,
+}: {
+  rows: Record<string, unknown>[];
+  keys: string[];
+  labels: string[];
+  onChange: (rows: Record<string, unknown>[]) => void;
+}) {
+  return (
+    <div className="builder-items">
+      {rows.map((row, index) => (
+        <div key={index} className="builder-item">
+          {keys.map((key, keyIndex) => (
+            <input
+              key={key}
+              value={String(row[key] ?? '')}
+              placeholder={labels[keyIndex]}
+              onChange={(event) => {
+                const next = rows.map((current, currentIndex) =>
+                  currentIndex === index ? { ...current, [key]: event.target.value } : current,
+                );
+                onChange(next);
+              }}
+            />
+          ))}
+          <button type="button" onClick={() => onChange(rows.filter((_, currentIndex) => currentIndex !== index))}>
+            حذف
+          </button>
+        </div>
+      ))}
+      <button
+        type="button"
+        onClick={() => onChange([...rows, Object.fromEntries(keys.map((key) => [key, '']))])}
+      >
+        إضافة صف
+      </button>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 
 import { ProductCard } from '@/components/ProductCard';
+import { formatPrice } from '@/lib/money';
 import type { StoreCategory, StoreProduct } from '@/lib/storefront';
 
 /**
@@ -279,6 +280,80 @@ function Node({
             );
           })}
         </footer>
+      );
+    }
+
+    case 'specs': {
+      // A spec list is label/value pairs, not prose: a row with neither is not a row.
+      const items = Array.isArray(node.settings.items) ? node.settings.items : [];
+      const rows = items
+        .map((item) => (item ?? {}) as Record<string, unknown>)
+        .filter((item) => text(item.label) || text(item.value));
+      if (rows.length === 0) {
+        return null;
+      }
+      return (
+        <dl className="page-specs">
+          {rows.map((item, index) => (
+            <div key={index}>
+              <dt>{text(item.label)}</dt>
+              <dd>{text(item.value)}</dd>
+            </div>
+          ))}
+        </dl>
+      );
+    }
+
+    case 'accordion': {
+      const items = Array.isArray(node.settings.items) ? node.settings.items : [];
+      const rows = items
+        .map((item) => (item ?? {}) as Record<string, unknown>)
+        .filter((item) => text(item.title));
+      if (rows.length === 0) {
+        return null;
+      }
+      return (
+        <div className="page-accordion">
+          {rows.map((item, index) => (
+            <details key={index} open={index === 0 && node.settings.firstOpen !== false}>
+              <summary>{text(item.title)}</summary>
+              {text(item.body) ? <p>{text(item.body)}</p> : null}
+            </details>
+          ))}
+        </div>
+      );
+    }
+
+    case 'buy_block': {
+      // The buy block is the product page's decision point: price, delivery promise, the variant
+      // chips, a quantity, and the two actions the reference shop puts side by side.
+      const items = products.get(node.id) ?? [];
+      const product = items[0];
+      if (!product) {
+        return null;
+      }
+      const delivery = text(node.settings.delivery);
+      const options = product.optionValues ?? [];
+      return (
+        <section className="page-buy">
+          <p className="page-buy-price">{formatPrice(product.price)}</p>
+          {delivery ? <p className="page-buy-delivery">{delivery}</p> : null}
+          {options.length > 0 ? (
+            <div className="page-buy-sizes">
+              {options.map((option) => (
+                <span key={option}>{option}</span>
+              ))}
+            </div>
+          ) : null}
+          <div className="page-buy-actions">
+            <button type="button" className="page-buy-add">
+              أضيفي للسلة
+            </button>
+            <button type="button" className="page-buy-now">
+              اشتري الآن
+            </button>
+          </div>
+        </section>
       );
     }
 
