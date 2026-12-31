@@ -20,9 +20,17 @@ export async function loadPageTree(
   }
 
   const roots = buildTree(tree.nodes);
+
+  // The single-product endpoint answers with the product page's shape (variants, images, options),
+  // not the card's: no price, no availability, no photograph. The cards and the buy block need
+  // the list shape, so the catalogue is read once and looked up by slug.
+  const catalogue =
+    (await fetchStore<{ items: StoreProduct[] }>('/api/store/products?limit=100'))?.items ?? [];
+  const bySlug = new Map(catalogue.map((product) => [product.slug, product]));
+
   const products = await loadProducts(
     tree.nodes,
-    (slug) => fetchStore<StoreProduct>(`/api/store/products/${slug}`),
+    async (slug) => bySlug.get(slug) ?? null,
     async (categoryId, limit) => {
       const page = await fetchStore<{ items: StoreProduct[] }>(
         `/api/store/products?category=${categoryId}&limit=${limit}`,
