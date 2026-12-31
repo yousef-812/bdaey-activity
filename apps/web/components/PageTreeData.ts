@@ -12,8 +12,9 @@ import { buildTree, loadProducts, type PageTreeNode, type PageTreeView } from '@
  */
 export async function loadPageTree(
   categories: StoreCategory[],
+  page = 'home',
 ): Promise<{ roots: PageTreeNode[]; products: Map<string, StoreProduct[]> } | null> {
-  const tree = await fetchStore<PageTreeView>('/api/store/page/home');
+  const tree = await fetchStore<PageTreeView>(`/api/store/page/${page}`);
   if (!tree || tree.nodes.length === 0) {
     return null;
   }

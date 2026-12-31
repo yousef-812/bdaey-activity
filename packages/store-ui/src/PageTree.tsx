@@ -135,7 +135,10 @@ export async function loadProducts(
   const byNode = new Map<string, StoreProduct[]>();
 
   for (const node of nodes) {
-    if (node.type !== 'product_card') {
+    // A card shows a shelf of products; the buy block and the phone bar show the one product they
+    // point at. Both look their product up by the node's id.
+    const single = node.type === 'buy_block' || node.type === 'sticky_buy';
+    if (node.type !== 'product_card' && !single) {
       continue;
     }
 
@@ -147,6 +150,10 @@ export async function loadProducts(
     if (slug) {
       const product = await fetchProduct(slug);
       byNode.set(node.id, product ? [product] : []);
+      continue;
+    }
+
+    if (single) {
       continue;
     }
 

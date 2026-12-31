@@ -7,6 +7,8 @@ import { ProductFaq, type FaqItem } from '@/components/ProductFaq';
 import { ProductGallery } from '@/components/ProductGallery';
 import { DeliveryLine, ProductRow, StoreFooter, StoreHeader } from '@/components/StoreSections';
 import { fetchStore } from '@/lib/api';
+import { PageTree } from '@bdaey/store-ui';
+import { loadPageTree } from '@/components/PageTreeData';
 import type { StoreCategory, StoreHome, StoreProduct, StoreProductDetail } from '@/lib/storefront';
 
 export const dynamic = 'force-dynamic';
@@ -104,6 +106,21 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
 
   const wider = neighbours.length > 0 ? neighbours : otherProducts.slice(0, 8);
   const widerTitle = neighbours.length > 0 ? 'من أقسام تانية' : 'المزيد من المتجر';
+
+  // The product page the builder saved. When it has nodes they are the page; when it is empty the
+  // shop's own template below still draws one, so a shop that never opened the builder is unchanged.
+  const built = await loadPageTree(categories ?? [], 'product');
+  if (built && built.roots.length > 0) {
+    return (
+      <>
+        {announcement?.enabled && announcement.text ? <AnnouncementStrip text={announcement.text} /> : null}
+        {profile ? <StoreHeader profile={profile} categories={categories ?? []} /> : null}
+        <main className="product">
+          <PageTree roots={built.roots} products={built.products} categories={categories ?? []} />
+        </main>
+      </>
+    );
+  }
 
   return (
     <>
