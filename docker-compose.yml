@@ -112,7 +112,9 @@ services:
 
   web:
     build:
-      context: ./apps/web
+      # From the root, so the shared store package is inside the build context.
+      context: .
+      dockerfile: apps/web/Dockerfile
     restart: unless-stopped
     environment:
       # Inside the container localhost is the web container itself, so the default
@@ -125,7 +127,9 @@ services:
 
   dashboard:
     build:
-      context: ./apps/dashboard
+      # From the root, so the shared store package is inside the build context.
+      context: .
+      dockerfile: apps/dashboard/Dockerfile
     restart: unless-stopped
     ports:
       - "127.0.0.1:${DASHBOARD_PORT:-18001}:80"
