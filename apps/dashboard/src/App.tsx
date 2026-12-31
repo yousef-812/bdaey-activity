@@ -41,6 +41,7 @@ const TYPE_LABELS: Record<string, string> = {
   banner: 'بانر',
   text: 'نص',
   product_card: 'بطاقة منتج',
+  category_row: 'أقسام',
   category_tile: 'قسم',
   footer_columns: 'تذييل',
   specs: 'مواصفات',
@@ -53,13 +54,25 @@ function labelOf(type: string): string {
   return TYPE_LABELS[type] ?? type;
 }
 
-const PALETTE: { type: string; label: string; kind: 'container' | 'component' }[] = [
+type PaletteItem = {
+  type: string;
+  label: string;
+  kind: 'container' | 'component';
+  /** The settings the node starts with, so a variant is a palette entry rather than a menu. */
+  preset?: Record<string, unknown>;
+};
+
+const PALETTE: PaletteItem[] = [
   { type: 'row', label: 'صف', kind: 'container' },
   { type: 'stack', label: 'عمود', kind: 'container' },
   { type: 'grid', label: 'شبكة', kind: 'container' },
-  { type: 'hero', label: 'بانر', kind: 'component' },
+  { type: 'hero', label: 'بانر بصورة', kind: 'component', preset: { variant: 'picture' } },
+  { type: 'hero', label: 'بانر عريض', kind: 'component', preset: { variant: 'banner' } },
+  { type: 'hero', label: 'بانر نصي', kind: 'component', preset: { variant: 'fallback' } },
   { type: 'text', label: 'نص', kind: 'component' },
-  { type: 'product_card', label: 'بطاقة منتج', kind: 'component' },
+  { type: 'product_card', label: 'بطاقة منتج', kind: 'component', preset: { variant: 'default' } },
+  { type: 'product_card', label: 'بطاقة صغيرة', kind: 'component', preset: { variant: 'compact' } },
+  { type: 'category_row', label: 'أقسام', kind: 'component' },
   { type: 'category_tile', label: 'قسم', kind: 'component' },
   { type: 'footer_columns', label: 'تذييل', kind: 'component' },
   { type: 'specs', label: 'مواصفات', kind: 'component' },
@@ -293,7 +306,12 @@ export default function App() {
   }, [nodes]);
 
   const addNode = useCallback(
-    (type: string, kind: 'container' | 'component', parentId: string | null) => {
+    (
+      type: string,
+      kind: 'container' | 'component',
+      parentId: string | null,
+      preset?: Record<string, unknown>,
+    ) => {
       const siblings = childrenOf.get(parentId) ?? [];
       const node: Node = {
         id: newId(),
@@ -302,8 +320,8 @@ export default function App() {
         type,
         sort: siblings.length,
         enabled: true,
-        settings:
-          kind === 'container'
+        settings: {
+          ...(kind === 'container'
             ? { direction: type === 'stack' ? 'vertical' : 'horizontal', gap: 16, padding: 0, columns: type === 'grid' ? 3 : 0 }
             : type === 'text'
               ? { text: 'نص جديد', size: 'body' }
@@ -317,7 +335,9 @@ export default function App() {
                       ? { product: 'white-cotton-shirt', delivery: 'التوصيل خلال ثلاثة أيام' }
                       : type === 'sticky_buy'
                         ? { product: 'white-cotton-shirt', label: 'أضيفي للسلة' }
-                        : {},
+                        : {}),
+          ...(preset ?? {}),
+        },
       };
       commit([...nodes, node]);
       setSelected(node.id);
@@ -539,7 +559,14 @@ export default function App() {
               type="button"
               draggable
               onDragStart={(event) => event.dataTransfer.setData('text/palette', `${item.type}|${item.kind}`)}
-              onClick={() => addNode(item.type, item.kind, selectedNode?.kind === 'container' ? selectedNode.id : null)}
+              onClick={() =>
+                addNode(
+                  item.type,
+                  item.kind,
+                  selectedNode?.kind === 'container' ? selectedNode.id : null,
+                  item.preset,
+                )
+              }
             >
               {item.label}
             </button>
@@ -908,15 +935,34 @@ function fixtures(nodes: Node[]): Map<string, import('@bdaey/store-ui').StorePro
   return map;
 }
 
+/**
+ * The shop's categories, with real pictures. The canvas draws the categories row from these, and a
+ * tile node picks its own out of them by slug; a row with no categories would draw nothing at all,
+ * so the fixtures are the shop's actual sections rather than an empty list.
+ */
+const DEMO_CATEGORIES: import('@bdaey/store-ui').StoreCategory[] = [
+  { id: 'demo-clothing', nameAr: 'ملابس', slug: 'clothing', sort: 0, imageUrl: DEMO_PRODUCTS[0].imageUrl },
+  { id: 'demo-bags', nameAr: 'شنط', slug: 'bags', sort: 1, imageUrl: DEMO_PRODUCTS[2].imageUrl },
+  { id: 'demo-shoes', nameAr: 'أحذية', slug: 'shoes', sort: 2, imageUrl: DEMO_PRODUCTS[1].imageUrl },
+  { id: 'demo-outer', nameAr: 'جاكيتات', slug: 'outerwear', sort: 3, imageUrl: DEMO_PRODUCTS[3].imageUrl },
+];
+
 function categoryFixtures(nodes: Node[]): import('@bdaey/store-ui').StoreCategory[] {
-  return nodes
+  const named = nodes
     .filter((node) => node.type === 'category_tile' && str(node.settings, 'category'))
-    .map((node) => ({
-      id: node.id,
-      nameAr: str(node.settings, 'category'),
-      slug: str(node.settings, 'category'),
-      sort: node.sort,
-    }));
+    .map((node) => str(node.settings, 'category'));
+
+  if (named.length === 0) {
+    return DEMO_CATEGORIES;
+  }
+
+  return named.map((slug, index) => ({
+    id: `tile-${slug}`,
+    nameAr: DEMO_CATEGORIES.find((category) => category.slug === slug)?.nameAr ?? slug,
+    slug,
+    sort: index,
+    imageUrl: DEMO_CATEGORIES[index % DEMO_CATEGORIES.length].imageUrl,
+  }));
 }
 
 /**
