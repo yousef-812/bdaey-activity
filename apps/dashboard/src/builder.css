@@ -401,6 +401,12 @@
   display: none;
 }
 
+/* The body is a three-column grid; with the two side columns gone the canvas would sit in the
+   first 220px track, so the review gets the whole row. */
+.builder.is-reviewing .builder-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .builder-review {
   /* The canvas area is a centred flex row, so the review has to claim the width rather than be
      shrunk to its content by the parent. */
