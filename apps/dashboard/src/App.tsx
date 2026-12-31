@@ -41,6 +41,7 @@ const TYPE_LABELS: Record<string, string> = {
   banner: 'بانر',
   text: 'نص',
   product_card: 'بطاقة منتج',
+  category_row: 'أقسام',
   category_tile: 'قسم',
   footer_columns: 'تذييل',
   specs: 'مواصفات',
