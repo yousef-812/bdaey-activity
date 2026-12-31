@@ -1467,3 +1467,35 @@
     flex-wrap: var(--page-wrap, nowrap);
   }
 }
+
+/* ---- the page banner ----
+   The hero a page builder draws: a picture band with the words under it. The picture is a band,
+   not the page, so it is capped and cropped rather than allowed to take the whole screen - a
+   portrait product photograph in a hero slot otherwise pushes everything else out of sight. */
+.store-ui .page-banner {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+.store-ui .page-banner img {
+  display: block;
+  width: 100%;
+  height: clamp(11rem, 26vw, 20rem);
+  object-fit: cover;
+}
+.store-ui .page-banner-copy {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+  padding: 1.5rem 1.25rem;
+}
+.store-ui .page-banner-copy h2 {
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+.store-ui .page-banner-copy p {
+  margin: 0;
+  max-width: 42rem;
+}
