@@ -402,8 +402,11 @@
 }
 
 .builder-review {
+  /* The canvas area is a centred flex row, so the review has to claim the width rather than be
+     shrunk to its content by the parent. */
+  flex: 1 0 100%;
   width: 100%;
-  max-width: 1200px;
+  max-width: 1400px;
   display: grid;
   gap: 16px;
 }
@@ -452,6 +455,7 @@
 
 .builder-review-pane {
   margin: 0;
+  flex: 0 0 auto;
 }
 
 .builder-review-pane figcaption {
@@ -461,6 +465,8 @@
 }
 
 .builder-frame {
+  /* Zoom shrinks the layout inside, so the frame takes its width from the zoomed content. */
+  width: max-content;
   background: #fff;
   box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
   overflow: hidden;
