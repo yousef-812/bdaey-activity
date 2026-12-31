@@ -1590,11 +1590,26 @@
   }
 }
 
-/* The feature card gives one product the width of two, so its photograph needs a height of its
-   own: a portrait product shot at two columns otherwise runs the height of the screen. */
-.store-ui .page-cards--feature .card-photo {
-  height: clamp(16rem, 32vw, 26rem);
-  object-fit: cover;
+/* The feature card: one product gets two columns, with the picture on one side and the words on
+   the other. Its photograph is a landscape frame rather than the card's 4:5 portrait, which at
+   two columns was the height of the screen. Below 900px it is an ordinary card. */
+@container store (min-width: 900px) {
+  .store-ui .page-cards--feature .card:first-child {
+    grid-column: span 2;
+    grid-template-columns: 1.4fr 1fr;
+    column-gap: 1.25rem;
+    align-items: end;
+  }
+  .store-ui .page-cards--feature .card:first-child .card-media {
+    grid-column: 1;
+    grid-row: 1 / span 4;
+    aspect-ratio: 16 / 10;
+  }
+  .store-ui .page-cards--feature .card:first-child .card-name,
+  .store-ui .page-cards--feature .card:first-child .card-line,
+  .store-ui .page-cards--feature .card:first-child .card-price {
+    grid-column: 2;
+  }
 }
 
 /* A tile in the row is a picture with its name under it, capped: the tile node's own styles are
