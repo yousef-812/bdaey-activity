@@ -1,10 +1,10 @@
 # ---- build ----
 FROM node:26-alpine AS build
 WORKDIR /app
+COPY packages/store-ui /packages/store-ui
 COPY apps/dashboard/package.json apps/dashboard/package-lock.json ./
 RUN npm ci
 COPY apps/dashboard/ ./
-COPY packages/store-ui /packages/store-ui
 RUN npm run build
 
 # ---- runtime ----
