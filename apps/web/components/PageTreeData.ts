@@ -1,7 +1,7 @@
 import { fetchStore } from '@/lib/api';
 import type { StoreCategory, StoreProduct } from '@/lib/storefront';
 
-import { buildTree, loadProducts, type PageTreeNode, type PageTreeView } from './PageTree';
+import { buildTree, loadProducts, type PageTreeNode, type PageTreeView } from '@bdaey/store-ui';
 
 /**
  * The page the builder saved for this shop, or null when nothing has been built yet.

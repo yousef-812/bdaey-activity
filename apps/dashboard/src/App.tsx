@@ -1,6 +1,8 @@
 import './builder.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { PageTree, buildTree, type PageNodeView } from '@bdaey/store-ui';
+
 /**
  * The page builder: a canvas over the tree the storefront renders.
  *
@@ -496,24 +498,28 @@ export default function App() {
           <div
             className="builder-canvas"
             style={{ width: canvasWidth, zoom: canvasScale }}
+            onClick={() => setSelected(null)}
           >
-            {(childrenOf.get(null) ?? []).map((node) => (
-              <CanvasNode
-                key={node.id}
-                node={node}
-                depth={0}
-                breakpoint={breakpoint}
-                selected={selected}
-                childrenOf={childrenOf}
-                onSelect={setSelected}
-                onDropNode={reparent}
-                onDragStartNode={setDragging}
-                dragging={dragging}
-                dragTarget={dragTarget}
-                onText={(id, value) => updateSettings(id, { text: value })}
-                onAdd={addNode}
-              />
-            ))}
+            <PageTree
+              roots={buildTree(wireNodes(nodes))}
+              products={fixtures(nodes)}
+              categories={categoryFixtures(nodes)}
+              wrap={(node, content) => (
+                <CanvasShell
+                  key={node.id}
+                  node={nodes.find((candidate) => candidate.id === node.id) ?? null}
+                  selected={selected}
+                  dragging={dragging}
+                  onSelect={setSelected}
+                  onDragStartNode={setDragging}
+                  onDropNode={reparent}
+                  onAdd={addNode}
+                  onText={(id, value) => updateSettings(id, { text: value })}
+                >
+                  {content}
+                </CanvasShell>
+              )}
+            />
             {nodes.length === 0 ? <p className="builder-empty">اسحب عنصراً من اليمين لتبدأ.</p> : null}
           </div>
         </div>
@@ -683,56 +689,107 @@ export default function App() {
   );
 }
 
-function CanvasNode({
-  node,
-  depth,
-  breakpoint,
-  selected,
-  childrenOf,
-  onSelect,
-  onDropNode,
-  onDragStartNode,
-  dragging,
-  dragTarget,
-  onText,
-  onAdd,
-}: {
-  node: Node;
-  depth: number;
-  breakpoint: Breakpoint;
-  selected: string | null;
-  childrenOf: Map<string | null, Node[]>;
-  onSelect: (id: string) => void;
-  onDropNode: (id: string, parentId: string | null) => void;
-  onDragStartNode: (id: string | null) => void;
-  dragging: string | null;
-  dragTarget: React.MutableRefObject<string | null>;
-  onText: (id: string, value: string) => void;
-  onAdd: (type: string, kind: 'container' | 'component', parentId: string | null) => void;
-}) {
-  const layout = layoutFor(node, breakpoint);
-  const children = childrenOf.get(node.id) ?? [];
+/** The tree the package renders, in the shape it expects: settings as JSON text. */
+function wireNodes(nodes: Node[]): PageNodeView[] {
+  return nodes.map((node) => ({
+    id: node.id,
+    parentId: node.parentId,
+    kind: node.kind,
+    type: node.type,
+    sort: node.sort,
+    enabled: node.enabled,
+    settings: JSON.stringify(node.settings),
+  }));
+}
 
-  const style: React.CSSProperties =
-    node.kind === 'container'
-      ? str(layout, 'direction', 'vertical') === 'grid'
-        ? {
-            display: 'grid',
-            gridTemplateColumns: `repeat(${num(layout, 'columns', 2) || 2}, minmax(0, 1fr))`,
-            gap: num(layout, 'gap', 16),
-            padding: num(layout, 'padding', 0),
-          }
-        : {
-            display: 'flex',
-            flexDirection: str(layout, 'direction', 'vertical') === 'horizontal' ? 'row' : 'column',
-            gap: num(layout, 'gap', 16),
-            padding: num(layout, 'padding', 0),
-            minHeight: depth === 0 ? 0 : 48,
-          }
-      : {};
+/**
+ * Placeholder products for the components that need one. The canvas draws the shop's real card,
+ * buy block and phone bar; only the data behind them is a stand-in, and the settings panel says so.
+ */
+function fixtures(nodes: Node[]): Map<string, import('@bdaey/store-ui').StoreProduct[]> {
+  const map = new Map<string, import('@bdaey/store-ui').StoreProduct[]>();
+  for (const node of nodes) {
+    if (node.type !== 'product_card' && node.type !== 'buy_block' && node.type !== 'sticky_buy') {
+      continue;
+    }
+    const name = str(node.settings, 'product') || str(node.settings, 'category') || 'منتج';
+    map.set(node.id, [
+      {
+        id: node.id,
+        slug: name,
+        nameAr: name,
+        price: num(node.settings, 'price', 450),
+        available: true,
+      },
+    ]);
+  }
+  return map;
+}
+
+function categoryFixtures(nodes: Node[]): import('@bdaey/store-ui').StoreCategory[] {
+  return nodes
+    .filter((node) => node.type === 'category_tile' && str(node.settings, 'category'))
+    .map((node) => ({
+      id: node.id,
+      nameAr: str(node.settings, 'category'),
+      slug: str(node.settings, 'category'),
+      sort: node.sort,
+    }));
+}
+
+/**
+ * The handles around a node: selection, drag and drop. This wrapper is the only thing the canvas
+ * adds to the shop's markup, and it carries no padding or width of its own, so the geometry the
+ * owner sees is the geometry the customer gets.
+ */
+function CanvasShell({
+  node,
+  selected,
+  dragging,
+  onSelect,
+  onDragStartNode,
+  onDropNode,
+  onAdd,
+  onText,
+  children,
+}: {
+  node: Node | null;
+  selected: string | null;
+  dragging: string | null;
+  onSelect: (id: string | null) => void;
+  onDragStartNode: (id: string | null) => void;
+  onDropNode: (id: string, parentId: string | null) => void;
+  onAdd: (type: string, kind: 'container' | 'component', parentId: string | null) => void;
+  onText: (id: string, value: string) => void;
+  children: React.ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+
+  // Text is edited where it sits: the shop's own paragraph becomes editable while it is selected.
+  useEffect(() => {
+    if (!node || node.type !== 'text' || !ref.current) {
+      return;
+    }
+    const paragraph = ref.current.querySelector('.page-text') as HTMLElement | null;
+    if (!paragraph) {
+      return;
+    }
+    paragraph.contentEditable = node.id === selected ? 'true' : 'false';
+    if (node.id !== selected) {
+      return;
+    }
+    const blur = () => onText(node.id, paragraph.textContent ?? '');
+    paragraph.addEventListener('blur', blur);
+    return () => paragraph.removeEventListener('blur', blur);
+  }, [node, selected, onText]);
+
+  if (!node) {
+    return <>{children}</>;
+  }
 
   return (
     <div
+      ref={ref}
       className={[
         'canvas-node',
         node.kind === 'container' ? 'is-container' : 'is-component',
@@ -742,7 +799,6 @@ function CanvasNode({
       ]
         .filter(Boolean)
         .join(' ')}
-      style={style}
       draggable
       onDragStart={(event) => {
         event.stopPropagation();
@@ -753,7 +809,6 @@ function CanvasNode({
       onDragOver={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        dragTarget.current = node.id;
       }}
       onDrop={(event) => {
         event.preventDefault();
@@ -774,93 +829,7 @@ function CanvasNode({
         onSelect(node.id);
       }}
     >
-      {node.kind === 'container' ? (
-        children.length > 0 ? (
-          children.map((child) => (
-            <CanvasNode
-              key={child.id}
-              node={child}
-              depth={depth + 1}
-              breakpoint={breakpoint}
-              selected={selected}
-              childrenOf={childrenOf}
-              onSelect={onSelect}
-              onDropNode={onDropNode}
-              onDragStartNode={onDragStartNode}
-              dragging={dragging}
-              dragTarget={dragTarget}
-              onText={onText}
-              onAdd={onAdd}
-            />
-          ))
-        ) : (
-          <span className="canvas-hint">أفلت هنا</span>
-        )
-      ) : node.type === 'text' ? (
-        <p
-          className="canvas-text"
-          contentEditable
-          suppressContentEditableWarning
-          onBlur={(event) => onText(node.id, event.currentTarget.textContent ?? '')}
-        >
-          {str(node.settings, 'text', 'نص')}
-        </p>
-      ) : node.type === 'product_card' ? (
-        <div className="canvas-card">
-          <div className="canvas-card-photo" />
-          <strong>{str(node.settings, 'product') || str(node.settings, 'category') || labelOf('product_card')}</strong>
-          <span>{num(node.settings, 'count', 1)} قطعة</span>
-        </div>
-      ) : node.type === 'banner' || node.type === 'hero' ? (
-        <div className="canvas-banner">
-          <strong>{str(node.settings, 'heading', 'بانر')}</strong>
-          <span>{str(node.settings, 'copy')}</span>
-        </div>
-      ) : node.type === 'specs' ? (
-        <dl className="canvas-specs">
-          {itemsOf(node.settings).map((row, index) => (
-            <div key={index}>
-              <dt>{String(row.label ?? '')}</dt>
-              <dd>{String(row.value ?? '')}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : node.type === 'accordion' ? (
-        <div className="canvas-accordion">
-          {itemsOf(node.settings).map((row, index) => (
-            <div key={index}>
-              <strong>{String(row.title ?? '')}</strong>
-              {index === 0 ? <span>{String(row.body ?? '')}</span> : null}
-            </div>
-          ))}
-        </div>
-      ) : node.type === 'buy_block' ? (
-        <div className="canvas-buy">
-          <strong>{str(node.settings, 'product') || 'منتج'}</strong>
-          <span>{str(node.settings, 'delivery')}</span>
-          <span className="canvas-buy-actions">أضيفي للسلة · اشتري الآن</span>
-        </div>
-      ) : node.type === 'sticky_buy' ? (
-        <div className="canvas-sticky">
-          <strong>{str(node.settings, 'product') || 'منتج'}</strong>
-          <span>{str(node.settings, 'label') || 'أضيفي للسلة'}</span>
-        </div>
-      ) : node.type === 'footer_columns' ? (
-        <div className="canvas-footer">
-          {itemsOf({ items: (node.settings.columns as unknown[]) ?? [] }).map((column, index) => (
-            <div key={index}>
-              <strong>{String(column.title ?? '')}</strong>
-              <ul>
-                {(Array.isArray(column.links) ? column.links : []).map((link, linkIndex) => (
-                  <li key={linkIndex}>{String((link as Record<string, unknown>)?.label ?? '')}</li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="canvas-plain">{labelOf(node.type)}</div>
-      )}
+      {children}
     </div>
   );
 }
@@ -903,10 +872,7 @@ function ItemsEditor({
           </button>
         </div>
       ))}
-      <button
-        type="button"
-        onClick={() => onChange([...rows, Object.fromEntries(keys.map((key) => [key, '']))])}
-      >
+      <button type="button" onClick={() => onChange([...rows, Object.fromEntries(keys.map((key) => [key, '']))])}>
         إضافة صف
       </button>
     </div>

@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { PageTree, buildTree, type PageNodeView } from './PageTree';
+import { PageTree, buildTree, type PageNodeView } from '@bdaey/store-ui';
 import type { StoreProduct } from '@/lib/storefront';
 
 /**
