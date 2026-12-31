@@ -1440,15 +1440,22 @@
    the phone has none, the grid collapses to one column (two for a four-up row) and a row stacks:
    the desktop arrangement is never squeezed into a phone. The counts arrive as custom properties
    from the renderer, so an owner's own phone values win without any rule here knowing about them. */
+/* The shop's own width is the container, not the window: inside the builder the shop is a 390px
+   frame in a 1320px browser, so a viewport media query would call it a desktop every time. */
+.store-ui {
+  container-type: inline-size;
+  container-name: store;
+}
 .store-ui .page-grid {
   display: grid;
-  grid-template-columns: repeat(var(--page-cols-phone, 1), minmax(0, 1fr));
+  grid-template-columns: repeat(var(--page-cols, 2), minmax(0, 1fr));
   gap: var(--page-gap, 16px);
   padding: var(--page-padding, 0);
 }
 .store-ui .page-row {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  flex-wrap: var(--page-wrap, nowrap);
   gap: var(--page-gap, 16px);
   padding: var(--page-padding, 0);
 }
@@ -1458,13 +1465,12 @@
   gap: var(--page-gap, 16px);
   padding: var(--page-padding, 0);
 }
-@media (min-width: 600px) {
+@container store (max-width: 599px) {
   .store-ui .page-grid {
-    grid-template-columns: repeat(var(--page-cols, 2), minmax(0, 1fr));
+    grid-template-columns: repeat(var(--page-cols-phone, 1), minmax(0, 1fr));
   }
   .store-ui .page-row {
-    flex-direction: row;
-    flex-wrap: var(--page-wrap, nowrap);
+    flex-direction: column;
   }
 }
 

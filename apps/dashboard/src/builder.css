@@ -391,3 +391,107 @@
 .canvas-footer li {
   padding: 2px 0;
 }
+
+/* ---- the review step ----
+   The owner designs for the computer and the phone arrangement is derived, so the last step is a
+   look at both at once. Two frames, each the real shop at its own width, scaled to fit; a confirm
+   that records what was looked at, and which goes stale the moment the design changes. */
+.builder.is-reviewing .builder-palette,
+.builder.is-reviewing .builder-settings {
+  display: none;
+}
+
+.builder-review {
+  width: 100%;
+  max-width: 1200px;
+  display: grid;
+  gap: 16px;
+}
+
+.builder-review-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background: #fff;
+  border: 1px solid #e2dccf;
+  border-radius: 10px;
+}
+
+.builder-review-head strong {
+  font-size: 15px;
+}
+
+.builder-review-head p {
+  margin: 6px 0 0;
+  max-width: 52rem;
+  font-size: 13px;
+  color: #6d6255;
+  line-height: 1.7;
+}
+
+.builder-review-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.builder-review-actions .builder-ok {
+  color: #1f6f4a;
+  font-size: 12px;
+}
+
+.builder-review-panes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  align-items: flex-start;
+}
+
+.builder-review-pane {
+  margin: 0;
+}
+
+.builder-review-pane figcaption {
+  font-size: 12px;
+  color: #6d6255;
+  margin-bottom: 6px;
+}
+
+.builder-frame {
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
+  overflow: hidden;
+}
+
+.builder-guard {
+  max-width: 32rem;
+  margin: 4rem auto;
+  padding: 0 1.25rem;
+  font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
+  line-height: 1.8;
+  color: #2a2a2a;
+}
+
+.builder-guard h1 {
+  font-size: 1.3rem;
+  margin: 0 0 0.75rem;
+}
+
+.builder-guard p {
+  margin: 0;
+  color: #5c5c5c;
+}
+
+.builder-guard a {
+  display: inline-block;
+  margin-top: 1.25rem;
+  padding: 0.6rem 1.1rem;
+  background: #1f6f4a;
+  color: #fff;
+  border-radius: 8px;
+  text-decoration: none;
+  font-size: 0.95rem;
+}
