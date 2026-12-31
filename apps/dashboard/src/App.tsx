@@ -72,6 +72,7 @@ const PALETTE: PaletteItem[] = [
   { type: 'text', label: 'نص', kind: 'component' },
   { type: 'product_card', label: 'بطاقة منتج', kind: 'component', preset: { variant: 'default' } },
   { type: 'product_card', label: 'بطاقة صغيرة', kind: 'component', preset: { variant: 'compact' } },
+  { type: 'product_card', label: 'بطاقة كبيرة', kind: 'component', preset: { variant: 'feature' } },
   { type: 'category_row', label: 'أقسام', kind: 'component' },
   { type: 'category_tile', label: 'قسم', kind: 'component' },
   { type: 'footer_columns', label: 'تذييل', kind: 'component' },
@@ -834,12 +835,22 @@ export default function App() {
  * a real image from this shop's own media, and the settings panel says the picture is a preview
  * rather than letting the canvas imply the page already has one.
  */
-const PREVIEW_HERO_IMAGE =
-  '/images/t/11111111-1111-1111-1111-111111111111/6a5951a0-2da1-4672-a73d-ad1d877f978a/657665b7-5cfe-4f87-9f7b-b1aac263e0c8.jpg';
+const PREVIEW_HERO_IMAGES: Record<string, string> = {
+  picture:
+    '/images/t/11111111-1111-1111-1111-111111111111/6a5951a0-2da1-4672-a73d-ad1d877f978a/657665b7-5cfe-4f87-9f7b-b1aac263e0c8.jpg',
+  banner:
+    '/images/t/11111111-1111-1111-1111-111111111111/81b07868-fe7d-4f5c-824f-b70b7e3de1dc/4c97ad67-102a-4351-8bf8-5729d9e0aa4e.jpg',
+};
 
 function previewSettings(node: Node): Record<string, unknown> {
   if ((node.type === 'banner' || node.type === 'hero') && !str(node.settings, 'imageUrl')) {
-    return { ...node.settings, imageUrl: PREVIEW_HERO_IMAGE };
+    const variant = str(node.settings, 'variant', 'picture');
+    // Words-only stays words-only; the two picture variants get different photographs so the
+    // palette reads as three banners rather than the same one repeated.
+    const image = PREVIEW_HERO_IMAGES[variant];
+    if (image) {
+      return { ...node.settings, imageUrl: image };
+    }
   }
   return node.settings;
 }
