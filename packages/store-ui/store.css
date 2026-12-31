@@ -1589,3 +1589,10 @@
     grid-column: span 2;
   }
 }
+
+/* The feature card gives one product the width of two, so its photograph needs a height of its
+   own: a portrait product shot at two columns otherwise runs the height of the screen. */
+.store-ui .page-cards--feature .card-photo {
+  height: clamp(16rem, 32vw, 26rem);
+  object-fit: cover;
+}

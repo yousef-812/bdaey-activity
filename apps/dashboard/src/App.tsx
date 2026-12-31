@@ -939,11 +939,14 @@ function fixtures(nodes: Node[]): Map<string, import('@bdaey/store-ui').StorePro
 function categoryFixtures(nodes: Node[]): import('@bdaey/store-ui').StoreCategory[] {
   return nodes
     .filter((node) => node.type === 'category_tile' && str(node.settings, 'category'))
-    .map((node) => ({
+    .map((node, index) => ({
       id: node.id,
       nameAr: str(node.settings, 'category'),
       slug: str(node.settings, 'category'),
       sort: node.sort,
+      // A tile with no picture is not the tile the owner is judging, so the canvas borrows a real
+      // photograph from the shop's own products.
+      imageUrl: DEMO_PRODUCTS[index % DEMO_PRODUCTS.length].imageUrl,
     }));
 }
 
