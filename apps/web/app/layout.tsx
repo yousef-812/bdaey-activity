@@ -5,6 +5,8 @@ import { fetchStore } from '@/lib/api';
 import type { StorePalette, StoreProfile } from '@/lib/storefront';
 
 import './globals.css';
+// The shop's components carry their own stylesheet, shared with the builder canvas.
+import '@bdaey/store-ui/store.css';
 
 export const metadata = {
   title: 'bdaey',
@@ -54,7 +56,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
 
   return (
     <html lang="ar" dir="rtl" style={paletteStyle(palette) as React.CSSProperties}>
-      <body>{children}</body>
+      <body className="store-ui">{children}</body>
     </html>
   );
 }

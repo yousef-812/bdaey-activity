@@ -15,6 +15,7 @@ export default defineConfig({
   // only the shared package is aliased, because it sits outside this app.
   resolve: {
     alias: [
-      { find: '@bdaey/store-ui', replacement: fileURLToPath(new URL('../../packages/store-ui/src/index.ts', import.meta.url)) },
+      { find: /^@bdaey\/store-ui$/,  replacement: fileURLToPath(new URL('../../packages/store-ui/src/index.ts', import.meta.url)) },
     ],
   },});
+

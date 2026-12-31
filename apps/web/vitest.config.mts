@@ -12,7 +12,7 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: /^@\//, replacement: fileURLToPath(new URL('./', import.meta.url)) },
-      { find: '@bdaey/store-ui', replacement: fileURLToPath(new URL('../../packages/store-ui/src/index.ts', import.meta.url)) },
+      { find: /^@bdaey\/store-ui$/,  replacement: fileURLToPath(new URL('../../packages/store-ui/src/index.ts', import.meta.url)) },
     ],
   },  test: {
     environment: 'jsdom',
@@ -21,3 +21,4 @@ export default defineConfig({
     setupFiles: ['test/setup.ts'],
   },
 });
+
