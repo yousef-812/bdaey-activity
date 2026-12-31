@@ -1,0 +1,8 @@
+{
+  "name": "bdaey",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ]
+}

@@ -25,6 +25,9 @@
     "paths": {
       "@/*": [
         "./*"
+      ],
+      "@bdaey/store-ui": [
+        "../../packages/store-ui/src/index.ts"
       ]
     }
   },

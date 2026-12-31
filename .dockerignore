@@ -1,0 +1,12 @@
+# The builds now start from the repository root so the shared store package is in context; that
+# also means every app's node_modules would be copied in and overwrite the container's own, so
+# they are excluded here. The containers install their own dependencies.
+**/node_modules
+**/.next
+**/dist
+**/obj
+**/bin
+.git
+**/catalogue
+**/catalogue2
+**/catalogue3

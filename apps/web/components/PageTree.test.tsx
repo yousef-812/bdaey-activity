@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { PageTree, buildTree, type PageNodeView } from './PageTree';
+import { PageTree, buildTree, type PageNodeView } from '@bdaey/store-ui';
 import type { StoreProduct } from '@/lib/storefront';
 
 /**
@@ -112,10 +112,38 @@ describe('PageTree', () => {
     const { container } = render(<PageTree roots={roots} products={products} categories={[]} />);
     const grid = container.querySelector('.page-container') as HTMLElement;
 
-    expect(grid.style.display).toBe('grid');
-    expect(grid.style.gridTemplateColumns).toContain('repeat(3');
-    expect(grid.style.gap).toBe('12px');
-    expect(grid.style.padding).toBe('8px');
+    expect(grid.className).toContain('page-grid');
+    expect(grid.style.getPropertyValue('--page-cols')).toBe('3');
+    expect(grid.style.getPropertyValue('--page-gap')).toBe('12px');
+    expect(grid.style.getPropertyValue('--page-padding')).toBe('8px');
+  });
+
+  it('collapses an unset phone layout instead of squeezing the desktop columns into it', () => {
+    const roots = buildTree([
+      node({ id: 'three', kind: 'container', type: 'grid', sort: 0, settings: '{"direction":"grid","columns":3}' }),
+      node({ id: 'a', parentId: 'three', type: 'product_card', sort: 0, settings: '{"product":"a"}' }),
+      node({ id: 'four', kind: 'container', type: 'grid', sort: 1, settings: '{"direction":"grid","columns":4}' }),
+      node({ id: 'b', parentId: 'four', type: 'product_card', sort: 0, settings: '{"product":"b"}' }),
+      node({
+        id: 'own',
+        kind: 'container',
+        type: 'grid',
+        sort: 2,
+        settings: '{"direction":"grid","columns":3,"layout":{"mobile":{"columns":2}}}',
+      }),
+      node({ id: 'c', parentId: 'own', type: 'product_card', sort: 0, settings: '{"product":"c"}' }),
+    ]);
+
+    const { container } = render(<PageTree roots={roots} products={products} categories={[]} />);
+    const grids = Array.from(container.querySelectorAll('.page-grid')) as HTMLElement[];
+
+    // No phone layout set: one column, two for a four-up row.
+    expect(grids[0].style.getPropertyValue('--page-cols-phone')).toBe('1');
+    expect(grids[1].style.getPropertyValue('--page-cols-phone')).toBe('2');
+    // The owner's own phone value wins over the default.
+    expect(grids[2].style.getPropertyValue('--page-cols-phone')).toBe('2');
+    // The desktop count is untouched either way.
+    expect(grids[0].style.getPropertyValue('--page-cols')).toBe('3');
   });
 
   it('renders a spec list as label and value pairs, skipping a row with neither', () => {

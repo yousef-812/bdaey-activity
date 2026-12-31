@@ -1,8 +1,8 @@
 import type { CSSProperties } from 'react';
 
-import { ProductCard } from '@/components/ProductCard';
-import { formatPrice } from '@/lib/money';
-import type { StoreCategory, StoreProduct } from '@/lib/storefront';
+import { ProductCard } from './ProductCard';
+import { formatPrice } from './money';
+import type { StoreCategory, StoreProduct } from './storefront';
 
 /**
  * The shop's page, rendered from the tree the builder saved.
@@ -22,6 +22,9 @@ export type PageNodeView = {
   enabled: boolean;
   settings: string;
 };
+
+/** A caller-supplied wrapper around one rendered node: the editor's handles live here. */
+export type NodeWrapper = (node: PageTreeNode, content: React.ReactNode) => React.ReactNode;
 
 export type PageTreeView = {
   page: string;
@@ -78,27 +81,47 @@ function number(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 }
 
-function containerStyle(settings: Record<string, unknown>): CSSProperties {
-  const direction = text(settings.direction, 'vertical');
-  const gap = number(settings.gap, 16);
-  const padding = number(settings.padding, 0);
-  const columns = number(settings.columns, 0);
+/**
+ * A container's layout, at both widths.
+ *
+ * Layout is written per breakpoint - `settings.layout.desktop` and `settings.layout.mobile` - and
+ * content is not, so one node is laid out twice: phone first, then the wider screen. What the
+ * owner has not set for the phone collapses: a grid of N becomes one column, two for a four-up
+ * row, and a row stacks. An unset phone layout must never render the desktop arrangement squeezed
+ * into 390px, and an owner's own phone values still win over that default.
+ */
+function containerLayout(settings: Record<string, unknown>): { className: string; style: CSSProperties } {
+  const layout = (settings.layout ?? {}) as Record<string, Record<string, unknown>>;
+  const desktopLayout = layout.desktop ?? {};
+  const mobileLayout = layout.mobile ?? {};
 
-  if (direction === 'grid' || columns > 0) {
+  const gap = number(desktopLayout.gap, number(settings.gap, 16));
+  const padding = number(desktopLayout.padding, number(settings.padding, 0));
+  const desktopDirection = text(desktopLayout.direction, text(settings.direction, 'vertical'));
+  const mobileDirection = text(mobileLayout.direction, desktopDirection);
+  const desktopColumns = number(desktopLayout.columns, number(settings.columns, 0));
+  // Only a value the owner set for the phone counts as one; anything else is the default below,
+  // never the desktop count inherited through the base settings.
+  const mobileColumns = number(mobileLayout.columns, 0);
+
+  const vars: Record<string, string> = {
+    '--page-gap': `${gap}px`,
+    '--page-padding': `${padding}px`,
+  };
+
+  if (desktopDirection === 'grid' || mobileDirection === 'grid' || desktopColumns > 0 || mobileColumns > 0) {
+    const wide = desktopColumns > 0 ? desktopColumns : 2;
+    const phone = mobileColumns > 0 ? mobileColumns : wide >= 4 ? 2 : 1;
     return {
-      display: 'grid',
-      gridTemplateColumns: `repeat(${columns > 0 ? columns : 2}, minmax(0, 1fr))`,
-      gap,
-      padding,
+      className: 'page-container page-grid',
+      style: { ...vars, '--page-cols': String(wide), '--page-cols-phone': String(phone) } as CSSProperties,
     };
   }
 
+  const wrap = settings.wrap === true || desktopLayout.wrap === true ? 'wrap' : 'nowrap';
   return {
-    display: 'flex',
-    flexDirection: direction === 'horizontal' ? 'row' : 'column',
-    flexWrap: settings.wrap === true ? 'wrap' : 'nowrap',
-    gap,
-    padding,
+    className: `page-container ${desktopDirection === 'horizontal' ? 'page-row' : 'page-col'}`,
+    style: { ...vars, '--page-wrap': wrap } as CSSProperties,
   };
 }
 
@@ -140,15 +163,17 @@ export function PageTree({
   roots,
   products,
   categories,
+  wrap,
 }: {
   roots: PageTreeNode[];
   products: Map<string, StoreProduct[]>;
   categories: StoreCategory[];
+  wrap?: NodeWrapper;
 }) {
   return (
     <div className="page-tree">
       {roots.map((node) => (
-        <Node key={node.id} node={node} products={products} categories={categories} />
+        <Node key={node.id} node={node} products={products} categories={categories} wrap={wrap} />
       ))}
     </div>
   );
@@ -158,10 +183,12 @@ function Node({
   node,
   products,
   categories,
+  wrap,
 }: {
   node: PageTreeNode;
   products: Map<string, StoreProduct[]>;
   categories: StoreCategory[];
+  wrap?: NodeWrapper;
 }) {
   // A node switched off is not rendered, and neither is a container that has nothing left to
   // hold: an editor that leaves an empty frame behind should not leave a gap on the shop.
@@ -171,20 +198,31 @@ function Node({
 
   if (node.kind === 'container') {
     const children = node.children
-      .map((child) => ({ child, rendered: <Node key={child.id} node={child} products={products} categories={categories} /> }))
+      .map((child) => ({
+        child,
+        rendered: <Node key={child.id} node={child} products={products} categories={categories} wrap={wrap} />,
+      }))
       .filter(({ child }) => child.enabled);
 
     if (children.length === 0) {
       return null;
     }
 
-    return (
-      <div className="page-container" style={containerStyle(node.settings)}>
+    const layout = containerLayout(node.settings);
+    const container = (
+      <div className={layout.className} style={layout.style}>
         {children.map(({ rendered }) => rendered)}
       </div>
     );
+
+    return wrap ? wrap(node, container) : container;
   }
 
+  const rendered = renderComponent();
+
+  return wrap ? wrap(node, rendered) : rendered;
+
+  function renderComponent(): React.ReactNode {
   switch (node.type) {
     case 'text': {
       const value = text(node.settings.text);
@@ -377,5 +415,6 @@ function Node({
     default:
       // A type the shop does not know how to draw yet is skipped rather than shown as raw JSON.
       return null;
+  }
   }
 }
