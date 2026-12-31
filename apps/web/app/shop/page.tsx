@@ -10,6 +10,7 @@ import {
   TrustStrip,
 } from '@/components/StoreSections';
 import type { StoreCategory, StoreHome } from '@/lib/storefront';
+import { PageTree, loadPageTree } from '@/components/PageTree';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +34,9 @@ export default async function ShopPage() {
   }
 
   const categories = (await fetchStore<StoreCategory[]>('/api/store/categories')) ?? [];
+  // When the shop has built its page, the tree decides the arrangement and the sections
+  // below are the fallback for a shop that has not.
+  const built = await loadPageTree(categories);
   const face = home.profile.face;
   const announcement = face?.announcement;
 
@@ -47,16 +51,22 @@ export default async function ShopPage() {
         <h1 className="page-title">{home.profile.name}</h1>
         {/* Until the shop sends a banner of its own, the newest product's photograph fills the
             band, cropped wide, so the hero is never an empty strip of text. */}
-        <Hero face={face} fallbackImageUrl={home.sections[0]?.products[0]?.imageUrl ?? null} />
-        <CategoryRow categories={categories} />
+        {built ? (
+          <PageTree roots={built.roots} products={built.products} categories={categories} />
+        ) : (
+          <>
+            <Hero face={face} fallbackImageUrl={home.sections[0]?.products[0]?.imageUrl ?? null} />
+            <CategoryRow categories={categories} />
 
-        {home.sections[0] ? <ProductRow section={home.sections[0]} showAllHref="/shop/all" /> : null}
-        <EditorialBand face={face} />
-        <TrustStrip face={face} />
-        {home.sections[1] ? <ProductRow section={home.sections[1]} showAllHref="/shop/all" /> : null}
-        {home.sections.slice(2).map((section, index) => (
-          <ProductRow key={`${section.kind}-${index}`} section={section} showAllHref="/shop/all" />
-        ))}
+            {home.sections[0] ? <ProductRow section={home.sections[0]} showAllHref="/shop/all" /> : null}
+            <EditorialBand face={face} />
+            <TrustStrip face={face} />
+            {home.sections[1] ? <ProductRow section={home.sections[1]} showAllHref="/shop/all" /> : null}
+            {home.sections.slice(2).map((section, index) => (
+              <ProductRow key={`${section.kind}-${index}`} section={section} showAllHref="/shop/all" />
+            ))}
+          </>
+        )}
       </main>
 
       <StoreFooter profile={home.profile} />
