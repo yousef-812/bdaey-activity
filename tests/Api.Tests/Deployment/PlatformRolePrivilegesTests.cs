@@ -51,6 +51,10 @@ public sealed class PlatformRolePrivilegesTests : IClassFixture<TenancyFixture>
         ("entitlements", "SELECT INSERT UPDATE DELETE"),
         ("billing_versions", "SELECT INSERT UPDATE DELETE"),
 
+        // The coupons it hands out and the signup that spends one: the platform role is the
+        // only role with any privilege on this table, and it needs all four.
+        ("coupons", "SELECT INSERT UPDATE DELETE"),
+
         // An issued invoice never changes and nothing deletes one, so the platform may add
         // and correct one but not remove it. Nothing in the codebase deletes an invoice or a
         // payment; the DELETE the billing migration granted is revoked by the regrant.
