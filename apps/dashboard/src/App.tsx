@@ -6,6 +6,8 @@ import { BuilderBar, BuilderBody } from './builder/BuilderScreen';
 import { useBuilder } from './builder/useBuilder';
 import { OrdersBar, OrdersBody } from './orders/OrdersScreen';
 import { useOrders } from './orders/useOrders';
+import { ProductsBar, ProductsBody } from './products/ProductsScreen';
+import { useProducts } from './products/useProducts';
 import { StoreFaceBar, StoreFaceBody } from './store/StoreFaceScreen';
 import { useStoreFace } from './store/useStoreFace';
 
@@ -20,12 +22,13 @@ import { useStoreFace } from './store/useStoreFace';
  * linked to and survives a reload, and no router is needed for two of them.
  */
 
-export type ScreenId = 'builder' | 'orders' | 'store';
+export type ScreenId = 'builder' | 'orders' | 'store' | 'products';
 
 const SCREENS: { id: ScreenId; label: string }[] = [
   { id: 'builder', label: 'المصمم' },
   { id: 'orders', label: 'الطلبات' },
   { id: 'store', label: 'المتجر' },
+  { id: 'products', label: 'المنتجات' },
 ];
 
 function screenFromHash(): ScreenId {
@@ -90,6 +93,7 @@ export default function App() {
   const builder = useBuilder({ active: session === 'in' && screen === 'builder', onUnauthorized: unauthorized });
   const orders = useOrders({ active: session === 'in' && screen === 'orders', onUnauthorized: unauthorized });
   const face = useStoreFace({ active: session === 'in' && screen === 'store', onUnauthorized: unauthorized });
+  const products = useProducts({ active: session === 'in' && screen === 'products', onUnauthorized: unauthorized });
 
   // One row per screen: what the bar shows, what fills the window, and what the frame calls
   // itself. A new screen is a hook, two components and one line here.
@@ -111,6 +115,12 @@ export default function App() {
       frameClass: face.frameClass,
       bar: <StoreFaceBar s={face} />,
       body: <StoreFaceBody s={face} />,
+    },
+    products: {
+      title: products.title,
+      frameClass: products.frameClass,
+      bar: <ProductsBar p={products} />,
+      body: <ProductsBody p={products} />,
     },
   };
   const shown = screens[screen];
