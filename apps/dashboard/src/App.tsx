@@ -41,6 +41,7 @@ const TYPE_LABELS: Record<string, string> = {
   banner: 'بانر',
   text: 'نص',
   product_card: 'بطاقة منتج',
+  gallery: 'معرض الصور',
   category_row: 'أقسام',
   category_tile: 'قسم',
   footer_columns: 'تذييل',
@@ -70,6 +71,7 @@ const PALETTE: PaletteItem[] = [
   { type: 'hero', label: 'بانر عريض', kind: 'component', preset: { variant: 'banner' } },
   { type: 'hero', label: 'بانر نصي', kind: 'component', preset: { variant: 'fallback' } },
   { type: 'text', label: 'نص', kind: 'component' },
+  { type: 'gallery', label: 'معرض الصور', kind: 'component' },
   { type: 'product_card', label: 'بطاقة منتج', kind: 'component', preset: { variant: 'default' } },
   { type: 'product_card', label: 'بطاقة صغيرة', kind: 'component', preset: { variant: 'compact' } },
   { type: 'product_card', label: 'بطاقة كبيرة', kind: 'component', preset: { variant: 'feature' } },
@@ -157,6 +159,9 @@ export default function App() {
   const [nodes, setNodes] = useState<Node[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [breakpoint, setBreakpoint] = useState<Breakpoint>('desktop');
+  // The builder edits one page at a time: the home page and the product page are the same tree
+  // with the same components, only the nodes differ.
+  const [page, setPage] = useState<'home' | 'product'>('home');
   const [status, setStatus] = useState('جار التحميل…');
   const [signedIn, setSignedIn] = useState(true);
   const [past, setPast] = useState<Node[][]>([]);
@@ -180,7 +185,7 @@ export default function App() {
   const dragTarget = useRef<string | null>(null);
 
   const load = useCallback(async () => {
-    const response = await fetch(`${API}/api/store-settings/pages/home`, { credentials: 'include' });
+    const response = await fetch(`${API}/api/store-settings/pages/${page}`, { credentials: 'include' });
     if (response.status === 401 || response.status === 403) {
       setSignedIn(false);
       setStatus('سجّل الدخول للمتابعة');
@@ -194,7 +199,7 @@ export default function App() {
     setNodes(toNodes(tree));
     setStatus('محفوظ');
     setSignedIn(true);
-  }, []);
+  }, [page]);
 
   useEffect(() => {
     const media = window.matchMedia('(max-width: 899px)');
@@ -207,6 +212,14 @@ export default function App() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Switching page reloads that page's tree and forgets the selection and the undo history,
+  // which belong to the page that was open.
+  useEffect(() => {
+    setSelected(null);
+    setPast([]);
+    setFuture([]);
+  }, [page]);
 
   /** Every change goes through here, so undo can never miss one. */
   const commit = useCallback(
@@ -247,7 +260,7 @@ export default function App() {
 
   const save = useCallback(async () => {
     setStatus('جار الحفظ…');
-    const response = await fetch(`${API}/api/store-settings/pages/home`, {
+    const response = await fetch(`${API}/api/store-settings/pages/${page}`, {
       method: 'PUT',
       credentials: 'include',
       headers: { 'content-type': 'application/json' },
@@ -259,7 +272,7 @@ export default function App() {
       return;
     }
     setStatus('محفوظ');
-  }, [nodes]);
+  }, [nodes, page]);
 
   /**
    * The owner designs for the computer; the phone arrangement is derived. So the last step is a
@@ -510,7 +523,15 @@ export default function App() {
   return (
     <div className={review ? 'builder is-reviewing' : 'builder'}>
       <header className="builder-bar">
-        <strong>الصفحة الرئيسية</strong>
+        <strong>{page === 'home' ? 'الصفحة الرئيسية' : 'صفحة المنتج'}</strong>
+        <div className="builder-group">
+          <button type="button" className={page === 'home' ? 'on' : ''} onClick={() => setPage('home')}>
+            الرئيسية
+          </button>
+          <button type="button" className={page === 'product' ? 'on' : ''} onClick={() => setPage('product')}>
+            المنتج
+          </button>
+        </div>
         <div className="builder-group">
           <button type="button" onClick={undo} disabled={past.length === 0}>
             تراجع

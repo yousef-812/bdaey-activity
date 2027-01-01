@@ -1632,3 +1632,119 @@
   font-size: 0.95rem;
   font-weight: 600;
 }
+
+/* ---- the product page's own blocks ----
+   The gallery, the buy block and the size chips exist because a product page built from nodes
+   has to look like the product page the shop already had; without these rules the block fell
+   back to bare HTML buttons and the sizes ran together as one word. */
+.store-ui .page-gallery {
+  display: grid;
+  gap: 0.75rem;
+}
+.store-ui .page-gallery .gallery-main img {
+  display: block;
+  width: 100%;
+  border-radius: var(--radius);
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+}
+.store-ui .page-gallery .gallery-thumbs {
+  display: flex;
+  gap: 0.5rem;
+}
+.store-ui .page-gallery .gallery-thumb img {
+  display: block;
+  width: 4.5rem;
+  height: 5.5rem;
+  object-fit: cover;
+  border-radius: calc(var(--radius) / 2);
+  border: 1px solid var(--color-line);
+}
+
+.store-ui .page-buy {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+  /* Its grid cell is as tall as the gallery beside it; without these the rows and the chips
+     stretched to fill that height and the card read as a column of gaps. */
+  align-content: start;
+  align-self: start;
+  padding: 1.25rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+}
+.store-ui .page-buy-price {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.store-ui .page-buy-delivery {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.95rem;
+}
+.store-ui .page-buy-sizes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.store-ui .page-buy-sizes span {
+  display: inline-flex;
+  align-self: start;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.6rem;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--color-line);
+  border-radius: calc(var(--radius) / 2);
+  font-size: 0.9rem;
+}
+.store-ui .page-buy-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  width: 100%;
+}
+.store-ui .page-buy-add,
+.store-ui .page-buy-now {
+  flex: 1 1 10rem;
+  padding: 0.75rem 1rem;
+  border-radius: calc(var(--radius) / 2);
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.store-ui .page-buy-add {
+  background: var(--color-surface);
+  color: var(--color-primary);
+  border: 1px solid var(--color-primary);
+}
+.store-ui .page-buy-now {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  border: 1px solid var(--color-primary);
+}
+
+/* The product page's own measure, for the tree rather than the template's two-column grid. */
+.store-ui .store-page {
+  display: block;
+  max-width: 68rem;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 4rem;
+}
+
+/* The product's own name and description, which the template page had and the tree did not. */
+.store-ui .page-buy-title {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.store-ui .page-buy-description {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.95rem;
+  line-height: 1.7;
+}

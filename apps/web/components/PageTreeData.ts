@@ -12,16 +12,25 @@ import { buildTree, loadProducts, type PageTreeNode, type PageTreeView } from '@
  */
 export async function loadPageTree(
   categories: StoreCategory[],
+  page = 'home',
 ): Promise<{ roots: PageTreeNode[]; products: Map<string, StoreProduct[]> } | null> {
-  const tree = await fetchStore<PageTreeView>('/api/store/page/home');
+  const tree = await fetchStore<PageTreeView>(`/api/store/page/${page}`);
   if (!tree || tree.nodes.length === 0) {
     return null;
   }
 
   const roots = buildTree(tree.nodes);
+
+  // The single-product endpoint answers with the product page's shape (variants, images, options),
+  // not the card's: no price, no availability, no photograph. The cards and the buy block need
+  // the list shape, so the catalogue is read once and looked up by slug.
+  const catalogue =
+    (await fetchStore<{ items: StoreProduct[] }>('/api/store/products?limit=100'))?.items ?? [];
+  const bySlug = new Map(catalogue.map((product) => [product.slug, product]));
+
   const products = await loadProducts(
     tree.nodes,
-    (slug) => fetchStore<StoreProduct>(`/api/store/products/${slug}`),
+    async (slug) => bySlug.get(slug) ?? null,
     async (categoryId, limit) => {
       const page = await fetchStore<{ items: StoreProduct[] }>(
         `/api/store/products?category=${categoryId}&limit=${limit}`,
