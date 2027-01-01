@@ -1,7 +1,13 @@
 import { fetchStore } from '@/lib/api';
 import type { StoreCategory, StoreProduct } from '@/lib/storefront';
 
-import { buildTree, loadProducts, type PageTreeNode, type PageTreeView } from '@bdaey/store-ui';
+import {
+  buildTree,
+  loadProducts,
+  type ListingView,
+  type PageTreeNode,
+  type PageTreeView,
+} from '@bdaey/store-ui';
 
 /**
  * The page the builder saved for this shop, or null when nothing has been built yet.
@@ -13,6 +19,7 @@ import { buildTree, loadProducts, type PageTreeNode, type PageTreeView } from '@
 export async function loadPageTree(
   categories: StoreCategory[],
   page = 'home',
+  listing?: ListingView,
 ): Promise<{ roots: PageTreeNode[]; products: Map<string, StoreProduct[]> } | null> {
   const tree = await fetchStore<PageTreeView>(`/api/store/page/${page}`);
   if (!tree || tree.nodes.length === 0) {
@@ -38,6 +45,10 @@ export async function loadPageTree(
       return page?.items ?? [];
     },
     categories,
+    // A listing grid asks for the whole catalogue when the address names no category: the
+    // catalogue read above is already the answer, so the shop is not asked twice.
+    async (limit) => catalogue.slice(0, limit),
+    listing,
   );
 
   return { roots, products };

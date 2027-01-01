@@ -126,11 +126,20 @@ function containerLayout(settings: Record<string, unknown>): { className: string
 }
 
 /** Every product a card node can ask for, fetched once, so the walk itself stays synchronous. */
+/** What the listing page is currently showing, as its address says. */
+export type ListingView = {
+  category?: string;
+  sort?: string;
+  page?: number;
+};
+
 export async function loadProducts(
   nodes: PageNodeView[],
   fetchProduct: (slug: string) => Promise<StoreProduct | null>,
   fetchCategoryProducts: (categoryId: string, limit: number) => Promise<StoreProduct[]>,
   categories: StoreCategory[],
+  fetchAllProducts?: (limit: number) => Promise<StoreProduct[]>,
+  listing?: ListingView,
 ): Promise<Map<string, StoreProduct[]>> {
   const byNode = new Map<string, StoreProduct[]>();
 
@@ -139,7 +148,7 @@ export async function loadProducts(
     // point at. Both look their product up by the node's id.
     const single =
       node.type === 'buy_block' || node.type === 'sticky_buy' || node.type === 'gallery';
-    if (node.type !== 'product_card' && !single) {
+    if (node.type !== 'product_card' && node.type !== 'product_grid' && !single) {
       continue;
     }
 
@@ -158,9 +167,17 @@ export async function loadProducts(
       continue;
     }
 
-    if (categorySlug) {
-      const category = categories.find((candidate) => candidate.slug === categorySlug);
+    // A grid is the listing's shelf: it shows the category the address asks for, or everything
+    // the shop sells when the address asks for nothing.
+    const wanted = node.type === 'product_grid' ? categorySlug || listing?.category : categorySlug;
+    if (wanted) {
+      const category = categories.find((candidate) => candidate.slug === wanted);
       byNode.set(node.id, category ? await fetchCategoryProducts(category.id, count) : []);
+      continue;
+    }
+
+    if (node.type === 'product_grid' && fetchAllProducts) {
+      byNode.set(node.id, await fetchAllProducts(count));
     }
   }
 
@@ -172,16 +189,25 @@ export function PageTree({
   products,
   categories,
   wrap,
+  listing,
 }: {
   roots: PageTreeNode[];
   products: Map<string, StoreProduct[]>;
   categories: StoreCategory[];
   wrap?: NodeWrapper;
+  listing?: ListingView;
 }) {
   return (
     <div className="page-tree">
       {roots.map((node) => (
-        <Node key={node.id} node={node} products={products} categories={categories} wrap={wrap} />
+        <Node
+          key={node.id}
+          node={node}
+          products={products}
+          categories={categories}
+          wrap={wrap}
+          listing={listing}
+        />
       ))}
     </div>
   );
@@ -192,11 +218,13 @@ function Node({
   products,
   categories,
   wrap,
+  listing,
 }: {
   node: PageTreeNode;
   products: Map<string, StoreProduct[]>;
   categories: StoreCategory[];
   wrap?: NodeWrapper;
+  listing?: ListingView;
 }) {
   // A node switched off is not rendered, and neither is a container that has nothing left to
   // hold: an editor that leaves an empty frame behind should not leave a gap on the shop.
@@ -208,7 +236,16 @@ function Node({
     const children = node.children
       .map((child) => ({
         child,
-        rendered: <Node key={child.id} node={child} products={products} categories={categories} wrap={wrap} />,
+        rendered: (
+          <Node
+            key={child.id}
+            node={child}
+            products={products}
+            categories={categories}
+            wrap={wrap}
+            listing={listing}
+          />
+        ),
       }))
       .filter(({ child }) => child.enabled);
 
@@ -349,6 +386,143 @@ function Node({
             );
           })}
         </footer>
+      );
+    }
+
+    case 'breadcrumb': {
+      // Where the guest is, in links, so a listing is never a dead end.
+      const trail = Array.isArray(node.settings.items) ? node.settings.items : [];
+      const items = trail
+        .map((entry) => (entry && typeof entry === 'object' ? (entry as Record<string, unknown>) : null))
+        .filter((entry): entry is Record<string, unknown> => entry !== null)
+        .map((entry) => ({ label: text(entry.label), href: text(entry.href) }))
+        .filter((entry) => entry.label.length > 0);
+      if (items.length === 0) {
+        return null;
+      }
+      return (
+        <nav className="page-breadcrumb" aria-label="breadcrumb">
+          {items.map((entry, index) => (
+            <span key={`${entry.label}-${index}`}>
+              {entry.href ? <a href={entry.href}>{entry.label}</a> : <span>{entry.label}</span>}
+              {index < items.length - 1 ? <em>/</em> : null}
+            </span>
+          ))}
+        </nav>
+      );
+    }
+
+    case 'filter_bar': {
+      // The categories as chips, the chosen one lit. The links carry the sort so switching a
+      // category does not throw the guest's sort away.
+      if (categories.length === 0) {
+        return null;
+      }
+      const active = listing?.category ?? text(node.settings.category);
+      const sort = listing?.sort ? `&sort=${encodeURIComponent(listing.sort)}` : '';
+      return (
+        <div className="page-filter-bar">
+          <a className={active ? 'page-chip' : 'page-chip page-chip--on'} href="/shop/all">
+            {text(node.settings.allLabel, 'الكل')}
+          </a>
+          {categories.map((category) => (
+            <a
+              key={category.id}
+              className={active === category.slug ? 'page-chip page-chip--on' : 'page-chip'}
+              href={`/shop/all?category=${encodeURIComponent(category.slug)}${sort}`}
+            >
+              {category.nameAr}
+            </a>
+          ))}
+        </div>
+      );
+    }
+
+    case 'sort_control': {
+      // Three orders, as links: the listing is rendered on the server, so a link is the whole
+      // interaction and it survives a reload and a share.
+      const configured = Array.isArray(node.settings.options) ? node.settings.options : [];
+      const options = configured.length > 0
+        ? configured.map((option) => text(option)).filter((option) => option.length > 0)
+        : ['newest', 'price_asc', 'price_desc'];
+      const active = listing?.sort ?? text(node.settings.sort, options[0]);
+      const category = listing?.category
+        ? `&category=${encodeURIComponent(listing.category)}`
+        : '';
+      const label = (value: string) =>
+        value === 'price_asc' ? 'الأرخص أولًا' : value === 'price_desc' ? 'الأغلى أولًا' : 'الأحدث';
+      return (
+        <div className="page-sort">
+          <span className="page-sort-label">{text(node.settings.label, 'ترتيب')}</span>
+          {options.map((option) => (
+            <a
+              key={option}
+              className={active === option ? 'page-sort-option page-sort-option--on' : 'page-sort-option'}
+              href={`/shop/all?sort=${encodeURIComponent(option)}${category}`}
+            >
+              {label(option)}
+            </a>
+          ))}
+        </div>
+      );
+    }
+
+    case 'pagination': {
+      // Page numbers as links. The count is the node's own setting because the tree does not
+      // know how many products the shop has; a shop with one page renders nothing.
+      const pages = Math.max(0, Math.min(number(node.settings.pages, 0), 50));
+      if (pages <= 1) {
+        return null;
+      }
+      const current = Math.max(1, Math.min(listing?.page ?? 1, pages));
+      const query = (page: number) => {
+        const parts = [`page=${page}`];
+        if (listing?.category) {
+          parts.push(`category=${encodeURIComponent(listing.category)}`);
+        }
+        if (listing?.sort) {
+          parts.push(`sort=${encodeURIComponent(listing.sort)}`);
+        }
+        return `/shop/all?${parts.join('&')}`;
+      };
+      return (
+        <nav className="page-pagination" aria-label="pagination">
+          {current > 1 ? <a href={query(current - 1)}>السابق</a> : null}
+          {Array.from({ length: pages }, (_, index) => index + 1).map((page) => (
+            <a
+              key={page}
+              className={page === current ? 'page-page page-page--on' : 'page-page'}
+              href={query(page)}
+            >
+              {page}
+            </a>
+          ))}
+          {current < pages ? <a href={query(current + 1)}>التالي</a> : null}
+        </nav>
+      );
+    }
+
+    case 'product_grid': {
+      const items = products.get(node.id) ?? [];
+      if (items.length === 0) {
+        return null;
+      }
+      const sort = listing?.sort ?? text(node.settings.sort, 'newest');
+      const ordered = [...items].sort((left, right) => {
+        if (sort === 'price_asc') {
+          return left.price - right.price;
+        }
+        if (sort === 'price_desc') {
+          return right.price - left.price;
+        }
+        return left.nameAr.localeCompare(right.nameAr, 'ar');
+      });
+      return (
+        <div className="page-cards page-cards--grid">
+          {ordered.map((product) => (
+            <ProductCard key={product.id} product={product} />
+          ))}
+        </div>
       );
     }
 
