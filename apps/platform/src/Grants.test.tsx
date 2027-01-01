@@ -21,8 +21,8 @@ const terms = {
   effectiveMonth: '2026-12',
   baseMonthlyPrice: 250,
   commissionRatePercent: 2,
-  extraBranchMonthlyPrice: 150,
-  facebookMonthlyPrice: 100,
+  extraBranchMonthlyPrice: 100,
+  facebookMonthlyPrice: 500,
   onlineGraceDays: 5,
   offlineGraceDays: 10,
   createdAt: '2026-12-01T00:00:00Z',
@@ -96,7 +96,7 @@ describe('the grants screen', () => {
     const asked = confirm.mock.calls[0][0] as string;
     expect(asked).toContain('Acme');
     expect(asked).toContain('4 branches');
-    expect(asked).toContain('150.00 EGP a month each');
+    expect(asked).toContain('100.00 EGP a month each');
     expect(asked).toContain('2 are included');
 
     // Cancelled: nothing is sent.
@@ -116,7 +116,7 @@ describe('the grants screen', () => {
 
     const asked = confirm.mock.calls[0][0] as string;
     expect(asked).toContain('Turn on Facebook for Acme?');
-    expect(asked).toContain('100.00 EGP a month');
+    expect(asked).toContain('500.00 EGP a month');
 
     await waitFor(() => expect(calls.filter((call) => call.init?.method === 'PUT')).toHaveLength(1));
     const put = calls.find((call) => call.init?.method === 'PUT')!;
