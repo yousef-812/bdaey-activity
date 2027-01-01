@@ -93,7 +93,7 @@ public sealed class LeavingTests : IClassFixture<TenancyApiFactory>
         Assert.Equal(HttpStatusCode.Forbidden, (await shop.GetAsync("/api/tenancy/me")).StatusCode);
 
         // The two routes it keeps.
-        var asked = await shop.PostJsonAsync("/api/account/deletion-request", new { reason = null });
+        var asked = await shop.PostJsonAsync("/api/account/deletion-request", new { reason = (string?)null });
         Assert.Equal(HttpStatusCode.OK, asked.StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await shop.GetAsync("/api/account/export")).StatusCode);
 
@@ -160,7 +160,12 @@ public sealed class LeavingTests : IClassFixture<TenancyApiFactory>
     private async Task EnsureSuspendedOwnerAsync()
     {
         var hash = new PasswordHasher<User>().HashPassword(
-            new User { Email = "owner@suspended.test", PasswordHash = string.Empty },
+            new User
+            {
+                Email = "owner@suspended.test",
+                PasswordHash = string.Empty,
+                Role = Roles.Owner,
+            },
             TenancyFixture.Password);
 
         await using var connection = new NpgsqlConnection(_fixture.AdminConnectionString);
