@@ -13,7 +13,7 @@ function stateWords(grant: Grant): string {
   return grant.state === 'granted' ? 'granted' : 'revoked';
 }
 
-export default function Grants() {
+export default function Grants({ initialTenantId }: { initialTenantId?: string } = {}) {
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [tenantId, setTenantId] = useState<string>('');
   const [grants, setGrants] = useState<Grant[]>([]);
@@ -27,13 +27,14 @@ export default function Grants() {
         const list = await api.tenants();
         setTenants(list);
         if (list.length > 0) {
-          setTenantId(list[0].id);
+          // The shop picked on the shops tab wins; otherwise the first one.
+          setTenantId(list.some((tenant) => tenant.id === initialTenantId) ? initialTenantId! : list[0].id);
         }
       } catch (failure) {
         setError(failure instanceof ApiError ? failure.message : 'Could not read the shops.');
       }
     })();
-  }, []);
+  }, [initialTenantId]);
 
   useEffect(() => {
     if (tenantId === '') {

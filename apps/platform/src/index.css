@@ -26,3 +26,13 @@ th, td { text-align: start; padding: 0.4rem; border-bottom: 1px solid #ececec; }
 .ok { color: #146c2e; }
 .bad { color: #a4262c; }
 button { cursor: pointer; padding: 0.4rem 0.8rem; margin-inline-end: 0.4rem; }
+
+/* The shops screen: a heading with its action on one line, and the question before a write. */
+.row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
+.row h2 { margin: 0; }
+.panel.confirm { border-color: #b8860b; background: #fffbef; }
+.host-row { display: flex; align-items: center; gap: 0.35rem; }
+.host-row input { flex: 1; }
+tbody tr { cursor: pointer; }
+tbody tr.on { background: #eef2ff; }
+code { font-size: 1.1rem; letter-spacing: 0.02em; }

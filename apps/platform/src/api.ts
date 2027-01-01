@@ -94,7 +94,22 @@ export type Grant = {
   graceDays: number | null;
 };
 
-export type Tenant = { id: string; name: string; status: string };
+export type Tenant = {
+  id: string;
+  name: string;
+  status: string;
+  createdAt: string;
+  domains: string[];
+  userCount: number;
+};
+
+/** What opening a shop answers: the tenant, and the owner's first password, shown once. */
+export type OpenedShop = {
+  tenant: Tenant;
+  owner: { id: string; temporaryPassword: string; mustChangePassword: boolean };
+};
+
+export type OpenShopInput = { name: string; status: string; host: string; ownerEmail: string };
 
 export const api = {
   login: (email: string, password: string) =>
@@ -113,6 +128,11 @@ export const api = {
   updateTenant: (tenantId: string, body: { status: string }) =>
     request<Tenant>(`/api/platform/tenants/${tenantId}`, { method: 'PATCH', body }),
   grants: (tenantId: string) => request<Grant[]>(`/api/platform/tenants/${tenantId}/grants`),
+
+  // Opening a shop is one call: the tenant, its first owner and the host it lives on. The
+  // owner's temporary password comes back exactly once and is never readable again.
+  openShop: (input: OpenShopInput) =>
+    request<OpenedShop>('/api/platform/tenants', { method: 'POST', body: input }),
   setGrant: (tenantId: string, code: string, body: { enabled: boolean; quota?: string; quantity?: number }) =>
     request<unknown>(`/api/platform/tenants/${tenantId}/services/${code}`, { method: 'PUT', body }),
 };
