@@ -65,6 +65,10 @@ public static class PlatformEndpoints
 
         // Tenant provisioning. Everything here is in the group, so it requires the second
         // factor like the rest of the platform API.
+        // Coupons: issued and listed here, redeemed by the signup form.
+        group.MapGet(Onboarding.CouponEndpoints.PlatformPath, Onboarding.CouponEndpoints.ListAsync);
+        group.MapPost(Onboarding.CouponEndpoints.PlatformPath, Onboarding.CouponEndpoints.CreateAsync);
+
         group.MapGet("/tenants", ListTenantsAsync);
         group.MapPost("/tenants", CreateTenantAsync);
         group.MapGet("/tenants/{id:guid}", GetTenantAsync);

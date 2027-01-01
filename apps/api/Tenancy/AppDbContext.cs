@@ -4,6 +4,7 @@ using Bdaey.Api.Inventory;
 using Bdaey.Api.Storefront;
 using Bdaey.Api.Identity;
 using Bdaey.Api.Pages;
+using Bdaey.Api.Onboarding;
 using Bdaey.Api.Platform;
 using Microsoft.EntityFrameworkCore;
 
@@ -117,6 +118,11 @@ public class AppDbContext : DbContext
     public DbSet<PlatformRecoveryCode> PlatformRecoveryCodes => Set<PlatformRecoveryCode>();
 
     public DbSet<PlatformAuditLog> PlatformAuditLogs => Set<PlatformAuditLog>();
+
+    // The coupons the platform hands out. Platform table like the administrators above: no
+    // tenant to scope one to, no grant for the application role, and reached only through the
+    // platform connection - the screen that issues them, and the signup form that spends one.
+    public DbSet<Coupon> Coupons => Set<Coupon>();
     // Billing and platform operations: the services the platform sells, what a tenant owes,
     // the money that arrived, what the platform spends, and the support and feedback tables.
     public DbSet<Service> Services => Set<Service>();
@@ -1187,6 +1193,29 @@ public DbSet<ServicePrice> ServicePrices => Set<ServicePrice>();
             e.Property(x => x.Amount).HasColumnName("amount").HasColumnType("numeric(12,2)");
             e.Property(x => x.OccurredAt).HasColumnName("occurred_at").HasDefaultValueSql("now()");
             e.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Coupon>(e =>
+        {
+            e.ToTable("coupons", table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_coupons_discount_percent", "discount_percent between 1 and 100");
+                table.HasCheckConstraint("CK_coupons_max_uses", "max_uses >= 1");
+                table.HasCheckConstraint("CK_coupons_used_count", "used_count >= 0 and used_count <= max_uses");
+                table.HasCheckConstraint(
+                    "CK_coupons_code", "code = upper(code) and char_length(code) between 3 and 40");
+            });
+            e.HasKey(c => c.Code);
+            e.Property(c => c.Code).HasColumnName("code").HasMaxLength(40);
+            e.Property(c => c.DiscountPercent).HasColumnName("discount_percent");
+            e.Property(c => c.MaxUses).HasColumnName("max_uses");
+            e.Property(c => c.UsedCount).HasColumnName("used_count").HasDefaultValue(0);
+            e.Property(c => c.ExpiresOn).HasColumnName("expires_on");
+            e.Property(c => c.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.Property(c => c.CreatedBy).HasColumnName("created_by");
+            e.Property(c => c.Note).HasColumnName("note").HasMaxLength(200);
+            e.HasIndex(c => c.ExpiresOn).HasDatabaseName("ix_coupons_expires_on");
         });
 
         modelBuilder.Entity<PlatformAdmin>(e =>

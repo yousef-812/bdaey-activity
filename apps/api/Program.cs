@@ -4,6 +4,7 @@ using Bdaey.Api.Catalog;
 using Bdaey.Api.Inventory;
 using Bdaey.Api.Storefront;
 using Bdaey.Api.Identity;
+using Bdaey.Api.Onboarding;
 using Bdaey.Api.Platform;
 using Bdaey.Api.Tenancy;
 using Microsoft.EntityFrameworkCore;
@@ -108,6 +109,11 @@ builder.Services.AddScoped<BillingVersionStore>();
 builder.Services.AddScoped<InvoiceRunStore>();
 builder.Services.AddScoped<PriceNoticeJob>();
 
+// Onboarding: the coupons the platform hands out and the people who ask to join. The
+// coupon table is the platform's, so the store reaches it on the platform connection.
+builder.Services.AddScoped<CouponStore>();
+builder.Services.AddScoped<PublicHost>();
+
 // Identity: password hashing, session authentication, deny-by-default authorization,
 // the login rate limiter and the forwarded-header rules the limiter depends on.
 builder.Services.AddBdaeyIdentity(builder.Configuration, builder.Environment);
@@ -198,6 +204,7 @@ app.MapBillingEndpoints();
 app.MapAccountEndpoints();
 app.MapBillingPricingEndpoints();
 app.MapBillingVersionEndpoints();
+app.MapPublicOnboardingEndpoints();
 
 app.Run();
 return 0;
