@@ -6,10 +6,16 @@ public static class TenantStatuses
     /// <summary>Everything works.</summary>
     public const string Active = "active";
 
-    /// <summary>Safe methods and the account pages only; every write is refused.</summary>
+    /// <summary>
+    /// Safe methods, the auth routes and the leaving routes only; every other write is refused.
+    /// A shop behind on its bill still reads, still signs in, and can still take its data away.
+    /// </summary>
     public const string ReadOnly = "read_only";
 
-    /// <summary>Nothing at all: the host answers 403 before any work.</summary>
+    /// <summary>
+    /// A 403 before any work, except for the auth routes and the leaving routes: a shop we
+    /// stopped may still sign in, download its data and ask to be deleted.
+    /// </summary>
     public const string Suspended = "suspended";
 
     /// <summary>The tenant has asked to leave. Treated exactly like suspended; deletion is not automatic.</summary>

@@ -2096,6 +2096,57 @@ namespace Bdaey.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Bdaey.Api.Leaving.DeletionRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasDefaultValueSql("gen_random_uuid()");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid?>("RequestedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("pending")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_deletion_requests_created_at");
+
+                    b.HasIndex("TenantId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_deletion_requests_pending")
+                        .HasFilter("status = 'pending'");
+
+                    b.ToTable("deletion_requests", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_deletion_requests_status", "status IN ('pending', 'withdrawn', 'handled')");
+                        });
+                });
+
             modelBuilder.Entity("Bdaey.Api.Onboarding.Coupon", b =>
                 {
                     b.Property<string>("Code")

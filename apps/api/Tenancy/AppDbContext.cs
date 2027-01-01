@@ -4,6 +4,7 @@ using Bdaey.Api.Inventory;
 using Bdaey.Api.Storefront;
 using Bdaey.Api.Identity;
 using Bdaey.Api.Pages;
+using Bdaey.Api.Leaving;
 using Bdaey.Api.Onboarding;
 using Bdaey.Api.Platform;
 using Microsoft.EntityFrameworkCore;
@@ -127,6 +128,10 @@ public class AppDbContext : DbContext
     // The people who asked to join. Platform table for the same reason as the coupons above:
     // the platform role writes the public submission and reads the list.
     public DbSet<Enquiry> Enquiries => Set<Enquiry>();
+
+    // A shop asking to be deleted. Platform table: the platform is who acts on it, and the
+    // tenant id on the row is how the shop sees its own request.
+    public DbSet<DeletionRequest> DeletionRequests => Set<DeletionRequest>();
     // Billing and platform operations: the services the platform sells, what a tenant owes,
     // the money that arrived, what the platform spends, and the support and feedback tables.
     public DbSet<Service> Services => Set<Service>();
@@ -1197,6 +1202,27 @@ public DbSet<ServicePrice> ServicePrices => Set<ServicePrice>();
             e.Property(x => x.Amount).HasColumnName("amount").HasColumnType("numeric(12,2)");
             e.Property(x => x.OccurredAt).HasColumnName("occurred_at").HasDefaultValueSql("now()");
             e.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<DeletionRequest>(e =>
+        {
+            e.ToTable("deletion_requests", table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_deletion_requests_status", "status IN ('pending', 'withdrawn', 'handled')");
+            });
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(x => x.TenantId).HasColumnName("tenant_id");
+            e.Property(x => x.RequestedBy).HasColumnName("requested_by");
+            e.Property(x => x.Reason).HasColumnName("reason").HasMaxLength(500);
+            e.Property(x => x.Status).HasColumnName("status").HasMaxLength(20).HasDefaultValue("pending");
+            e.Property(x => x.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.HasIndex(x => x.TenantId)
+                .IsUnique()
+                .HasFilter("status = 'pending'")
+                .HasDatabaseName("ux_deletion_requests_pending");
+            e.HasIndex(x => x.CreatedAt).HasDatabaseName("ix_deletion_requests_created_at");
         });
 
         modelBuilder.Entity<Enquiry>(e =>
