@@ -128,6 +128,93 @@ public sealed class CatalogVariantEditTests : IClassFixture<TenancyApiFactory>
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
     }
 
+    /// <summary>
+    /// Adding a size to a product that already exists. The product PATCH replaces the variant
+    /// set, so a variant whose sku matches nothing is a new row: the one that was already there
+    /// keeps its id, and the new one arrives active and priced.
+    /// </summary>
+    [Fact]
+    public async Task A_Variant_Can_Be_Added_To_An_Existing_Product()
+    {
+        var owner = await LoginAsync();
+        var slug = Unique("add");
+
+        var created = await owner.PostJsonAsync(ProductsPath, new
+        {
+            nameAr = "منتج",
+            slug,
+            options = new[] { new { name = "المقاس", values = new[] { "M", "L" } } },
+            variants = new[] { Variant($"SKU-{slug}-M", 10m, new[] { Pick(0, 0) }) },
+        });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var productId = (await ReadJsonAsync(created)).GetProperty("id").GetGuid();
+
+        var before = await VariantsAsync(owner, productId);
+        Assert.Single(before);
+
+        // The whole set goes back: the size that was there, and the one that is being added.
+        var patched = await owner.PatchJsonAsync($"{ProductsPath}/{productId}", new
+        {
+            nameAr = "منتج",
+            slug,
+            version = 1,
+            options = new[] { new { name = "المقاس", values = new[] { "M", "L" } } },
+            variants = new[]
+            {
+                Variant($"SKU-{slug}-M", 10m, new[] { Pick(0, 0) }),
+                Variant($"SKU-{slug}-L", 12m, new[] { Pick(0, 1) }),
+            },
+        });
+        Assert.Equal(HttpStatusCode.OK, patched.StatusCode);
+
+        var after = await VariantsAsync(owner, productId);
+        Assert.Equal(2, after.Count);
+        Assert.Equal(before[$"SKU-{slug}-M"].Id, after[$"SKU-{slug}-M"].Id);
+        Assert.True(after[$"SKU-{slug}-L"].IsActive);
+        Assert.Equal(12m, after[$"SKU-{slug}-L"].Price);
+    }
+
+    /// <summary>
+    /// The same refusal on the other way of naming a combination: positions into the product's
+    /// own options rather than value ids. A second variant that picks the same values is the same
+    /// sellable thing twice, and it is refused before anything is written.
+    /// </summary>
+    [Fact]
+    public async Task A_New_Variant_That_Repeats_A_Combination_By_Selection_Is_Refused()
+    {
+        var owner = await LoginAsync();
+        var slug = Unique("sel");
+
+        var created = await owner.PostJsonAsync(ProductsPath, new
+        {
+            nameAr = "منتج",
+            slug,
+            options = new[] { new { name = "المقاس", values = new[] { "M" } } },
+            variants = new[] { Variant($"SKU-{slug}-1", 10m, new[] { Pick(0, 0) }) },
+        });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var productId = (await ReadJsonAsync(created)).GetProperty("id").GetGuid();
+
+        var refused = await owner.PatchJsonAsync($"{ProductsPath}/{productId}", new
+        {
+            nameAr = "منتج",
+            slug,
+            version = 1,
+            options = new[] { new { name = "المقاس", values = new[] { "M" } } },
+            variants = new[]
+            {
+                Variant($"SKU-{slug}-1", 10m, new[] { Pick(0, 0) }),
+                Variant($"SKU-{slug}-2", 20m, new[] { Pick(0, 0) }),
+            },
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+
+        // Nothing was written: the product still has the one variant it started with.
+        var after = await VariantsAsync(owner, productId);
+        Assert.Single(after);
+    }
+
     private sealed record VariantState(Guid Id, decimal Price, bool IsActive);
 
     private static async Task<Dictionary<string, VariantState>> VariantsAsync(
