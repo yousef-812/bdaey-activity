@@ -35,6 +35,7 @@ public static class CouponEndpoints
     {
         var group = endpoints.MapGroup(PublicPrefix).AllowAnonymous();
         group.MapGet("/coupons/check", CheckAsync).RequireRateLimiting(PublicRateLimitPolicy);
+        group.MapPost("/enquiries", EnquiryEndpoints.SubmitAsync).RequireRateLimiting(PublicRateLimitPolicy);
 
         return endpoints;
     }

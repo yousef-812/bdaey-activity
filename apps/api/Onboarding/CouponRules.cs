@@ -30,11 +30,14 @@ public static class CouponRules
 
     public const string CodeMessage = "A code is 3 to 40 characters: letters, digits and dashes.";
 
-    public const string UnknownMessage = "We don't know that code. Check it with the shop that gave it to you.";
+    // The refusals below are read by the person filling the signup form, which is in Arabic,
+    // the same as the storefront. The rules above are read by the administrator issuing a
+    // coupon, which is the platform's English screen.
+    public const string UnknownMessage = "الكود ده مش معروف عندنا. راجعه معانا تاني.";
 
-    public const string UsedUpMessage = "That code has been used up. Ask us for a new one.";
+    public const string UsedUpMessage = "الكود ده استعمل حدوده. كلمنا وهنبعتلك واحد جديد.";
 
-    public const string ExpiredMessage = "That code has expired. Ask us for a new one.";
+    public const string ExpiredMessage = "الكود ده انتهت مدته. كلمنا وهنبعتلك واحد جديد.";
 
     /// <summary>A code as it is stored: no spaces, upper case, so it is typed either way.</summary>
     public static string NormalizeCode(string? code) =>

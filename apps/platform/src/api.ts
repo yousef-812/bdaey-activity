@@ -151,6 +151,18 @@ export type CouponInput = {
   note?: string;
 };
 
+/** Someone who filled the signup form, as the platform list shows them. */
+export type Enquiry = {
+  id: string;
+  shopName: string;
+  ownerName: string;
+  phone: string;
+  couponCode: string | null;
+  discountPercent: number | null;
+  status: string;
+  createdAt: string;
+};
+
 export type Invoice = {
   id: string;
   number: string;
@@ -204,6 +216,7 @@ export const api = {
       body,
     }),
   coupons: () => request<Coupon[]>('/api/platform/coupons'),
+  enquiries: () => request<Enquiry[]>('/api/platform/enquiries'),
   issueCoupon: (input: CouponInput) =>
     request<Coupon>('/api/platform/coupons', { method: 'POST', body: input }),
 

@@ -2032,6 +2032,70 @@ namespace Bdaey.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Bdaey.Api.Onboarding.Enquiry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasDefaultValueSql("gen_random_uuid()");
+
+                    b.Property<string>("CouponCode")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("coupon_code");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int?>("DiscountPercent")
+                        .HasColumnType("integer")
+                        .HasColumnName("discount_percent");
+
+                    b.Property<string>("OwnerName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("owner_name");
+
+                    b.Property<string>("Phone")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("phone");
+
+                    b.Property<string>("ShopName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("shop_name");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("new")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_enquiries_created_at");
+
+                    b.ToTable("enquiries", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_enquiries_discount", "discount_percent is null or (discount_percent between 1 and 100)");
+                            t.HasCheckConstraint("CK_enquiries_owner_name", "char_length(btrim(owner_name)) between 1 and 120");
+                            t.HasCheckConstraint("CK_enquiries_phone", "char_length(phone) between 8 and 16");
+                            t.HasCheckConstraint("CK_enquiries_shop_name", "char_length(btrim(shop_name)) between 1 and 120");
+                            t.HasCheckConstraint("CK_enquiries_status", "status IN ('new', 'called', 'opened', 'declined')");
+                        });
+                });
+
             modelBuilder.Entity("Bdaey.Api.Onboarding.Coupon", b =>
                 {
                     b.Property<string>("Code")

@@ -123,6 +123,10 @@ public class AppDbContext : DbContext
     // tenant to scope one to, no grant for the application role, and reached only through the
     // platform connection - the screen that issues them, and the signup form that spends one.
     public DbSet<Coupon> Coupons => Set<Coupon>();
+
+    // The people who asked to join. Platform table for the same reason as the coupons above:
+    // the platform role writes the public submission and reads the list.
+    public DbSet<Enquiry> Enquiries => Set<Enquiry>();
     // Billing and platform operations: the services the platform sells, what a tenant owes,
     // the money that arrived, what the platform spends, and the support and feedback tables.
     public DbSet<Service> Services => Set<Service>();
@@ -1193,6 +1197,32 @@ public DbSet<ServicePrice> ServicePrices => Set<ServicePrice>();
             e.Property(x => x.Amount).HasColumnName("amount").HasColumnType("numeric(12,2)");
             e.Property(x => x.OccurredAt).HasColumnName("occurred_at").HasDefaultValueSql("now()");
             e.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Enquiry>(e =>
+        {
+            e.ToTable("enquiries", table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_enquiries_shop_name", "char_length(btrim(shop_name)) between 1 and 120");
+                table.HasCheckConstraint(
+                    "CK_enquiries_owner_name", "char_length(btrim(owner_name)) between 1 and 120");
+                table.HasCheckConstraint("CK_enquiries_phone", "char_length(phone) between 8 and 16");
+                table.HasCheckConstraint("CK_enquiries_status", "status IN ('new', 'called', 'opened', 'declined')");
+                table.HasCheckConstraint(
+                    "CK_enquiries_discount",
+                    "discount_percent is null or (discount_percent between 1 and 100)");
+            });
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            e.Property(x => x.ShopName).HasColumnName("shop_name").HasMaxLength(120).IsRequired();
+            e.Property(x => x.OwnerName).HasColumnName("owner_name").HasMaxLength(120).IsRequired();
+            e.Property(x => x.Phone).HasColumnName("phone").HasMaxLength(16).IsRequired();
+            e.Property(x => x.CouponCode).HasColumnName("coupon_code").HasMaxLength(40);
+            e.Property(x => x.DiscountPercent).HasColumnName("discount_percent");
+            e.Property(x => x.Status).HasColumnName("status").HasMaxLength(20).HasDefaultValue("new");
+            e.Property(x => x.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            e.HasIndex(x => x.CreatedAt).HasDatabaseName("ix_enquiries_created_at");
         });
 
         modelBuilder.Entity<Coupon>(e =>
