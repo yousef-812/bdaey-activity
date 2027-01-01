@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { currentSession, signIn } from './api';
 import { BuilderBar, BuilderBody } from './builder/BuilderScreen';
 import { useBuilder } from './builder/useBuilder';
+import { OrdersBar, OrdersBody } from './orders/OrdersScreen';
+import { useOrders } from './orders/useOrders';
 
 /**
  * The dashboard: a shell with one screen per thing the shop does, and the bar across the top.
@@ -16,9 +18,12 @@ import { useBuilder } from './builder/useBuilder';
  * linked to and survives a reload, and no router is needed for two of them.
  */
 
-export type ScreenId = 'builder';
+export type ScreenId = 'builder' | 'orders';
 
-const SCREENS: { id: ScreenId; label: string }[] = [{ id: 'builder', label: 'المصمم' }];
+const SCREENS: { id: ScreenId; label: string }[] = [
+  { id: 'builder', label: 'المصمم' },
+  { id: 'orders', label: 'الطلبات' },
+];
 
 function screenFromHash(): ScreenId {
   const id = window.location.hash.replace('#', '');
@@ -80,6 +85,8 @@ export default function App() {
   }, []);
 
   const builder = useBuilder({ active: session === 'in' && screen === 'builder', onUnauthorized: unauthorized });
+  const orders = useOrders({ active: session === 'in' && screen === 'orders', onUnauthorized: unauthorized });
+  const active = screen === 'orders' ? orders : builder;
 
   const login = useCallback(async () => {
     const statusCode = await signIn(email, password);
@@ -134,9 +141,9 @@ export default function App() {
   }
 
   return (
-    <div className={screen === 'builder' ? builder.frameClass : 'builder'}>
+    <div className={active.frameClass}>
       <header className="builder-bar">
-        <strong>{builder.title}</strong>
+        <strong>{active.title}</strong>
         <nav className="builder-group">
           {SCREENS.map((item) => (
             <button
@@ -149,9 +156,9 @@ export default function App() {
             </button>
           ))}
         </nav>
-        {screen === 'builder' ? <BuilderBar b={builder} /> : null}
+        {screen === 'builder' ? <BuilderBar b={builder} /> : <OrdersBar o={orders} />}
       </header>
-      {screen === 'builder' ? <BuilderBody b={builder} /> : null}
+      {screen === 'builder' ? <BuilderBody b={builder} /> : <OrdersBody o={orders} />}
     </div>
   );
 }
