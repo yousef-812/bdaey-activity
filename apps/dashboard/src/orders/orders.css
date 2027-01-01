@@ -1,0 +1,113 @@
+/* The orders screen: the list on the right of the window, the open order beside it. */
+.orders-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24rem;
+  gap: 1rem;
+  padding: 1rem;
+  min-height: 0;
+  overflow: auto;
+}
+.orders-list {
+  min-width: 0;
+  overflow: auto;
+}
+.orders-table,
+.orders-lines {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.orders-table th,
+.orders-table td,
+.orders-lines th,
+.orders-lines td {
+  padding: 0.5rem 0.4rem;
+  border-bottom: 1px solid #e5e7eb;
+  text-align: start;
+  white-space: nowrap;
+}
+.orders-table tbody tr {
+  cursor: pointer;
+}
+.orders-table tbody tr:hover {
+  background: #f8fafc;
+}
+.orders-table tbody tr.on {
+  background: #eef2ff;
+}
+.orders-table td.paid {
+  color: #047857;
+  font-weight: 600;
+}
+.orders-table td.unpaid {
+  color: #b45309;
+  font-weight: 600;
+}
+.orders-empty {
+  padding: 2rem 0;
+  color: #6b7280;
+}
+.orders-detail {
+  border: 1px solid #e5e7eb;
+  border-radius: 0.75rem;
+  padding: 1rem;
+  background: #fff;
+}
+.orders-detail h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.05rem;
+}
+.orders-meta {
+  margin: 0 0 0.35rem;
+  color: #374151;
+  font-size: 0.85rem;
+}
+.orders-totals {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.2rem 1rem;
+  margin: 0.75rem 0;
+  font-size: 0.9rem;
+}
+.orders-totals dt {
+  color: #6b7280;
+}
+.orders-totals dd {
+  margin: 0;
+  text-align: end;
+}
+.orders-address ul {
+  margin: 0.25rem 0 0.75rem;
+  padding-inline-start: 1.1rem;
+  font-size: 0.85rem;
+}
+.orders-actions {
+  margin: 0.75rem 0;
+  flex-wrap: wrap;
+}
+.orders-confirm {
+  border: 1px solid #f59e0b;
+  background: #fffbeb;
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+  margin: 0.5rem 0;
+}
+.orders-confirm p {
+  margin: 0 0 0.5rem;
+  font-size: 0.9rem;
+}
+.orders-notice {
+  margin: 0.5rem 0;
+  font-size: 0.85rem;
+  color: #047857;
+}
+.orders-notice.is-error {
+  color: #b91c1c;
+  font-weight: 600;
+}
+.orders-events {
+  margin: 0.5rem 0 0;
+  padding-inline-start: 1.1rem;
+  font-size: 0.8rem;
+  color: #4b5563;
+}
