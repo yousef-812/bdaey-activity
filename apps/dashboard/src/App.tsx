@@ -6,6 +6,8 @@ import { BuilderBar, BuilderBody } from './builder/BuilderScreen';
 import { useBuilder } from './builder/useBuilder';
 import { OrdersBar, OrdersBody } from './orders/OrdersScreen';
 import { useOrders } from './orders/useOrders';
+import { StoreFaceBar, StoreFaceBody } from './store/StoreFaceScreen';
+import { useStoreFace } from './store/useStoreFace';
 
 /**
  * The dashboard: a shell with one screen per thing the shop does, and the bar across the top.
@@ -18,11 +20,12 @@ import { useOrders } from './orders/useOrders';
  * linked to and survives a reload, and no router is needed for two of them.
  */
 
-export type ScreenId = 'builder' | 'orders';
+export type ScreenId = 'builder' | 'orders' | 'store';
 
 const SCREENS: { id: ScreenId; label: string }[] = [
   { id: 'builder', label: 'المصمم' },
   { id: 'orders', label: 'الطلبات' },
+  { id: 'store', label: 'المتجر' },
 ];
 
 function screenFromHash(): ScreenId {
@@ -86,7 +89,31 @@ export default function App() {
 
   const builder = useBuilder({ active: session === 'in' && screen === 'builder', onUnauthorized: unauthorized });
   const orders = useOrders({ active: session === 'in' && screen === 'orders', onUnauthorized: unauthorized });
-  const active = screen === 'orders' ? orders : builder;
+  const face = useStoreFace({ active: session === 'in' && screen === 'store', onUnauthorized: unauthorized });
+
+  // One row per screen: what the bar shows, what fills the window, and what the frame calls
+  // itself. A new screen is a hook, two components and one line here.
+  const screens: Record<ScreenId, { title: string; frameClass: string; bar: React.ReactNode; body: React.ReactNode }> = {
+    builder: {
+      title: builder.title,
+      frameClass: builder.frameClass,
+      bar: <BuilderBar b={builder} />,
+      body: <BuilderBody b={builder} />,
+    },
+    orders: {
+      title: orders.title,
+      frameClass: orders.frameClass,
+      bar: <OrdersBar o={orders} />,
+      body: <OrdersBody o={orders} />,
+    },
+    store: {
+      title: face.title,
+      frameClass: face.frameClass,
+      bar: <StoreFaceBar s={face} />,
+      body: <StoreFaceBody s={face} />,
+    },
+  };
+  const shown = screens[screen];
 
   const login = useCallback(async () => {
     const statusCode = await signIn(email, password);
@@ -141,9 +168,9 @@ export default function App() {
   }
 
   return (
-    <div className={active.frameClass}>
+    <div className={shown.frameClass}>
       <header className="builder-bar">
-        <strong>{active.title}</strong>
+        <strong>{shown.title}</strong>
         <nav className="builder-group">
           {SCREENS.map((item) => (
             <button
@@ -156,9 +183,9 @@ export default function App() {
             </button>
           ))}
         </nav>
-        {screen === 'builder' ? <BuilderBar b={builder} /> : <OrdersBar o={orders} />}
+        {shown.bar}
       </header>
-      {screen === 'builder' ? <BuilderBody b={builder} /> : <OrdersBody o={orders} />}
+      {shown.body}
     </div>
   );
 }
