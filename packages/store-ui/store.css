@@ -1665,6 +1665,10 @@
   display: grid;
   gap: 0.75rem;
   justify-items: start;
+  /* Its grid cell is as tall as the gallery beside it; without these the rows and the chips
+     stretched to fill that height and the card read as a column of gaps. */
+  align-content: start;
+  align-self: start;
   padding: 1.25rem;
   background: var(--color-surface);
   border: 1px solid var(--color-line);
@@ -1688,6 +1692,7 @@
 }
 .store-ui .page-buy-sizes span {
   display: inline-flex;
+  align-self: start;
   align-items: center;
   justify-content: center;
   min-width: 2.6rem;
