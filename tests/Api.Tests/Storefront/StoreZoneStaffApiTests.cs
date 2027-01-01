@@ -67,7 +67,7 @@ public sealed class StoreZoneStaffApiTests : IClassFixture<TenancyApiFactory>
         var id = FindZone(before, "Fayoum-Staff-Delete").GetProperty("id").GetGuid();
 
         var deleted = await owner.DeleteAsync($"{StaffPath}/{id}");
-        Assert.Equal(HttpStatusCode.OK, deleted.StatusCode);
+        Assert.True(deleted.StatusCode == HttpStatusCode.OK, await deleted.Content.ReadAsStringAsync());
 
         var after = await ReadJsonAsync(await owner.GetAsync(StaffPath));
         Assert.DoesNotContain("Fayoum-Staff-Delete", Governorates(after));
