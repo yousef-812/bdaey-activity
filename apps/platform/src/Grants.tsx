@@ -96,7 +96,7 @@ export default function Grants({ initialTenantId }: { initialTenantId?: string }
     // it but the opposite click. So say what will happen, in the shop's own terms, first.
     const consequence =
       next === 'suspended'
-        ? `Suspend ${shop}? Its staff are refused on their next request: they cannot sign in, and the storefront refuses every visitor. Nothing here undoes that but setting the shop back to active.`
+        ? `Suspend ${shop}? From its next request, every visitor to its storefront gets the server's bare 403 "Forbidden" page - no shop, no products, no checkout - and its staff cannot sign in at all. Nothing is deleted, and nothing but setting it back to active undoes this.`
         : next === 'read_only'
           ? `Put ${shop} in read only? Its staff keep signing in and reading everything they have, and every write they attempt is refused from their next request.`
           : `Set ${shop} back to active? It works normally again from its next request.`;
@@ -165,6 +165,10 @@ export default function Grants({ initialTenantId }: { initialTenantId?: string }
     }
   }
 
+  // The shop's current state drives the suspension panel: a suspended shop offers the way back,
+  // an active one offers the way in.
+  const state = tenants.find((tenant) => tenant.id === tenantId)?.status ?? 'active';
+
   return (
     <section>
       <h2>Grants</h2>
@@ -183,19 +187,44 @@ export default function Grants({ initialTenantId }: { initialTenantId?: string }
       <label>
         State
         <select
-          value={tenants.find((tenant) => tenant.id === tenantId)?.status ?? ''}
+          value={state === 'suspended' || state === 'closed' ? 'suspended' : state}
           onChange={(event) => void changeState(event.target.value)}
         >
           <option value="active">active - the shop works</option>
           <option value="read_only">read only - it reads, it cannot write</option>
-          <option value="suspended">suspended - closed to everyone</option>
         </select>
       </label>
       <p>
         Read only is the state for a shop that is behind on its bill: it signs in and sees
-        everything it has, and nothing it writes is accepted. Suspended closes the shop to
-        everyone, and is for a shop that is gone rather than one that owes money.
+        everything it has, and nothing it writes is accepted. Suspending closes the shop to
+        everyone; it is separate, below, because of what it does to the shop&apos;s customers.
       </p>
+
+      <div className="panel">
+        <h3>Suspension</h3>
+        {state === 'suspended' || state === 'closed' ? (
+          <>
+            <p>
+              This shop is <strong>{state === 'closed' ? 'closed' : 'suspended'}</strong>. Every request to its host is
+              refused before anything runs: a visitor sees the server&apos;s bare 403 page, not the shop, and its staff
+              cannot sign in. Its data is untouched.
+            </p>
+            <button type="button" onClick={() => void changeState('active')}>
+              Set it back to active
+            </button>
+          </>
+        ) : (
+          <>
+            <p>
+              Suspending is for a shop that is gone or has to be stopped now, not one that owes money - that is read
+              only above.
+            </p>
+            <button type="button" onClick={() => void changeState('suspended')}>
+              Suspend this shop
+            </button>
+          </>
+        )}
+      </div>
 
       <table>
         <thead>

@@ -149,4 +149,53 @@ describe('the grants screen', () => {
     expect(screen.getByText(/the invoice cycle sets it/)).toBeTruthy();
     expect(screen.getByText(/2 are included in the base subscription/)).toBeTruthy();
   });
+
+  it('suspends as its own action, and says what the customer will see', async () => {
+    const calls: Call[] = [];
+    vi.stubGlobal('fetch', routes(calls));
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+
+    render(<Grants />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Suspend this shop' })).toBeTruthy());
+
+    screen.getByRole('button', { name: 'Suspend this shop' }).click();
+
+    expect(confirm).toHaveBeenCalledTimes(1);
+    const asked = confirm.mock.calls[0][0] as string;
+    expect(asked).toContain('Suspend Acme?');
+    expect(asked).toContain('403');
+    expect(asked).toContain('Forbidden');
+    expect(asked).toContain('cannot sign in');
+    expect(asked).toContain('nothing but setting it back to active undoes this');
+
+    // Cancelled: the shop keeps its state.
+    await waitFor(() => expect(calls.filter((call) => call.init?.method === 'PATCH')).toHaveLength(0));
+  });
+
+  it('shows a suspended shop, and offers the way back', async () => {
+    const calls: Call[] = [];
+    const suspended = [{ ...shops[0], status: 'suspended' }];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        calls.push({ url, init });
+        if (url.endsWith('/api/platform/tenants')) {
+          return respond(200, suspended);
+        }
+        if (url.endsWith('/api/platform/billing/versions/current')) {
+          return respond(200, terms);
+        }
+        if (url.endsWith(`/api/platform/tenants/${tenantId}/grants`)) {
+          return respond(200, grants);
+        }
+        return respond(404, { error: 'not found' });
+      }),
+    );
+
+    render(<Grants />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Set it back to active' })).toBeTruthy());
+    expect(screen.getByText(/bare 403 page, not the shop/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Suspend this shop' })).toBeNull();
+  });
 });
