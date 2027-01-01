@@ -83,6 +83,14 @@ public sealed record StoreCategoryView(Guid Id, Guid? ParentId, string NameAr, s
 /// <summary>What delivery costs to one governorate.</summary>
 public sealed record StoreZoneView(string Governorate, decimal Fee);
 
+/// <summary>
+/// One delivery zone as the shop's own staff reads it. The guest list carries only the zones a
+/// customer may order to, so a governorate the owner switched off would vanish with no way to
+/// find it again; this shape carries the id and the state so the staff list can show it and
+/// bring it back.
+/// </summary>
+public sealed record StaffZoneView(Guid Id, string Governorate, decimal Fee, bool IsActive);
+
 /// <summary>One line a guest sends: an id and a quantity, and nothing that sets a price.</summary>
 public sealed record CartLineInput(Guid? VariantId, int? Quantity);
 
