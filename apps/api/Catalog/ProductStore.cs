@@ -756,6 +756,12 @@ public sealed class ProductStore
             }
         }
 
+        // The options just written replace what the product had, so every value id a caller
+        // loaded before this write is gone. A variant named by one of those ids would be a
+        // foreign key violation deep in the write; it is a client mistake, and it is answered
+        // as one, with the way out in the sentence.
+        var written = input.Options is null ? null : valueIds.Values.ToHashSet();
+
         // A variant the caller names by id, or by the sku it already has, is updated where it
         // stands: the id survives, and so does everything that points at it.
         var byId = existing.ToDictionary(variant => variant.Id);
@@ -835,6 +841,11 @@ public sealed class ProductStore
             else if (variant.OptionValueIds is { Count: > 0 } ids)
             {
                 picked.AddRange(ids);
+            }
+
+            if (written is not null && picked.Any(id => !written.Contains(id)))
+            {
+                return "a variant names an option value that no longer exists; send selection instead";
             }
 
             if (match is not null)
