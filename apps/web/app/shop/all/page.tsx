@@ -1,4 +1,6 @@
 import { fetchStore } from '@/lib/api';
+import { AnnouncementStrip } from '@/components/AnnouncementStrip';
+import { StoreHeader } from '@/components/StoreSections';
 import { loadPageTree } from '@/components/PageTreeData';
 import { PageTree } from '@bdaey/store-ui';
 import { ProductRow } from '@/components/StoreSections';
@@ -36,16 +38,23 @@ export default async function AllProductsPage({
     page: Number.isFinite(pageNumber) && pageNumber > 0 ? pageNumber : 1,
   };
   const tree = await loadPageTree(categories, 'listing', listing);
+  const announcement = home.profile.face?.announcement;
   if (tree) {
     return (
-      <main className="store-page">
-        <PageTree
-          roots={tree.roots}
-          products={tree.products}
-          categories={categories}
-          listing={listing}
-        />
-      </main>
+      <>
+        {announcement?.enabled && announcement.text ? (
+          <AnnouncementStrip text={announcement.text} />
+        ) : null}
+        <StoreHeader profile={home.profile} categories={categories} />
+        <main className="store-page">
+          <PageTree
+            roots={tree.roots}
+            products={tree.products}
+            categories={categories}
+            listing={listing}
+          />
+        </main>
+      </>
     );
   }
   const chosen = category ? categories.find((entry) => entry.slug === category) : undefined;
