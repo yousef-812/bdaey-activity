@@ -1,9 +1,32 @@
 import { useEffect, useState } from 'react';
-import { ApiError, api, type Grant, type Tenant } from './api';
+import { ApiError, api, type Grant, type Tenant, type Terms } from './api';
 import { monthInWords } from './month';
 
 /** The services the panel can grant, in the order a shop meets them. */
 const CODES = ['base', 'storefront', 'branches', 'facebook'];
+
+/** What the branch grant means: the allowance, against the branches the terms include free. */
+const INCLUDED_BRANCHES = 2;
+
+function price(terms: Terms | null, code: string): string {
+  if (terms === null) {
+    return 'the price on the terms';
+  }
+
+  if (code === 'branches') {
+    return `${terms.extraBranchMonthlyPrice.toFixed(2)} EGP a month each`;
+  }
+
+  if (code === 'facebook') {
+    return `${terms.facebookMonthlyPrice.toFixed(2)} EGP a month`;
+  }
+
+  if (code === 'base') {
+    return `${terms.baseMonthlyPrice.toFixed(2)} EGP a month`;
+  }
+
+  return 'the price on the terms';
+}
 
 function stateWords(grant: Grant): string {
   if (grant.state === null) {
@@ -18,13 +41,21 @@ export default function Grants({ initialTenantId }: { initialTenantId?: string }
   const [tenantId, setTenantId] = useState<string>('');
   const [grants, setGrants] = useState<Grant[]>([]);
   const [quantities, setQuantities] = useState<Record<string, string>>({});
+  const [terms, setTerms] = useState<Terms | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
     void (async () => {
       try {
-        const list = await api.tenants();
+        const [list, current] = await Promise.all([
+          api.tenants(),
+          // The prices a grant will bill at come from the terms in force, so the question before
+          // a grant can name the money. If they cannot be read, the question still names the
+          // grant and says the price is on the terms.
+          api.currentTerms().catch(() => null),
+        ]);
+        setTerms(current);
         setTenants(list);
         if (list.length > 0) {
           // The shop picked on the shops tab wins; otherwise the first one.
@@ -83,9 +114,35 @@ export default function Grants({ initialTenantId }: { initialTenantId?: string }
     }
   }
 
+  /** The question a grant or a revocation asks, in the shop's own terms, with the money in it. */
+  function askGrant(code: string, enabled: boolean): string {
+    const shop = tenants.find((tenant) => tenant.id === tenantId)?.name ?? 'this shop';
+    const name = grants.find((row) => row.code === code)?.name ?? code;
+    const quantity = quantities[code];
+
+    if (code === 'branches') {
+      const allowed = quantity === undefined || quantity === '' ? null : Number(quantity);
+      return enabled
+        ? `Let ${shop} have ${allowed === null ? 'extra branches' : `${allowed} branches`}? ${INCLUDED_BRANCHES} are included and free; it is billed ${price(terms, 'branches')} for each branch it actually opens beyond those ${INCLUDED_BRANCHES}, from the next invoice. Permission alone bills nothing.`
+        : `Take the branch permission away from ${shop}? It keeps the ${INCLUDED_BRANCHES} included branches; any branch beyond them stops working at its next request, and the invoices stop billing for them from the next month.`;
+    }
+
+    if (enabled) {
+      return `Turn on ${name} for ${shop}? It bills ${price(terms, code)}, starting with the next invoice.`;
+    }
+
+    return `Turn off ${name} for ${shop}? It stops working at the shop's next request, and the next invoice no longer bills for it.`;
+  }
+
   async function save(code: string, enabled: boolean) {
     setError(null);
     setMessage(null);
+
+    // A grant changes access and, for branches and Facebook, what the shop is billed. So it asks
+    // first, naming the shop, the grant and the money.
+    if (!window.confirm(askGrant(code, enabled))) {
+      return;
+    }
 
     const quantity = quantities[code];
     const body: { enabled: boolean; quota?: string; quantity?: number } = { enabled };
@@ -145,9 +202,9 @@ export default function Grants({ initialTenantId }: { initialTenantId?: string }
           <tr>
             <th>Service</th>
             <th>State</th>
-            <th>How many</th>
-            <th>Paid to</th>
-            <th>Stops</th>
+            <th>Branches allowed</th>
+            <th>Cycle paid to</th>
+            <th>Access stops</th>
             <th />
           </tr>
         </thead>
@@ -190,6 +247,16 @@ export default function Grants({ initialTenantId }: { initialTenantId?: string }
       <p className="muted">
         A grant writes the platform&apos;s record and the row the modules check, together. Leaving the number empty keeps
         what the shop already has, so granting a service again never takes branches away from it.
+      </p>
+
+      <p className="muted">
+        Branches: {INCLUDED_BRANCHES} are included in the base subscription. The number here is how many the shop may
+        have; the invoice bills the branches it actually opens beyond {INCLUDED_BRANCHES}, not the ones it is allowed.
+      </p>
+
+      <p className="muted">
+        Access stops on the date in that column, and it is not set here: the invoice cycle sets it, as the period the
+        shop paid to plus the grace days on the terms. To move it, change what the shop is billed for, or the terms.
       </p>
 
       {message === null ? null : <p className="ok">{message}</p>}
