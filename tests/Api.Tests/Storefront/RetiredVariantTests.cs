@@ -52,7 +52,6 @@ public sealed class RetiredVariantTests : StorefrontTestBase
         var variants = document.GetProperty("variants").EnumerateArray().ToList();
         var retiredId = variants.Single(v => v.GetProperty("sku").GetString() == retiredSku).GetProperty("id").GetGuid();
         var keptId = variants.Single(v => v.GetProperty("sku").GetString() == keptSku).GetProperty("id").GetGuid();
-        var keptValueId = document.GetProperty("options")[0].GetProperty("values")[1].GetProperty("id").GetGuid();
 
         // Stock, so a guest can buy the size that is about to be retired.
         var main = await MainBranchAsync(owner);
@@ -89,7 +88,7 @@ public sealed class RetiredVariantTests : StorefrontTestBase
             options = new[] { new { name = "المقاس", values = new[] { "M", "L" } } },
             variants = new[]
             {
-                new { id = keptId, sku = keptSku, price = 120m, isActive = true, optionValueIds = new[] { keptValueId } },
+                new { id = keptId, sku = keptSku, price = 120m, isActive = true, selection = new[] { new { option = 0, value = 1 } } },
             },
         });
         Assert.True(
