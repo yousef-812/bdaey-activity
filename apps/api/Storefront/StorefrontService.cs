@@ -300,26 +300,16 @@ public sealed class StorefrontService
             {
                 await using var command = connection.CreateCommand();
                 command.Transaction = transaction;
-                command.CommandText = """
-                    delete from shipping_zones
-                    where tenant_id = @tenantId and id = @id
-                    returning governorate
-                    """;
+                command.CommandText = "delete from shipping_zones where tenant_id = @tenantId and id = @id";
                 command.Parameters.AddWithValue("@tenantId", _session.TenantId);
                 command.Parameters.AddWithValue("@id", id);
-
-                await using var reader = await command.ExecuteReaderAsync(ct);
-                if (!await reader.ReadAsync(ct))
+                if (await command.ExecuteNonQueryAsync(ct) == 0)
                 {
                     return StoreResult<Guid>.NotFound("no zone with that id");
                 }
 
-                var governorate = reader.GetString(0);
-                await reader.DisposeAsync();
-
                 await AuditAsync(connection, transaction, actorUserId, AuditActions.ShippingZoneDeleted,
-                    AuditTargets.Store, _session.TenantId, new { governorate }, ct);
-
+                    AuditTargets.Store, _session.TenantId, new { zoneId = id }, ct);
                 return StoreResult<Guid>.Ok(id);
             },
             cancellationToken);
