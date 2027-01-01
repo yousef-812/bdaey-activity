@@ -63,7 +63,7 @@ describe('the shops screen', () => {
       return respond(200, shops);
     }));
 
-    const { container } = render(<Shops onOpenGrants={() => {}} />);
+    const { container } = render(<Shops onOpenGrants={() => {}} onOpenBilling={() => {}} />);
 
     await waitFor(() => expect(container.querySelectorAll('tbody tr')).toHaveLength(2));
     const first = container.querySelector('tbody tr') as HTMLElement;
@@ -87,7 +87,7 @@ describe('the shops screen', () => {
       return respond(200, shops);
     }));
 
-    const { container } = render(<Shops onOpenGrants={() => {}} />);
+    const { container } = render(<Shops onOpenGrants={() => {}} onOpenBilling={() => {}} />);
     await waitFor(() => expect(container.querySelectorAll('tbody tr')).toHaveLength(2));
 
     screen.getByRole('button', { name: 'Open a shop' }).click();
@@ -129,7 +129,7 @@ describe('the shops screen', () => {
       return respond(200, shops);
     }));
 
-    const { container } = render(<Shops onOpenGrants={() => {}} />);
+    const { container } = render(<Shops onOpenGrants={() => {}} onOpenBilling={() => {}} />);
     await waitFor(() => expect(container.querySelectorAll('tbody tr')).toHaveLength(2));
 
     screen.getByRole('button', { name: 'Open a shop' }).click();
