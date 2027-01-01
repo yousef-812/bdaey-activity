@@ -179,7 +179,7 @@ describe('the products screen', () => {
       expect(patch).toBeTruthy();
       const body = JSON.parse(String(patch?.init?.body)) as {
         version: number;
-        variants: { id?: string; sku: string; price: number }[];
+        variants: { id?: string; sku: string; price: number; selection: { option: number; value: number }[] }[];
         options: { name: string; values: string[] }[];
       };
       // The version that was read, both variants, and the option set unchanged.
@@ -189,6 +189,10 @@ describe('the products screen', () => {
       expect(body.variants[0].price).toBe(760);
       expect(body.variants[1].sku).toBe('tee-L');
       expect(body.options[0]).toEqual({ name: 'المقاس', values: ['M', 'L'] });
+      // Named by position into those options, never by value id: the PATCH replaces the values.
+      expect(body.variants[0].selection).toEqual([{ option: 0, value: 0 }]);
+      expect(body.variants[1].selection).toEqual([{ option: 0, value: 1 }]);
+      expect(Object.keys(body.variants[0])).not.toContain('optionValueIds');
     });
   });
 
