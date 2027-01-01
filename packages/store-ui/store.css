@@ -1852,3 +1852,72 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+/* ---- gallery thumbnails ----
+   The thumbnails swap the big picture with radio buttons and sibling selectors, so the gallery
+   keeps working without script. Six photographs is the cap the renderer applies. */
+.store-ui .page-gallery {
+  display: grid;
+  gap: 0.75rem;
+}
+.store-ui .page-gallery .gallery-radio {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.store-ui .page-gallery .gallery-stage {
+  display: grid;
+}
+.store-ui .page-gallery .gallery-slide {
+  grid-area: 1 / 1;
+  display: none;
+}
+.store-ui .page-gallery .gallery-slide img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  border-radius: var(--radius);
+}
+.store-ui .page-gallery .gallery-slide:first-child {
+  display: block;
+}
+.store-ui .page-gallery .gallery-radio:checked ~ .gallery-stage .gallery-slide {
+  display: none;
+}
+.store-ui .page-gallery .gallery-radio:nth-of-type(1):checked ~ .gallery-stage .gallery-slide:nth-child(1),
+.store-ui .page-gallery .gallery-radio:nth-of-type(2):checked ~ .gallery-stage .gallery-slide:nth-child(2),
+.store-ui .page-gallery .gallery-radio:nth-of-type(3):checked ~ .gallery-stage .gallery-slide:nth-child(3),
+.store-ui .page-gallery .gallery-radio:nth-of-type(4):checked ~ .gallery-stage .gallery-slide:nth-child(4),
+.store-ui .page-gallery .gallery-radio:nth-of-type(5):checked ~ .gallery-stage .gallery-slide:nth-child(5),
+.store-ui .page-gallery .gallery-radio:nth-of-type(6):checked ~ .gallery-stage .gallery-slide:nth-child(6) {
+  display: block;
+}
+.store-ui .page-gallery .gallery-thumbs {
+  display: flex;
+  gap: 0.5rem;
+}
+.store-ui .page-gallery .gallery-thumb {
+  cursor: pointer;
+  opacity: 0.65;
+  border: 2px solid transparent;
+  border-radius: calc(var(--radius) / 2);
+  padding: 2px;
+}
+.store-ui .page-gallery .gallery-thumb img {
+  display: block;
+  width: 4.5rem;
+  height: 5.5rem;
+  object-fit: cover;
+  border-radius: calc(var(--radius) / 3);
+}
+.store-ui .page-gallery .gallery-radio:nth-of-type(1):checked ~ .gallery-thumbs .gallery-thumb:nth-child(1),
+.store-ui .page-gallery .gallery-radio:nth-of-type(2):checked ~ .gallery-thumbs .gallery-thumb:nth-child(2),
+.store-ui .page-gallery .gallery-radio:nth-of-type(3):checked ~ .gallery-thumbs .gallery-thumb:nth-child(3),
+.store-ui .page-gallery .gallery-radio:nth-of-type(4):checked ~ .gallery-thumbs .gallery-thumb:nth-child(4),
+.store-ui .page-gallery .gallery-radio:nth-of-type(5):checked ~ .gallery-thumbs .gallery-thumb:nth-child(5),
+.store-ui .page-gallery .gallery-radio:nth-of-type(6):checked ~ .gallery-thumbs .gallery-thumb:nth-child(6) {
+  opacity: 1;
+  border-color: var(--color-primary);
+}

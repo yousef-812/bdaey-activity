@@ -585,27 +585,44 @@ function Node({
     }
 
     case 'gallery': {
-      // The product's photographs, big one first with the rest as thumbnails. The shop's own
-      // gallery styles do the work, so the canvas and the product page draw the same picture.
+      // The product's photographs: one big picture, the rest as thumbnails that swap it. The
+      // swapping is radio buttons and CSS, not script, so the gallery is a server component like
+      // everything else in the tree and still works with no JavaScript.
       const items = products.get(node.id) ?? [];
       const product = items[0];
-      const images = [product?.imageUrl, product?.hoverImageUrl].filter(
-        (src): src is string => typeof src === 'string' && src.length > 0,
-      );
+      const images = [product?.imageUrl, product?.hoverImageUrl]
+        .filter((src): src is string => typeof src === 'string' && src.length > 0)
+        .slice(0, 6);
       if (images.length === 0) {
         return null;
       }
+
       return (
         <div className="page-gallery">
-          <div className="gallery-main">
-            <img src={images[0]} alt="" />
+          {images.map((src, index) => (
+            <input
+              key={`radio-${src}`}
+              className="gallery-radio"
+              type="radio"
+              name={`gallery-${node.id}`}
+              id={`gallery-${node.id}-${index}`}
+              defaultChecked={index === 0}
+              aria-label={`صورة ${index + 1}`}
+            />
+          ))}
+          <div className="gallery-stage">
+            {images.map((src) => (
+              <div key={`slide-${src}`} className="gallery-slide">
+                <img src={src} alt="" />
+              </div>
+            ))}
           </div>
           {images.length > 1 ? (
             <div className="gallery-thumbs">
-              {images.slice(1).map((src) => (
-                <span key={src} className="gallery-thumb">
+              {images.map((src, index) => (
+                <label key={`thumb-${src}`} className="gallery-thumb" htmlFor={`gallery-${node.id}-${index}`}>
                   <img src={src} alt="" />
-                </span>
+                </label>
               ))}
             </div>
           ) : null}
