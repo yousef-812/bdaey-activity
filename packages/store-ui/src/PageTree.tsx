@@ -137,7 +137,8 @@ export async function loadProducts(
   for (const node of nodes) {
     // A card shows a shelf of products; the buy block and the phone bar show the one product they
     // point at. Both look their product up by the node's id.
-    const single = node.type === 'buy_block' || node.type === 'sticky_buy';
+    const single =
+      node.type === 'buy_block' || node.type === 'sticky_buy' || node.type === 'gallery';
     if (node.type !== 'product_card' && !single) {
       continue;
     }
@@ -405,6 +406,35 @@ function Node({
           <button type="button" className="page-sticky-action">
             {text(node.settings.label, 'أضيفي للسلة')}
           </button>
+        </div>
+      );
+    }
+
+    case 'gallery': {
+      // The product's photographs, big one first with the rest as thumbnails. The shop's own
+      // gallery styles do the work, so the canvas and the product page draw the same picture.
+      const items = products.get(node.id) ?? [];
+      const product = items[0];
+      const images = [product?.imageUrl, product?.hoverImageUrl].filter(
+        (src): src is string => typeof src === 'string' && src.length > 0,
+      );
+      if (images.length === 0) {
+        return null;
+      }
+      return (
+        <div className="page-gallery">
+          <div className="gallery-main">
+            <img src={images[0]} alt="" />
+          </div>
+          {images.length > 1 ? (
+            <div className="gallery-thumbs">
+              {images.slice(1).map((src) => (
+                <span key={src} className="gallery-thumb">
+                  <img src={src} alt="" />
+                </span>
+              ))}
+            </div>
+          ) : null}
         </div>
       );
     }

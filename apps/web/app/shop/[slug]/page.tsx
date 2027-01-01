@@ -115,7 +115,9 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
       <>
         {announcement?.enabled && announcement.text ? <AnnouncementStrip text={announcement.text} /> : null}
         {profile ? <StoreHeader profile={profile} categories={categories ?? []} /> : null}
-        <main className="product">
+        {/* Not the template's `product` grid: that one is two columns built for its own gallery
+            and info children, and a tree in it lands in a single 550px track. */}
+        <main className="store-page">
           <PageTree roots={built.roots} products={built.products} categories={categories ?? []} />
         </main>
       </>
