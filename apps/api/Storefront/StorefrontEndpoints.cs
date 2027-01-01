@@ -94,6 +94,11 @@ public static class StorefrontEndpoints
         settings.MapPatch("/profile", UpdateProfileAsync).RequireAuthorization(StorefrontPermissions.StoreManage);
         settings.MapPut("/sections", ReplaceSectionsAsync).RequireAuthorization(StorefrontPermissions.StoreManage);
         settings.MapPut("/zones", UpsertZoneAsync).RequireAuthorization(StorefrontPermissions.StoreManage);
+
+        // The staff read, which carries the switched-off zones the guest list leaves out, and the
+        // delete for a zone the shop no longer delivers to at all.
+        settings.MapGet("/zones", ListStaffZonesAsync).RequireAuthorization(StorefrontPermissions.StoreManage);
+        settings.MapDelete("/zones/{id:guid}", DeleteZoneAsync).RequireAuthorization(StorefrontPermissions.StoreManage);
         settings.MapGet("/face", GetFaceAsync).RequireAuthorization(StorefrontPermissions.StoreManage);
         settings.MapPut("/face", PutFaceAsync).RequireAuthorization(StorefrontPermissions.StoreManage);
         settings.MapGet("/pages/{page}", Bdaey.Api.Pages.PageEndpoints.GetAsync).RequireAuthorization(StorefrontPermissions.StoreManage);
@@ -243,6 +248,16 @@ public static class StorefrontEndpoints
         ShippingZoneInput request,
         CancellationToken ct) =>
         Respond(await service.UpsertZoneAsync(request, CurrentUserId(context), ct));
+
+    private static async Task<IResult> ListStaffZonesAsync(StorefrontService service, CancellationToken ct) =>
+        Results.Json(await service.ListStaffZonesAsync(ct), Json);
+
+    private static async Task<IResult> DeleteZoneAsync(
+        Guid id,
+        HttpContext context,
+        StorefrontService service,
+        CancellationToken ct) =>
+        Respond(await service.DeleteZoneAsync(id, CurrentUserId(context), ct));
 
     private static async Task<IResult> ListBlockedAsync(StorefrontService service, CancellationToken ct) =>
         Results.Json(await service.ListBlockedPhonesAsync(ct), Json);
