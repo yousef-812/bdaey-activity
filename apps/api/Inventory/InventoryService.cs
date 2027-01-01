@@ -118,7 +118,7 @@ public sealed class InventoryService
         command.Transaction = transaction;
         command.CommandText = """
             select quantity from entitlements
-            where tenant_id = @tenant and service_code = @service and state = 'granted'
+            where tenant_id = @tenant and service_code = @service and state = 'granted' and (expires_at is null or expires_at > now())
             """;
         command.Parameters.AddWithValue("@tenant", _session.TenantId);
         command.Parameters.AddWithValue("@service", Billing.ServiceCodes.Branches);

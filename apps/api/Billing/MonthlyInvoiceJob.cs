@@ -99,15 +99,22 @@ public sealed class InvoiceRunStore
             await SetTenantAsync(connection, transaction, tenantId, cancellationToken);
 
             var entitlements = await ReadEntitlementsAsync(connection, transaction, cancellationToken);
+            var subscriptions = await ReadSubscriptionsAsync(connection, transaction, tenantId, cancellationToken);
             var lines = new List<InvoiceLine>();
 
-            if (entitlements.ContainsKey(ServiceCodes.Base))
+            if (entitlements.TryGetValue(ServiceCodes.Base, out var baseEntitlement)
+                && BaseIsBillable(subscriptions, baseEntitlement, periodEnd))
             {
                 lines.Add(new InvoiceLine(
                     $"Base subscription {periodMonth:yyyy-MM}",
                     version.BaseMonthlyPrice,
                     ServiceCodes.Base,
-                    JsonSerializer.Serialize(new { month = periodMonth.ToString("yyyy-MM"), kind = "base" })));
+                    JsonSerializer.Serialize(new
+                    {
+                        month = periodMonth.ToString("yyyy-MM"),
+                        kind = "base",
+                        cycle = CycleFor(subscriptions, ServiceCodes.Base),
+                    })));
             }
 
             if (entitlements.TryGetValue(ServiceCodes.Branches, out var branches))
@@ -212,10 +219,18 @@ public sealed class InvoiceRunStore
                     where tenant_id = @tenant and service_code = @service
                     """;
                 var grace = version.GraceDaysFor(serviceCode);
+
+                // A yearly subscription buys a year: the invoice covers the cycle the shop is on,
+                // and the next invoice for that service is the one whose month reaches its end.
+                var coveredTo = string.Equals(
+                    CycleFor(subscriptions, serviceCode), SubscriptionCycles.Yearly, StringComparison.Ordinal)
+                    ? periodEnd.AddYears(1)
+                    : periodEnd;
+
                 arm.Parameters.AddWithValue("@tenant", tenantId);
                 arm.Parameters.AddWithValue("@service", serviceCode);
-                arm.Parameters.AddWithValue("@periodEnd", periodEnd);
-                arm.Parameters.AddWithValue("@expiresAt", periodEnd.AddDays(grace));
+                arm.Parameters.AddWithValue("@periodEnd", coveredTo);
+                arm.Parameters.AddWithValue("@expiresAt", coveredTo.AddDays(grace));
                 arm.Parameters.AddWithValue("@grace", grace);
                 await arm.ExecuteNonQueryAsync(cancellationToken);
             }
@@ -226,6 +241,71 @@ public sealed class InvoiceRunStore
 
         await transaction.CommitAsync(cancellationToken);
         return new InvoiceRunOutcome(periodMonth, issued, skipped, nothingToBill, numbers);
+    }
+
+    /// <summary>
+    /// Whether this month's invoice carries the base subscription. Two things can stop it: a
+    /// subscription that is no longer active is not billed and is not extended, and a yearly
+    /// subscription already paid through the end of this month is billed in the month its year
+    /// runs out, not in the eleven before it. A shop with no subscription row at all is the
+    /// platform's default monthly sale, which is billed every month as it always was.
+    /// </summary>
+    private static bool BaseIsBillable(
+        Dictionary<string, (string Cycle, string Status)> subscriptions,
+        EntitlementView entitlement,
+        DateTime periodEnd)
+    {
+        if (!subscriptions.TryGetValue(ServiceCodes.Base, out var subscription))
+        {
+            return true;
+        }
+
+        if (!string.Equals(subscription.Status, SubscriptionStatuses.Active, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return !string.Equals(subscription.Cycle, SubscriptionCycles.Yearly, StringComparison.Ordinal)
+            || entitlement.PeriodEnd is not { } paidThrough
+            || paidThrough <= periodEnd;
+    }
+
+    /// <summary>The cycle the shop is on for one service: monthly unless a subscription says otherwise.</summary>
+    private static string CycleFor(
+        Dictionary<string, (string Cycle, string Status)> subscriptions,
+        string serviceCode) =>
+        subscriptions.TryGetValue(serviceCode, out var subscription) && subscription.Cycle.Length > 0
+            ? subscription.Cycle
+            : SubscriptionCycles.Monthly;
+
+    /// <summary>
+    /// The shop's newest subscription per service. The job bills what the shop is on, so a
+    /// cancelled row must be visible here rather than read as "no subscription".
+    /// </summary>
+    private static async Task<Dictionary<string, (string Cycle, string Status)>> ReadSubscriptionsAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid tenantId,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            select distinct on (service_code) service_code, cycle, status
+            from subscriptions
+            where subject_tenant_id = @tenant
+            order by service_code, created_at desc
+            """;
+        command.Parameters.AddWithValue("@tenant", tenantId);
+
+        var rows = new Dictionary<string, (string Cycle, string Status)>(StringComparer.Ordinal);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            rows[reader.GetString(0)] = (reader.GetString(1), reader.GetString(2));
+        }
+
+        return rows;
     }
 
     private static async Task<BillingVersionView?> ReadVersionAsync(
