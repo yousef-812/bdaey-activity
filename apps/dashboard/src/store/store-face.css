@@ -75,3 +75,14 @@
   color: #b91c1c;
   font-weight: 600;
 }
+
+/* The colours, the blocks and the zone states: the face screen's own shapes. */
+.face-colours, .face-blocks { display: block; }
+.face-colour { display: flex; align-items: center; gap: 0.5rem; margin: 0.35rem 0; }
+.face-colour input[type='color'] { width: 2.5rem; height: 2rem; padding: 0; border: 1px solid #d8d8d8; }
+.face-colour code { font-size: 0.85rem; color: #555; }
+.face-block { border-top: 1px solid #eee; padding-top: 0.5rem; margin-top: 0.5rem; }
+.face-block label { display: block; margin: 0.35rem 0; }
+.face-upload { margin-top: 0.75rem; }
+tr.is-off td { color: #888; }
+tr.is-off td:first-child { text-decoration: line-through; }
