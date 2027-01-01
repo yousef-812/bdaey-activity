@@ -60,6 +60,10 @@ export function ProductsBar({ p }: { p: Products }) {
 }
 
 export function ProductsBody({ p }: { p: Products }) {
+  // One local name for the open product: the callbacks below close over it, and a closure over
+  // `p.product` would lose the narrowing the branch above just established.
+  const product = p.product;
+
   return (
     <div className="products-body">
       <section className="products-list">
@@ -142,13 +146,13 @@ export function ProductsBody({ p }: { p: Products }) {
             </div>
             {p.notice ? <p className={p.failed ? 'products-notice is-error' : 'products-notice'}>{p.notice}</p> : null}
           </section>
-        ) : p.product === null ? (
+        ) : product === null ? (
           <p>اختر منتجاً من القائمة.</p>
         ) : (
           <section className="products-edit">
             <div className="products-edit-head">
-              <h2>{p.product.nameAr}</h2>
-              <span className="products-version">إصدار {p.product.version}</span>
+              <h2>{product.nameAr}</h2>
+              <span className="products-version">إصدار {product.version}</span>
             </div>
 
             <label>
@@ -186,6 +190,7 @@ export function ProductsBody({ p }: { p: Products }) {
             <table className="products-variants">
               <thead>
                 <tr>
+                  <th>القيمة</th>
                   <th>SKU</th>
                   <th>السعر</th>
                   <th>قبل الخصم</th>
@@ -196,6 +201,32 @@ export function ProductsBody({ p }: { p: Products }) {
               <tbody>
                 {p.rows.map((row, index) => (
                   <tr key={row.id ?? `new-${index}`}>
+                    <td className="products-values">
+                      {(product.options ?? []).length === 0 ? (
+                        <span className="products-slug">بلا خيارات</span>
+                      ) : (
+                        (product.options ?? []).map((option, optionIndex) => (
+                          <select
+                            key={option.id}
+                            aria-label={option.name}
+                            value={row.selection[optionIndex] ?? 0}
+                            onChange={(event) =>
+                              p.setRow(index, {
+                                selection: row.selection.map((value, at) =>
+                                  at === optionIndex ? Number(event.target.value) : value,
+                                ),
+                              })
+                            }
+                          >
+                            {option.values.map((value, valueIndex) => (
+                              <option key={value.id} value={valueIndex}>
+                                {value.value}
+                              </option>
+                            ))}
+                          </select>
+                        ))
+                      )}
+                    </td>
                     <td>
                       <input value={row.sku} onChange={(event) => p.setRow(index, { sku: event.target.value })} />
                     </td>
@@ -249,7 +280,7 @@ export function ProductsBody({ p }: { p: Products }) {
 
             <h3>الصور</h3>
             <div className="products-images">
-              {p.product.images.map((image) => (
+              {product.images.map((image) => (
                 <figure key={image.id}>
                   <img src={image.url} alt="" />
                   <button type="button" onClick={() => void p.removeImage(image.id)}>
@@ -318,7 +349,7 @@ export function ProductsBody({ p }: { p: Products }) {
                   onChange={(event) => p.setReceipt({ ...p.receipt, variantId: event.target.value })}
                 >
                   <option value="">المقاس</option>
-                  {p.product.variants.map((variant) => (
+                  {product.variants.map((variant) => (
                     <option key={variant.id} value={variant.id}>
                       {variant.sku}
                     </option>
@@ -352,7 +383,7 @@ export function ProductsBody({ p }: { p: Products }) {
                   onChange={(event) => p.setAdjustment({ ...p.adjustment, variantId: event.target.value })}
                 >
                   <option value="">المقاس</option>
-                  {p.product.variants.map((variant) => (
+                  {product.variants.map((variant) => (
                     <option key={variant.id} value={variant.id}>
                       {variant.sku}
                     </option>
