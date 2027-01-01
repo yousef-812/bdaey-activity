@@ -125,6 +125,15 @@ services:
     ports:
       - "127.0.0.1:${WEB_PORT:-18000}:3000"
 
+  marketing:
+    build:
+      # From the root, so the workspace install covers this app like the others.
+      context: .
+      dockerfile: apps/marketing/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MARKETING_PORT:-18003}:3000"
+
   dashboard:
     build:
       # From the root, so the shared store package is inside the build context.
@@ -156,6 +165,7 @@ services:
       - api
       - web
       - platform
+      - marketing
     ports:
       - "127.0.0.1:${PROXY_PORT:-80}:80"
     volumes:
