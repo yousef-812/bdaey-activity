@@ -70,6 +70,8 @@ public static class AuditActions
 
     public const string ShippingZoneUpdated = "store.shipping_zone_updated";
 
+    public const string ShippingZoneDeleted = "store.shipping_zone_deleted";
+
     public const string PhoneBlocked = "store.phone_blocked";
 
     public const string PhoneUnblocked = "store.phone_unblocked";
