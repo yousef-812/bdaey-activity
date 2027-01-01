@@ -258,6 +258,72 @@ public sealed class StorefrontService
             },
             cancellationToken);
 
+    /// <summary>
+    /// Every zone the shop has, switched off ones included. The guest list is the active zones
+    /// only, so this is the only read that can show an owner what they switched off.
+    /// </summary>
+    public Task<List<StaffZoneView>> ListStaffZonesAsync(CancellationToken cancellationToken) =>
+        _db.InTenantAsync(
+            async (connection, transaction, ct) =>
+            {
+                var zones = new List<StaffZoneView>();
+                await using var command = connection.CreateCommand();
+                command.Transaction = transaction;
+                command.CommandText = """
+                    select id, governorate, fee, is_active from shipping_zones
+                    where tenant_id = @tenantId
+                    order by governorate
+                    """;
+                command.Parameters.AddWithValue("@tenantId", _session.TenantId);
+
+                await using var reader = await command.ExecuteReaderAsync(ct);
+                while (await reader.ReadAsync(ct))
+                {
+                    zones.Add(new StaffZoneView(
+                        reader.GetGuid(0), reader.GetString(1), reader.GetDecimal(2), reader.GetBoolean(3)));
+                }
+
+                return zones;
+            },
+            cancellationToken);
+
+    /// <summary>
+    /// Deletes a zone outright. Switching one off hides it from customers and keeps it here; a
+    /// zone the shop no longer delivers to at all is a row nobody needs, so this removes it.
+    /// </summary>
+    public Task<StoreResult<Guid>> DeleteZoneAsync(
+        Guid id,
+        Guid actorUserId,
+        CancellationToken cancellationToken) =>
+        _db.InTenantAsync(
+            async (connection, transaction, ct) =>
+            {
+                await using var command = connection.CreateCommand();
+                command.Transaction = transaction;
+                command.CommandText = """
+                    delete from shipping_zones
+                    where tenant_id = @tenantId and id = @id
+                    returning governorate
+                    """;
+                command.Parameters.AddWithValue("@tenantId", _session.TenantId);
+                command.Parameters.AddWithValue("@id", id);
+
+                await using var reader = await command.ExecuteReaderAsync(ct);
+                if (!await reader.ReadAsync(ct))
+                {
+                    return StoreResult<Guid>.NotFound("no zone with that id");
+                }
+
+                var governorate = reader.GetString(0);
+                await reader.DisposeAsync();
+
+                await AuditAsync(connection, transaction, actorUserId, AuditActions.ShippingZoneDeleted,
+                    AuditTargets.Store, _session.TenantId, new { governorate }, ct);
+
+                return StoreResult<Guid>.Ok(id);
+            },
+            cancellationToken);
+
     // ---- what a shop edits ----
 
     public Task<StoreResult<StoreProfileView>> UpdateProfileAsync(
