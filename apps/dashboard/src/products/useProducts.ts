@@ -78,9 +78,53 @@ export type VariantRow = {
   price: string;
   compareAtPrice: string;
   isActive: boolean;
+  /** One value position per option, in the option order the product was loaded with. */
+  selection: number[];
 };
 
 export type ProductsOptions = { active: boolean; onUnauthorized: () => void };
+
+/** Where a loaded variant sits in its product's options, as positions rather than value ids. */
+function rowOf(product: Product, variant: Variant): VariantRow {
+  const selection = product.options.map((option) => {
+    const at = option.values.findIndex((value) => variant.optionValueIds.includes(value.id));
+    return at < 0 ? 0 : at;
+  });
+  return {
+    id: variant.id,
+    sku: variant.sku,
+    price: String(variant.price),
+    compareAtPrice: variant.compareAtPrice === null ? '' : String(variant.compareAtPrice),
+    isActive: variant.isActive,
+    selection,
+  };
+}
+
+/** The whole product as the PATCH wants it: what was loaded, plus the rows as they stand now. */
+function documentBody(
+  product: Product,
+  fields: { nameAr: string; nameEn: string; slug: string; descriptionAr: string; status: string },
+  rows: VariantRow[],
+  status: string,
+) {
+  return {
+    nameAr: fields.nameAr,
+    nameEn: fields.nameEn || null,
+    slug: fields.slug,
+    descriptionAr: fields.descriptionAr || null,
+    status,
+    version: product.version,
+    options: product.options.map((option) => ({ name: option.name, values: option.values.map((value) => value.value) })),
+    variants: rows.map((row) => ({
+      ...(row.id ? { id: row.id } : {}),
+      sku: row.sku,
+      price: Number(row.price),
+      compareAtPrice: row.compareAtPrice === '' ? null : Number(row.compareAtPrice),
+      isActive: row.isActive,
+      selection: row.selection.map((value, option) => ({ option, value })),
+    })),
+  };
+}
 
 export function useProducts({ active, onUnauthorized }: ProductsOptions) {
   const [items, setItems] = useState<ProductListItem[]>([]);
@@ -208,15 +252,7 @@ export function useProducts({ active, onUnauthorized }: ProductsOptions) {
         descriptionAr: found.descriptionAr ?? '',
         status: found.status,
       });
-      setRows(
-        found.variants.map((variant) => ({
-          id: variant.id,
-          sku: variant.sku,
-          price: String(variant.price),
-          compareAtPrice: variant.compareAtPrice === null ? '' : String(variant.compareAtPrice),
-          isActive: variant.isActive,
-        })),
-      );
+      setRows(found.variants.map((variant) => rowOf(found, variant)));
       await loadStock(found.variants.map((variant) => variant.id));
     },
     [loadStock, onUnauthorized],
@@ -231,8 +267,19 @@ export function useProducts({ active, onUnauthorized }: ProductsOptions) {
   }, []);
 
   const addRow = useCallback(() => {
-    setRows((current) => [...current, { id: null, sku: '', price: '', compareAtPrice: '', isActive: true }]);
-  }, []);
+    setRows((current) => [
+      ...current,
+      {
+        id: null,
+        sku: '',
+        price: '',
+        compareAtPrice: '',
+        isActive: true,
+        // A new size starts on the first value of each option; the owner picks the real one.
+        selection: (product?.options ?? []).map(() => 0),
+      },
+    ]);
+  }, [product]);
 
   const removeRow = useCallback((index: number) => {
     setRows((current) => current.filter((_, at) => at !== index));
@@ -241,6 +288,10 @@ export function useProducts({ active, onUnauthorized }: ProductsOptions) {
   /**
    * Saves the product. Everything the API sent comes back unchanged, the rows the owner edited
    * are the variants, and a row without an id is a new one. The version is the one that was read.
+   *
+   * The variants are named by `selection` - a position into the options in the same body - and
+   * never by value id: the PATCH replaces the option values, so the ids the screen loaded are
+   * gone by the time the write lands, and naming a dead id is a 500.
    */
   const save = useCallback(async () => {
     if (!product) {
@@ -253,25 +304,7 @@ export function useProducts({ active, onUnauthorized }: ProductsOptions) {
       method: 'PATCH',
       credentials: 'include',
       headers: headers(true),
-      body: JSON.stringify({
-        nameAr: fields.nameAr,
-        nameEn: fields.nameEn || null,
-        slug: fields.slug,
-        descriptionAr: fields.descriptionAr || null,
-        status: fields.status,
-        version: product.version,
-        options: product.options.map((option) => ({ name: option.name, values: option.values.map((value) => value.value) })),
-        variants: rows.map((row) => ({
-          ...(row.id ? { id: row.id } : {}),
-          sku: row.sku,
-          price: Number(row.price),
-          compareAtPrice: row.compareAtPrice === '' ? null : Number(row.compareAtPrice),
-          isActive: row.isActive,
-          ...(row.id
-            ? { optionValueIds: product.variants.find((variant) => variant.id === row.id)?.optionValueIds ?? [] }
-            : {}),
-        })),
-      }),
+      body: JSON.stringify(documentBody(product, fields, rows, fields.status)),
     });
     setBusy(false);
     if (response.status === 401 || response.status === 403) {
@@ -287,15 +320,7 @@ export function useProducts({ active, onUnauthorized }: ProductsOptions) {
     }
     const saved = (await response.json()) as Product;
     setProduct(saved);
-    setRows(
-      saved.variants.map((variant) => ({
-        id: variant.id,
-        sku: variant.sku,
-        price: String(variant.price),
-        compareAtPrice: variant.compareAtPrice === null ? '' : String(variant.compareAtPrice),
-        isActive: variant.isActive,
-      })),
-    );
+    setRows(saved.variants.map((variant) => rowOf(saved, variant)));
     setNotice('تم الحفظ');
     await list(cursor);
   }, [cursor, fields, list, onUnauthorized, product, rows]);
@@ -311,23 +336,7 @@ export function useProducts({ active, onUnauthorized }: ProductsOptions) {
       method: 'PATCH',
       credentials: 'include',
       headers: headers(true),
-      body: JSON.stringify({
-        nameAr: fields.nameAr,
-        slug: fields.slug,
-        status: 'archived',
-        version: product.version,
-        options: product.options.map((option) => ({ name: option.name, values: option.values.map((value) => value.value) })),
-        variants: rows.map((row) => ({
-          ...(row.id ? { id: row.id } : {}),
-          sku: row.sku,
-          price: Number(row.price),
-          compareAtPrice: row.compareAtPrice === '' ? null : Number(row.compareAtPrice),
-          isActive: row.isActive,
-          ...(row.id
-            ? { optionValueIds: product.variants.find((variant) => variant.id === row.id)?.optionValueIds ?? [] }
-            : {}),
-        })),
-      }),
+      body: JSON.stringify(documentBody(product, fields, rows, 'archived')),
     });
     setBusy(false);
     if (response.status === 401 || response.status === 403) {
