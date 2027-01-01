@@ -2,6 +2,7 @@ export {
   PageTree,
   buildTree,
   loadProducts,
+  type ListingView,
   type NodeWrapper,
   type PageNodeView,
   type PageTreeNode,

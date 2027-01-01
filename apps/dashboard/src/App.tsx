@@ -42,6 +42,11 @@ const TYPE_LABELS: Record<string, string> = {
   text: 'نص',
   product_card: 'بطاقة منتج',
   gallery: 'معرض الصور',
+  breadcrumb: 'مسار التنقل',
+  filter_bar: 'شريط الفلاتر',
+  sort_control: 'ترتيب',
+  product_grid: 'شبكة منتجات',
+  pagination: 'ترقيم الصفحات',
   category_row: 'أقسام',
   category_tile: 'قسم',
   footer_columns: 'تذييل',
@@ -75,6 +80,11 @@ const PALETTE: PaletteItem[] = [
   { type: 'product_card', label: 'بطاقة منتج', kind: 'component', preset: { variant: 'default' } },
   { type: 'product_card', label: 'بطاقة صغيرة', kind: 'component', preset: { variant: 'compact' } },
   { type: 'product_card', label: 'بطاقة كبيرة', kind: 'component', preset: { variant: 'feature' } },
+  { type: 'breadcrumb', label: 'مسار التنقل', kind: 'component' },
+  { type: 'filter_bar', label: 'شريط الفلاتر', kind: 'component' },
+  { type: 'sort_control', label: 'ترتيب', kind: 'component' },
+  { type: 'product_grid', label: 'شبكة منتجات', kind: 'component' },
+  { type: 'pagination', label: 'ترقيم الصفحات', kind: 'component' },
   { type: 'category_row', label: 'أقسام', kind: 'component' },
   { type: 'category_tile', label: 'قسم', kind: 'component' },
   { type: 'footer_columns', label: 'تذييل', kind: 'component' },
@@ -161,7 +171,7 @@ export default function App() {
   const [breakpoint, setBreakpoint] = useState<Breakpoint>('desktop');
   // The builder edits one page at a time: the home page and the product page are the same tree
   // with the same components, only the nodes differ.
-  const [page, setPage] = useState<'home' | 'product'>('home');
+  const [page, setPage] = useState<'home' | 'product' | 'listing'>('home');
   const [status, setStatus] = useState('جار التحميل…');
   const [signedIn, setSignedIn] = useState(true);
   const [past, setPast] = useState<Node[][]>([]);
@@ -523,13 +533,18 @@ export default function App() {
   return (
     <div className={review ? 'builder is-reviewing' : 'builder'}>
       <header className="builder-bar">
-        <strong>{page === 'home' ? 'الصفحة الرئيسية' : 'صفحة المنتج'}</strong>
+        <strong>
+          {page === 'home' ? 'الصفحة الرئيسية' : page === 'product' ? 'صفحة المنتج' : 'صفحة القائمة'}
+        </strong>
         <div className="builder-group">
           <button type="button" className={page === 'home' ? 'on' : ''} onClick={() => setPage('home')}>
             الرئيسية
           </button>
           <button type="button" className={page === 'product' ? 'on' : ''} onClick={() => setPage('product')}>
             المنتج
+          </button>
+          <button type="button" className={page === 'listing' ? 'on' : ''} onClick={() => setPage('listing')}>
+            القائمة
           </button>
         </div>
         <div className="builder-group">
