@@ -56,9 +56,11 @@ public sealed class TenantMiddleware
     /// <summary>
     /// Paths that are not the tenant API at all. A product image is addressed by its key,
     /// not by the tenant: it needs no tenant, no session and no database, and resolving one
-    /// here would make every image load a tenant lookup.
+    /// here would make every image load a tenant lookup. The public onboarding routes are the
+    /// platform's front door: they belong to no shop, and the endpoints themselves refuse a
+    /// host that does resolve to one.
     /// </summary>
-    private static readonly string[] AnonymousPrefixes = ["/images/"];
+    private static readonly string[] AnonymousPrefixes = ["/images/", "/api/public/"];
 
     /// <summary>
     /// Upper bound for the commit itself. The commit is the point of no return,

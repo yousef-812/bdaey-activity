@@ -49,5 +49,9 @@ public class TenancyApiFactory : WebApplicationFactory<Program>
         // limit would be exhausted by the suite itself. The limiter has its own test, on its
         // own factory with the real default.
         builder.UseSetting("Storefront:OrderRateLimitPer10Minutes", "1000");
+
+        // The public signup routes share one budget per host and address, and every test in
+        // the suite arrives from the same address. Raised here for the same reason.
+        builder.UseSetting("Onboarding:PublicRateLimitPer10Minutes", "1000");
     }
 }

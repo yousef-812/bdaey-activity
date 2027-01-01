@@ -105,4 +105,5 @@ public static class PlatformAuditActions
     public const string TenantDomainRemoved = "tenant.domain_removed";
     public const string TenantOwnerCreated = "tenant.owner_created";
     public const string TenantUserResetLink = "tenant.user_reset_link";
+    public const string CouponIssued = "coupon.issued";
 }

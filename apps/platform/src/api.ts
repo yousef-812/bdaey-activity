@@ -130,6 +130,27 @@ export type Service = {
   isActive: boolean;
 };
 
+/** A coupon as the platform screen sees it: what it is worth, and what is left of it. */
+export type Coupon = {
+  code: string;
+  discountPercent: number;
+  maxUses: number;
+  usedCount: number;
+  expiresOn: string;
+  createdAt: string;
+  note: string | null;
+  state: string;
+};
+
+/** What the screen sends to issue one. A missing code is a code the server makes. */
+export type CouponInput = {
+  code?: string;
+  discountPercent: number;
+  maxUses: number;
+  expiresOn: string;
+  note?: string;
+};
+
 export type Invoice = {
   id: string;
   number: string;
@@ -182,6 +203,10 @@ export const api = {
       method: 'PUT',
       body,
     }),
+  coupons: () => request<Coupon[]>('/api/platform/coupons'),
+  issueCoupon: (input: CouponInput) =>
+    request<Coupon>('/api/platform/coupons', { method: 'POST', body: input }),
+
   invoices: (tenantId: string) => request<Invoice[]>(`/api/platform/invoices?tenantId=${tenantId}`),
   payInvoice: (invoiceId: string, body: { method: string; reference: string; amount: number }) =>
     request<unknown>(`/api/platform/invoices/${invoiceId}/payments`, { method: 'POST', body }),

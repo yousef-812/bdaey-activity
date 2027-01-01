@@ -1,18 +1,21 @@
 import { useEffect, useState } from 'react';
 import { ApiError, api, setCsrfToken } from './api';
 import Billing from './Billing';
+import Coupons from './Coupons';
 import Grants from './Grants';
 import Shops from './Shops';
 import Terms from './Terms';
 
 type Stage = 'checking' | 'login' | 'totp' | 'ready';
 
-type Tab = 'shops' | 'billing' | 'grants' | 'terms';
+type Tab = 'shops' | 'billing' | 'grants' | 'terms' | 'coupons';
 
 /** The tab in the address, so a screen can be linked to and reloaded on. */
 function tabFromHash(): Tab {
   const hash = window.location.hash.replace('#', '');
-  return hash === 'billing' || hash === 'grants' || hash === 'terms' ? hash : 'shops';
+  return hash === 'billing' || hash === 'grants' || hash === 'terms' || hash === 'coupons'
+    ? hash
+    : 'shops';
 }
 
 export default function App() {
@@ -145,6 +148,9 @@ export default function App() {
           <button type="button" aria-pressed={tab === 'terms'} onClick={() => show('terms')}>
             Terms
           </button>
+          <button type="button" aria-pressed={tab === 'coupons'} onClick={() => show('coupons')}>
+            Coupons
+          </button>
         </nav>
       </header>
 
@@ -163,8 +169,10 @@ export default function App() {
         <Billing initialTenantId={tenantId} />
       ) : tab === 'grants' ? (
         <Grants initialTenantId={tenantId} />
-      ) : (
+      ) : tab === 'terms' ? (
         <Terms />
+      ) : (
+        <Coupons />
       )}
     </main>
   );
