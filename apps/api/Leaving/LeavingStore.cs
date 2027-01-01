@@ -77,7 +77,14 @@ public sealed class LeavingStore
                         ["id"] = _tenant.TenantId.ToString(),
                         ["name"] = await ScalarAsync(connection, transaction, "select name from tenants where id = @id", ct),
                         ["createdAt"] = await ScalarAsync(connection, transaction, "select created_at::text from tenants where id = @id", ct),
-                        ["domains"] = await JsonAsync(connection, transaction, "select host from domains where tenant_id = @id", ct),
+                        // The tenant from the transaction's own setting, not a parameter: this
+                        // query goes through JsonAsync, which binds none, and a bare @id would
+                        // reach PostgreSQL as the absolute-value operator over a column named id.
+                        ["domains"] = await JsonAsync(
+                            connection,
+                            transaction,
+                            "select host from domains where tenant_id = current_setting('app.tenant_id')::uuid",
+                            ct),
                     },
                 };
 
