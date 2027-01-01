@@ -11,6 +11,7 @@ Rules, product and phases live in [`CLAUDE.md`](./CLAUDE.md).
 /apps/web          Next.js (public sites, storefronts)
 /apps/dashboard    Vite (shop admin, POS)
 /apps/platform     Vite (bdaey admin)
+/apps/marketing    Next.js (the apex: what bdaey sells, and the signup form)
 /apps/agent        server agent
 /modules/{...}     one folder per module, no cross-module table writes
 /tests             test projects
@@ -36,6 +37,7 @@ docker compose up --build
 | web | http://localhost:18000 |
 | dashboard | http://localhost:18001 |
 | platform | http://localhost:18002 |
+| marketing | http://bdaey.localhost |
 
 Recreating one container - rebuilding `web`, say - leaves the edge holding that container's old
 address: every request through the edge then comes back empty while the service still answers on

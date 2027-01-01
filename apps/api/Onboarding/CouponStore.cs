@@ -234,6 +234,26 @@ public sealed class CouponStore
         return percent is int value ? CouponDecision.Yes(value) : null;
     }
 
+    /// <summary>
+    /// Why a code cannot be redeemed, on a connection the caller owns: the signup submission
+    /// asks this inside its own transaction, so the refusal and the rollback agree.
+    /// </summary>
+    public async Task<string?> DescribeAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        string? code,
+        CancellationToken cancellationToken)
+    {
+        var found = await ReadAsync(connection, transaction, CouponRules.NormalizeCode(code), cancellationToken);
+        if (found is null)
+        {
+            return CouponRules.UnknownMessage;
+        }
+
+        var (percent, maxUses, usedCount, expiresOn) = found.Value;
+        return Decision(percent, maxUses, usedCount, expiresOn).Message;
+    }
+
     private CouponDecision Decision(int percent, int maxUses, int usedCount, DateOnly expiresOn) =>
         CouponRules.StateOf(usedCount, maxUses, expiresOn, Today) switch
         {

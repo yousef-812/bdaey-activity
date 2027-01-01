@@ -69,6 +69,9 @@ public static class PlatformEndpoints
         group.MapGet(Onboarding.CouponEndpoints.PlatformPath, Onboarding.CouponEndpoints.ListAsync);
         group.MapPost(Onboarding.CouponEndpoints.PlatformPath, Onboarding.CouponEndpoints.CreateAsync);
 
+        // The people who filled the signup form, so nobody reads a table by hand.
+        group.MapGet(Onboarding.EnquiryEndpoints.PlatformPath, Onboarding.EnquiryEndpoints.ListAsync);
+
         group.MapGet("/tenants", ListTenantsAsync);
         group.MapPost("/tenants", CreateTenantAsync);
         group.MapGet("/tenants/{id:guid}", GetTenantAsync);

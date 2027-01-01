@@ -112,6 +112,7 @@ builder.Services.AddScoped<PriceNoticeJob>();
 // Onboarding: the coupons the platform hands out and the people who ask to join. The
 // coupon table is the platform's, so the store reaches it on the platform connection.
 builder.Services.AddScoped<CouponStore>();
+builder.Services.AddScoped<EnquiryStore>();
 builder.Services.AddScoped<PublicHost>();
 
 // Identity: password hashing, session authentication, deny-by-default authorization,
