@@ -9,8 +9,9 @@ namespace Bdaey.Api.Migrations;
 /// A shop saying it wants to leave. One pending row per shop: the partial unique index is what
 /// makes a second click the same request rather than a second conversation.
 ///
-/// A platform table, because the platform is who acts on it, with the tenant id on the row so
-/// the shop can see its own. Nothing here deletes a shop, and nothing in the database does:
+/// A platform table, because the platform is who acts on it, with the shop it belongs to on the
+/// row. That column is `subject_tenant_id`, the name the invoices and tickets use: the row is
+/// about a shop rather than owned by one, and the platform has to read it across shops. Nothing here deletes a shop, and nothing in the database does:
 /// the deletion is a decision a person makes, later.
 /// </summary>
 [DbContext(typeof(Tenancy.AppDbContext))]
@@ -23,7 +24,7 @@ public partial class AddDeletionRequests : Migration
         migrationBuilder.Sql("""
             CREATE TABLE deletion_requests (
                 id uuid NOT NULL DEFAULT gen_random_uuid(),
-                tenant_id uuid NOT NULL,
+                subject_tenant_id uuid NOT NULL,
                 requested_by uuid NULL,
                 reason character varying(500) NULL,
                 status character varying(20) NOT NULL DEFAULT 'pending',
@@ -35,7 +36,7 @@ public partial class AddDeletionRequests : Migration
 
             -- One pending request per shop. Asking twice is the same request, not two.
             CREATE UNIQUE INDEX ux_deletion_requests_pending
-                ON deletion_requests (tenant_id)
+                ON deletion_requests (subject_tenant_id)
                 WHERE status = 'pending';
 
             CREATE INDEX ix_deletion_requests_created_at ON deletion_requests (created_at);

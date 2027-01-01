@@ -2129,7 +2129,7 @@ namespace Bdaey.Api.Migrations
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
-                        .HasColumnName("tenant_id");
+                        .HasColumnName("subject_tenant_id");
 
                     b.HasKey("Id");
 

@@ -1213,7 +1213,7 @@ public DbSet<ServicePrice> ServicePrices => Set<ServicePrice>();
             });
             e.HasKey(x => x.Id);
             e.Property(x => x.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
-            e.Property(x => x.TenantId).HasColumnName("tenant_id");
+            e.Property(x => x.TenantId).HasColumnName("subject_tenant_id");
             e.Property(x => x.RequestedBy).HasColumnName("requested_by");
             e.Property(x => x.Reason).HasColumnName("reason").HasMaxLength(500);
             e.Property(x => x.Status).HasColumnName("status").HasMaxLength(20).HasDefaultValue("pending");

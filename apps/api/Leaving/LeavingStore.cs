@@ -111,9 +111,9 @@ public sealed class LeavingStore
                 {
                     command.Transaction = transaction;
                     command.CommandText = """
-                        insert into deletion_requests (tenant_id, requested_by, reason)
+                        insert into deletion_requests (subject_tenant_id, requested_by, reason)
                         values (@tenantId, @requestedBy, @reason)
-                        on conflict (tenant_id) where status = 'pending' do nothing
+                        on conflict (subject_tenant_id) where status = 'pending' do nothing
                         """;
                     command.Parameters.AddWithValue("@tenantId", tenantId);
                     command.Parameters.AddWithValue("@requestedBy", (object?)requestedBy ?? DBNull.Value);
@@ -146,9 +146,9 @@ public sealed class LeavingStore
 
         await using var command = connection.CreateCommand();
         command.CommandText = """
-            select d.id, d.tenant_id, t.name, t.status, d.reason, d.created_at
+            select d.id, d.subject_tenant_id, t.name, t.status, d.reason, d.created_at
             from deletion_requests d
-            join tenants t on t.id = d.tenant_id
+            join tenants t on t.id = d.subject_tenant_id
             where d.status = 'pending'
             order by d.created_at desc, d.id desc
             limit @limit offset @offset
@@ -183,7 +183,7 @@ public sealed class LeavingStore
         command.CommandText = """
             select id, status, reason, created_at
             from deletion_requests
-            where tenant_id = @tenantId and status = 'pending'
+            where subject_tenant_id = @tenantId and status = 'pending'
             """;
         command.Parameters.AddWithValue("@tenantId", tenantId);
 

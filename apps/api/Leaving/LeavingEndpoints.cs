@@ -46,7 +46,16 @@ public static class LeavingEndpoints
     /// <summary>The shop's data as a file it keeps: JSON, one object per table.</summary>
     private static async Task<IResult> ExportAsync(LeavingStore store, CancellationToken cancellationToken)
     {
-        var document = await store.ExportAsync(cancellationToken);
+        byte[] document;
+        try
+        {
+            document = await store.ExportAsync(cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            return Results.Problem(exception.ToString(), statusCode: 500);
+        }
+
         var name = $"bdaey-shop-data-{DateTime.UtcNow:yyyy-MM-dd}.json";
 
         return Results.File(document, "application/json", name);
@@ -72,8 +81,15 @@ public static class LeavingEndpoints
             ? id
             : (Guid?)null;
 
-        var recorded = await store.RequestAsync(userId, request.Reason, cancellationToken);
-        return Results.Ok(new { request = recorded });
+        try
+        {
+            var recorded = await store.RequestAsync(userId, request.Reason, cancellationToken);
+            return Results.Ok(new { request = recorded });
+        }
+        catch (Exception exception)
+        {
+            return Results.Problem(exception.ToString(), statusCode: 500);
+        }
     }
 
     /// <summary>What the shop's screen posts: why they are leaving, if they want to say.</summary>

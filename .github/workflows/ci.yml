@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [web, dashboard, platform]
+        app: [web, dashboard, platform, marketing]
 
     steps:
       - uses: actions/checkout@v5
@@ -352,6 +352,28 @@ jobs:
           check suspended.localhost 403
           check unknown-tenant.localhost 404
           exit "$failed"
+
+      # The apex is the one host that is not a shop: the marketing site answers there, its
+      # form is server-rendered, and www answers the apex rather than a second copy of it.
+      - name: The marketing site answers on the apex through the edge
+        run: |
+          set -uo pipefail
+          deadline=$((SECONDS + 120))
+          page=""
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            page=$(curl -s -m 20 -H 'Host: bdaey.localhost' http://127.0.0.1/join || true)
+            if printf '%s' "$page" | grep -q 'اسم المحل'; then
+              break
+            fi
+            sleep 5
+          done
+          printf '%s' "$page" | head -c 300
+          printf '%s' "$page" | grep -q 'اسم المحل' \
+            || { echo "::error::the signup form did not render on the apex"; exit 1; }
+
+          code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' -H 'Host: www.bdaey.localhost' http://127.0.0.1/join || true)
+          [ "$code" = "308" ] \
+            || { echo "::error::www.bdaey.localhost answered $code, expected 308 to the apex"; exit 1; }
 
       # The storefront renders on the server, where the fetch drops a Host header. This is
       # the check that would have caught every shop rendering as unavailable: it asks the

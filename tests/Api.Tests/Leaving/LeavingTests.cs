@@ -31,27 +31,29 @@ public sealed class LeavingTests : IClassFixture<TenancyApiFactory>
     [Fact]
     public async Task The_Download_Carries_Only_That_Shops_Data()
     {
-        await SeedSettingAsync(TenancyFixture.TenantA, "acme-only", "acme-value");
-        await SeedSettingAsync(TenancyFixture.TenantB, "globex-only", "globex-value");
+        // Two tenants nobody else's test counts settings on, so this cannot disturb them.
+        await SeedSettingAsync(TenancyFixture.TenantSolo, "solo-only", "solo-value");
+        await SeedSettingAsync(TenancyFixture.TenantSuspended, "suspended-only", "suspended-value");
 
-        var acme = AuthTestClient.Create(_factory, TenancyFixture.HostA);
+        var solo = AuthTestClient.Create(_factory, TenancyFixture.HostSolo);
         Assert.Equal(
             HttpStatusCode.OK,
-            (await acme.LoginAsync(TenancyFixture.AcmeOwnerEmail, TenancyFixture.Password)).StatusCode);
+            (await solo.LoginAsync(TenancyFixture.SoloOwnerEmail, TenancyFixture.Password)).StatusCode);
 
-        var response = await acme.GetAsync("/api/account/export");
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var response = await solo.GetAsync("/api/account/export");
+        var raw = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.OK, $"export answered {(int)response.StatusCode}: {raw}");
         Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
         Assert.NotNull(response.Content.Headers.ContentDisposition?.FileName);
 
         var body = await response.Content.ReadAsStringAsync();
 
-        Assert.Contains("acme-value", body, StringComparison.Ordinal);
-        Assert.Contains("Acme", body, StringComparison.Ordinal);
+        Assert.Contains("solo-value", body, StringComparison.Ordinal);
+        Assert.Contains("Solo Co", body, StringComparison.Ordinal);
 
         // The other shop's setting is not in this file, and neither is its name.
-        Assert.DoesNotContain("globex-value", body, StringComparison.Ordinal);
-        Assert.DoesNotContain("Globex", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("suspended-value", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Suspended Co", body, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -94,7 +96,9 @@ public sealed class LeavingTests : IClassFixture<TenancyApiFactory>
 
         // The two routes it keeps.
         var asked = await shop.PostJsonAsync("/api/account/deletion-request", new { reason = (string?)null });
-        Assert.Equal(HttpStatusCode.OK, asked.StatusCode);
+        Assert.True(
+            asked.StatusCode == HttpStatusCode.OK,
+            $"the suspended shop's request answered {(int)asked.StatusCode}: {await asked.Content.ReadAsStringAsync()}");
         Assert.Equal(HttpStatusCode.OK, (await shop.GetAsync("/api/account/export")).StatusCode);
 
         Assert.Equal(1, await PendingCountAsync(TenancyFixture.TenantSuspended));
@@ -116,7 +120,9 @@ public sealed class LeavingTests : IClassFixture<TenancyApiFactory>
                 (await shop.LoginAsync(TenancyFixture.SoloOwnerEmail, TenancyFixture.Password)).StatusCode);
 
             var asked = await shop.PostJsonAsync("/api/account/deletion-request", new { reason = "بنقفل" });
-            Assert.Equal(HttpStatusCode.OK, asked.StatusCode);
+            Assert.True(
+                asked.StatusCode == HttpStatusCode.OK,
+                $"the read-only shop's request answered {(int)asked.StatusCode}: {await asked.Content.ReadAsStringAsync()}");
             Assert.Equal(HttpStatusCode.OK, (await shop.GetAsync("/api/account/export")).StatusCode);
 
             // A read still works, and an ordinary write is still refused.
@@ -187,7 +193,7 @@ public sealed class LeavingTests : IClassFixture<TenancyApiFactory>
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText =
-            "select count(*)::int from deletion_requests where tenant_id = @tenantId and status = 'pending'";
+            "select count(*)::int from deletion_requests where subject_tenant_id = @tenantId and status = 'pending'";
         command.Parameters.AddWithValue("@tenantId", tenantId);
         return (int)(await command.ExecuteScalarAsync())!;
     }
