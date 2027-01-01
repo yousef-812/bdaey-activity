@@ -256,8 +256,18 @@ public static class StorefrontEndpoints
         Guid id,
         HttpContext context,
         StorefrontService service,
-        CancellationToken ct) =>
-        Respond(await service.DeleteZoneAsync(id, CurrentUserId(context), ct));
+        CancellationToken ct)
+    {
+        try
+        {
+            return Respond(await service.DeleteZoneAsync(id, CurrentUserId(context), ct));
+        }
+        catch (Exception exception)
+        {
+            // TEMPORARY DIAGNOSTIC - reverted before this branch merges.
+            return Results.Problem(detail: exception.ToString(), statusCode: 500);
+        }
+    }
 
     private static async Task<IResult> ListBlockedAsync(StorefrontService service, CancellationToken ct) =>
         Results.Json(await service.ListBlockedPhonesAsync(ct), Json);
