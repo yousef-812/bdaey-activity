@@ -28,10 +28,13 @@ public static class CouponEndpoints
     /// <summary>The prefix every public onboarding route lives under.</summary>
     public const string PublicPrefix = "/api/public";
 
+    /// <summary>The budget the public routes share: no account, so host and address.</summary>
+    public const string PublicRateLimitPolicy = "public-onboarding";
+
     public static IEndpointRouteBuilder MapPublicOnboardingEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup(PublicPrefix).AllowAnonymous();
-        group.MapGet("/coupons/check", CheckAsync);
+        group.MapGet("/coupons/check", CheckAsync).RequireRateLimiting(PublicRateLimitPolicy);
 
         return endpoints;
     }

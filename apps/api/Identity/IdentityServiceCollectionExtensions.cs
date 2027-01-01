@@ -172,6 +172,11 @@ public static class IdentityServiceCollectionExtensions
         // answers 429 at the boundary.
         var resetLimit = configuration.GetValue("Identity:ResetRateLimitPer15Minutes", ResetPermitLimit);
 
+        // The public signup routes have no account to partition on, and checking a coupon is
+        // the cheapest thing on the internet to guess at. A setting, like the others, so the
+        // suite can raise it while production keeps the default.
+        var onboardingLimit = configuration.GetValue("Onboarding:PublicRateLimitPer10Minutes", 30);
+
         services.AddRateLimiter(options =>
         {
             // An empty body: the limiter says nothing about the account behind the IP.
@@ -249,6 +254,19 @@ public static class IdentityServiceCollectionExtensions
                     factory: _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = storeTrackLimit,
+                        Window = TimeSpan.FromMinutes(10),
+                        QueueLimit = 0,
+                    }));
+
+            // The public signup routes: a code is short enough to guess, and the form is the
+            // only thing that should ever call them. Partitioned by host and address, like the
+            // storefront's guest writes, because there is no account behind either.
+            options.AddPolicy(Onboarding.CouponEndpoints.PublicRateLimitPolicy, httpContext =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey: $"onboarding|{httpContext.Request.Host.Host}|{httpContext.Connection.RemoteIpAddress}",
+                    factory: _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = onboardingLimit,
                         Window = TimeSpan.FromMinutes(10),
                         QueueLimit = 0,
                     }));

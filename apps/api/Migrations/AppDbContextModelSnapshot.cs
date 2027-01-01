@@ -2032,6 +2032,60 @@ namespace Bdaey.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Bdaey.Api.Onboarding.Coupon", b =>
+                {
+                    b.Property<string>("Code")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<int>("DiscountPercent")
+                        .HasColumnType("integer")
+                        .HasColumnName("discount_percent");
+
+                    b.Property<DateOnly>("ExpiresOn")
+                        .HasColumnType("date")
+                        .HasColumnName("expires_on");
+
+                    b.Property<int>("MaxUses")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_uses");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("note");
+
+                    b.Property<int>("UsedCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("used_count");
+
+                    b.HasKey("Code");
+
+                    b.HasIndex("ExpiresOn")
+                        .HasDatabaseName("ix_coupons_expires_on");
+
+                    b.ToTable("coupons", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_coupons_code", "code = upper(code) and char_length(code) between 3 and 40");
+                            t.HasCheckConstraint("CK_coupons_discount_percent", "discount_percent between 1 and 100");
+                            t.HasCheckConstraint("CK_coupons_max_uses", "max_uses >= 1");
+                            t.HasCheckConstraint("CK_coupons_used_count", "used_count >= 0 and used_count <= max_uses");
+                        });
+                });
+
             modelBuilder.Entity("Bdaey.Api.Platform.PlatformAdmin", b =>
                 {
                     b.Property<Guid>("Id")
