@@ -43,9 +43,20 @@ public sealed class RetiredVariantTests : StorefrontTestBase
         Assert.Equal(HttpStatusCode.Created, placed.StatusCode);
         var number = (await ReadAsync(placed)).GetProperty("number").GetString()!;
 
-        // The shop stops selling it. The variant is not deleted: it is switched off.
-        var retired = await owner.PatchJsonAsync($"/api/variants/{variantId}", new { isActive = false, version });
-        Assert.Equal(HttpStatusCode.OK, retired.StatusCode);
+        // The shop stops selling it. The variant is not deleted: the product is patched with the
+        // set it should keep, and the one left out is switched off rather than removed. This is
+        // the call the dashboard makes, so the test makes the same one.
+        var retired = await owner.PatchJsonAsync($"/api/products/{productId}", new
+        {
+            nameAr = product.GetProperty("nameAr").GetString(),
+            slug,
+            version,
+            options = Array.Empty<object>(),
+            variants = Array.Empty<object>(),
+        });
+        Assert.True(
+            retired.StatusCode == HttpStatusCode.OK,
+            $"retiring the variant was refused: {await retired.Content.ReadAsStringAsync()}");
 
         // The storefront no longer offers it. A product with nothing left to sell is not a page
         // any more, so a 404 is the same answer as a page without the variant on it.
