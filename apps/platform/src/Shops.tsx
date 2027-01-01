@@ -18,7 +18,13 @@ const STATUS_WORDS: Record<string, string> = {
 
 const when = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
-export default function Shops({ onOpenGrants }: { onOpenGrants: (tenantId: string) => void }) {
+export default function Shops({
+  onOpenGrants,
+  onOpenBilling,
+}: {
+  onOpenGrants: (tenantId: string) => void;
+  onOpenBilling: (tenantId: string) => void;
+}) {
   const [shops, setShops] = useState<Tenant[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -208,9 +214,14 @@ export default function Shops({ onOpenGrants }: { onOpenGrants: (tenantId: strin
             {STATUS_WORDS[shop.status] ?? shop.status} · {shop.domains.join(', ')} · {shop.userCount} people
           </p>
           <div className="row">
-            <button type="button" onClick={() => onOpenGrants(shop.id)}>
-              Its grants and state
-            </button>
+            <div>
+              <button type="button" onClick={() => onOpenBilling(shop.id)}>
+                Its subscription and invoices
+              </button>{' '}
+              <button type="button" onClick={() => onOpenGrants(shop.id)}>
+                Its grants and state
+              </button>
+            </div>
           </div>
         </div>
       )}

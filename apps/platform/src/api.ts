@@ -111,6 +111,37 @@ export type OpenedShop = {
 
 export type OpenShopInput = { name: string; status: string; host: string; ownerEmail: string };
 
+export type Subscription = {
+  id: string;
+  subjectTenantId: string;
+  serviceCode: string;
+  cycle: string;
+  status: string;
+  periodStart: string;
+  periodEnd: string;
+};
+
+/** One row of the service catalogue: what a service is called and what it costs per cycle. */
+export type Service = {
+  code: string;
+  name: string;
+  monthlyPrice: number | null;
+  yearlyPrice: number | null;
+  isActive: boolean;
+};
+
+export type Invoice = {
+  id: string;
+  number: string;
+  subjectTenantId: string;
+  total: number;
+  dueAt: string;
+  status: string;
+  issuedAt: string;
+  remindedAt: string | null;
+  paidAt: string | null;
+};
+
 export const api = {
   login: (email: string, password: string) =>
     request<LoginResult>('/api/platform/auth/login', { method: 'POST', body: { email, password } }),
@@ -135,4 +166,23 @@ export const api = {
     request<OpenedShop>('/api/platform/tenants', { method: 'POST', body: input }),
   setGrant: (tenantId: string, code: string, body: { enabled: boolean; quota?: string; quantity?: number }) =>
     request<unknown>(`/api/platform/tenants/${tenantId}/services/${code}`, { method: 'PUT', body }),
+
+  // Billing. The price is not on the subscription: it comes from the service catalogue, so the
+  // screen reads the catalogue and shows the price the cycle resolves to. There is no per-shop
+  // price override in the API, and the screen does not pretend there is.
+  services: () => request<Service[]>('/api/platform/services'),
+  subscriptions: (tenantId: string) =>
+    request<Subscription[]>(`/api/platform/subscriptions?tenantId=${tenantId}`),
+  saveSubscription: (
+    tenantId: string,
+    serviceCode: string,
+    body: { cycle: string; status: string; periodStart: string; periodEnd: string },
+  ) =>
+    request<Subscription>(`/api/platform/subscriptions/${tenantId}/${serviceCode}`, {
+      method: 'PUT',
+      body,
+    }),
+  invoices: (tenantId: string) => request<Invoice[]>(`/api/platform/invoices?tenantId=${tenantId}`),
+  payInvoice: (invoiceId: string, body: { method: string; reference: string; amount: number }) =>
+    request<unknown>(`/api/platform/invoices/${invoiceId}/payments`, { method: 'POST', body }),
 };

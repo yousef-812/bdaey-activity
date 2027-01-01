@@ -1,23 +1,24 @@
 import { useEffect, useState } from 'react';
 import { ApiError, api, setCsrfToken } from './api';
+import Billing from './Billing';
 import Grants from './Grants';
 import Shops from './Shops';
 import Terms from './Terms';
 
 type Stage = 'checking' | 'login' | 'totp' | 'ready';
 
-type Tab = 'shops' | 'grants' | 'terms';
+type Tab = 'shops' | 'billing' | 'grants' | 'terms';
 
 /** The tab in the address, so a screen can be linked to and reloaded on. */
 function tabFromHash(): Tab {
   const hash = window.location.hash.replace('#', '');
-  return hash === 'grants' || hash === 'terms' ? hash : 'shops';
+  return hash === 'billing' || hash === 'grants' || hash === 'terms' ? hash : 'shops';
 }
 
 export default function App() {
   const [stage, setStage] = useState<Stage>('checking');
   const [tab, setTab] = useState<Tab>(tabFromHash);
-  // A shop picked on the shops tab is the one the grants tab opens on.
+  // A shop picked on the shops tab is the one the billing and grants tabs open on.
   const [tenantId, setTenantId] = useState<string | undefined>(undefined);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -135,6 +136,9 @@ export default function App() {
           <button type="button" aria-pressed={tab === 'shops'} onClick={() => show('shops')}>
             Shops
           </button>
+          <button type="button" aria-pressed={tab === 'billing'} onClick={() => show('billing')}>
+            Billing
+          </button>
           <button type="button" aria-pressed={tab === 'grants'} onClick={() => show('grants')}>
             Grants
           </button>
@@ -146,11 +150,17 @@ export default function App() {
 
       {tab === 'shops' ? (
         <Shops
+          onOpenBilling={(id) => {
+            setTenantId(id);
+            show('billing');
+          }}
           onOpenGrants={(id) => {
             setTenantId(id);
             show('grants');
           }}
         />
+      ) : tab === 'billing' ? (
+        <Billing initialTenantId={tenantId} />
       ) : tab === 'grants' ? (
         <Grants initialTenantId={tenantId} />
       ) : (
