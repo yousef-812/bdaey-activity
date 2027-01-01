@@ -215,6 +215,50 @@ public sealed class CatalogVariantEditTests : IClassFixture<TenancyApiFactory>
         Assert.Single(after);
     }
 
+    /// <summary>
+    /// A patch that sends options replaces their values, so a variant named by a value id from
+    /// before that write names something that no longer exists. That is a client mistake and it
+    /// has to be answered as one - a 400 with the way out in it - rather than as the foreign key
+    /// violation it used to become.
+    /// </summary>
+    [Fact]
+    public async Task A_Variant_Naming_A_Value_Id_That_The_Same_Patch_Replaced_Is_Refused()
+    {
+        var owner = await LoginAsync();
+        var slug = Unique("stale");
+
+        var created = await owner.PostJsonAsync(ProductsPath, new
+        {
+            nameAr = "منتج",
+            slug,
+            options = new[] { new { name = "المقاس", values = new[] { "M", "L" } } },
+            variants = new[] { Variant($"SKU-{slug}-M", 10m, new[] { Pick(0, 0) }) },
+        });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var product = await ReadJsonAsync(created);
+        var productId = product.GetProperty("id").GetGuid();
+
+        // The id the caller is holding now. The patch below replaces the option values, so this
+        // id is dead by the time the variants are written.
+        var staleValueId = product.GetProperty("options")[0].GetProperty("values")[0].GetProperty("id").GetGuid();
+
+        var refused = await owner.PatchJsonAsync($"{ProductsPath}/{productId}", new
+        {
+            nameAr = "منتج",
+            slug,
+            version = 1,
+            options = new[] { new { name = "المقاس", values = new[] { "M", "L" } } },
+            variants = new[]
+            {
+                new { sku = $"SKU-{slug}-M", price = 10m, isActive = true, optionValueIds = new[] { staleValueId } },
+            },
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        var body = await refused.Content.ReadAsStringAsync();
+        Assert.Contains("selection", body);
+    }
+
     private sealed record VariantState(Guid Id, decimal Price, bool IsActive);
 
     private static async Task<Dictionary<string, VariantState>> VariantsAsync(
