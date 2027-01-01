@@ -1734,3 +1734,17 @@
   margin: 0 auto;
   padding: 2rem 1.25rem 4rem;
 }
+
+/* The product's own name and description, which the template page had and the tree did not. */
+.store-ui .page-buy-title {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.store-ui .page-buy-description {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.95rem;
+  line-height: 1.7;
+}

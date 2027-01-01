@@ -451,6 +451,8 @@ function Node({
       const options = product.optionValues ?? [];
       return (
         <section className="page-buy">
+          <h1 className="page-buy-title">{product.nameAr}</h1>
+          {product.description ? (<p className="page-buy-description">{product.description}</p>) : null}
           <p className="page-buy-price">{formatPrice(product.price)}</p>
           {delivery ? <p className="page-buy-delivery">{delivery}</p> : null}
           {options.length > 0 ? (
