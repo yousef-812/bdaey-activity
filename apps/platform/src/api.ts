@@ -163,6 +163,16 @@ export type Enquiry = {
   createdAt: string;
 };
 
+/** A shop that asked to be deleted, as the platform's list shows it. */
+export type PendingDeletion = {
+  id: string;
+  tenantId: string;
+  tenantName: string;
+  tenantStatus: string;
+  reason: string | null;
+  createdAt: string;
+};
+
 export type Invoice = {
   id: string;
   number: string;
@@ -217,6 +227,7 @@ export const api = {
     }),
   coupons: () => request<Coupon[]>('/api/platform/coupons'),
   enquiries: () => request<Enquiry[]>('/api/platform/enquiries'),
+  deletionRequests: () => request<PendingDeletion[]>('/api/platform/deletion-requests'),
   issueCoupon: (input: CouponInput) =>
     request<Coupon>('/api/platform/coupons', { method: 'POST', body: input }),
 

@@ -2,6 +2,8 @@ import './builder.css';
 import { useCallback, useEffect, useState } from 'react';
 
 import { currentSession, signIn } from './api';
+import { LeavingBar, LeavingBody } from './leaving/LeavingScreen';
+import { useLeaving } from './leaving/useLeaving';
 import { BuilderBar, BuilderBody } from './builder/BuilderScreen';
 import { useBuilder } from './builder/useBuilder';
 import { OrdersBar, OrdersBody } from './orders/OrdersScreen';
@@ -22,13 +24,14 @@ import { useStoreFace } from './store/useStoreFace';
  * linked to and survives a reload, and no router is needed for two of them.
  */
 
-export type ScreenId = 'builder' | 'orders' | 'store' | 'products';
+export type ScreenId = 'builder' | 'orders' | 'store' | 'products' | 'leaving';
 
 const SCREENS: { id: ScreenId; label: string }[] = [
   { id: 'builder', label: 'المصمم' },
   { id: 'orders', label: 'الطلبات' },
   { id: 'store', label: 'المتجر' },
   { id: 'products', label: 'المنتجات' },
+  { id: 'leaving', label: 'بياناتي' },
 ];
 
 function screenFromHash(): ScreenId {
@@ -94,6 +97,7 @@ export default function App() {
   const orders = useOrders({ active: session === 'in' && screen === 'orders', onUnauthorized: unauthorized });
   const face = useStoreFace({ active: session === 'in' && screen === 'store', onUnauthorized: unauthorized });
   const products = useProducts({ active: session === 'in' && screen === 'products', onUnauthorized: unauthorized });
+  const leaving = useLeaving({ active: session === 'in' && screen === 'leaving', onUnauthorized: unauthorized });
 
   // One row per screen: what the bar shows, what fills the window, and what the frame calls
   // itself. A new screen is a hook, two components and one line here.
@@ -121,6 +125,12 @@ export default function App() {
       frameClass: products.frameClass,
       bar: <ProductsBar p={products} />,
       body: <ProductsBody p={products} />,
+    },
+    leaving: {
+      title: leaving.title,
+      frameClass: leaving.frameClass,
+      bar: <LeavingBar l={leaving} />,
+      body: <LeavingBody l={leaving} />,
     },
   };
   const shown = screens[screen];
