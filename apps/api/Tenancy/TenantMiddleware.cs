@@ -186,8 +186,18 @@ public sealed class TenantMiddleware
         {
             var readOnly = string.Equals(
                 resolution.Status, Billing.TenantStatuses.ReadOnly, StringComparison.Ordinal);
+            var suspended = string.Equals(
+                resolution.Status, Billing.TenantStatuses.Suspended, StringComparison.Ordinal);
 
-            if (!readOnly || !(IsSafeMethod(context.Request.Method) || IsReadOnlyAllowed(context.Request.Path)))
+            // A shop that has stopped paying, or that we stopped, may still sign in, take its
+            // own data and tell us it wants to leave. Refusing the exit would be a trap rather
+            // than a bill: those are the only routes either state keeps.
+            var authOrLeaving = IsReadOnlyAllowed(context.Request.Path) || IsLeaving(context.Request.Path);
+            var allowed = authOrLeaving
+                ? readOnly || suspended
+                : readOnly && IsSafeMethod(context.Request.Method);
+
+            if (!allowed)
             {
                 await connection.DisposeAsync();
 
@@ -453,6 +463,13 @@ public sealed class TenantMiddleware
     /// The four writes a read-only shop may still make: log in, log out, change the password
     /// and reset it. Everything else waits until the invoice behind it is paid.
     /// </summary>
+    /// <summary>
+    /// The two routes a shop keeps whatever state it is in: its own data, and its way out.
+    /// </summary>
+    private static bool IsLeaving(PathString path) =>
+        path.StartsWithSegments(Leaving.LeavingEndpoints.ExportPath, StringComparison.OrdinalIgnoreCase)
+        || path.StartsWithSegments(Leaving.LeavingEndpoints.DeletionRequestPath, StringComparison.OrdinalIgnoreCase);
+
     private static bool IsReadOnlyAllowed(PathString path) =>
         path.StartsWithSegments(Identity.IdentityEndpoints.LoginPath, StringComparison.OrdinalIgnoreCase)
         || path.StartsWithSegments(Identity.IdentityEndpoints.LogoutPath, StringComparison.OrdinalIgnoreCase)

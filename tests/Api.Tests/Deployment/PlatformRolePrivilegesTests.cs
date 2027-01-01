@@ -59,6 +59,10 @@ public sealed class PlatformRolePrivilegesTests : IClassFixture<TenancyFixture>
         // Nobody edits one and nothing deletes one, so there is no DELETE here.
         ("enquiries", "SELECT INSERT UPDATE"),
 
+        // A shop asking to leave: the platform reads it and marks it handled. Nothing deletes
+        // the row, and nothing deletes the shop automatically.
+        ("deletion_requests", "SELECT INSERT UPDATE"),
+
         // An issued invoice never changes and nothing deletes one, so the platform may add
         // and correct one but not remove it. Nothing in the codebase deletes an invoice or a
         // payment; the DELETE the billing migration granted is revoked by the regrant.

@@ -3,19 +3,20 @@ import { ApiError, api, setCsrfToken } from './api';
 import Billing from './Billing';
 import Coupons from './Coupons';
 import Enquiries from './Enquiries';
+import Leaving from './Leaving';
 import Grants from './Grants';
 import Shops from './Shops';
 import Terms from './Terms';
 
 type Stage = 'checking' | 'login' | 'totp' | 'ready';
 
-type Tab = 'shops' | 'billing' | 'grants' | 'terms' | 'coupons' | 'enquiries';
+type Tab = 'shops' | 'billing' | 'grants' | 'terms' | 'coupons' | 'enquiries' | 'leaving';
 
 /** The tab in the address, so a screen can be linked to and reloaded on. */
 function tabFromHash(): Tab {
   const hash = window.location.hash.replace('#', '');
   return hash === 'billing' || hash === 'grants' || hash === 'terms' || hash === 'coupons' ||
-    hash === 'enquiries'
+    hash === 'enquiries' || hash === 'leaving'
     ? hash
     : 'shops';
 }
@@ -156,6 +157,9 @@ export default function App() {
           <button type="button" aria-pressed={tab === 'enquiries'} onClick={() => show('enquiries')}>
             Enquiries
           </button>
+          <button type="button" aria-pressed={tab === 'leaving'} onClick={() => show('leaving')}>
+            Leaving
+          </button>
         </nav>
       </header>
 
@@ -178,8 +182,10 @@ export default function App() {
         <Terms />
       ) : tab === 'coupons' ? (
         <Coupons />
-      ) : (
+      ) : tab === 'enquiries' ? (
         <Enquiries />
+      ) : (
+        <Leaving />
       )}
     </main>
   );

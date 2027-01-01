@@ -72,6 +72,9 @@ public static class PlatformEndpoints
         // The people who filled the signup form, so nobody reads a table by hand.
         group.MapGet(Onboarding.EnquiryEndpoints.PlatformPath, Onboarding.EnquiryEndpoints.ListAsync);
 
+        // Shops that asked to leave. Nothing deletes them: the list is what reminds us.
+        group.MapGet("/deletion-requests", Leaving.LeavingEndpoints.ListPendingAsync);
+
         group.MapGet("/tenants", ListTenantsAsync);
         group.MapPost("/tenants", CreateTenantAsync);
         group.MapGet("/tenants/{id:guid}", GetTenantAsync);

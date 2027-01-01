@@ -4,6 +4,7 @@ using Bdaey.Api.Catalog;
 using Bdaey.Api.Inventory;
 using Bdaey.Api.Storefront;
 using Bdaey.Api.Identity;
+using Bdaey.Api.Leaving;
 using Bdaey.Api.Onboarding;
 using Bdaey.Api.Platform;
 using Bdaey.Api.Tenancy;
@@ -113,6 +114,9 @@ builder.Services.AddScoped<PriceNoticeJob>();
 // coupon table is the platform's, so the store reaches it on the platform connection.
 builder.Services.AddScoped<CouponStore>();
 builder.Services.AddScoped<EnquiryStore>();
+
+// Leaving: the shop's own data as a file, and the request that tells us it wants to go.
+builder.Services.AddScoped<LeavingStore>();
 builder.Services.AddScoped<PublicHost>();
 
 // Identity: password hashing, session authentication, deny-by-default authorization,
@@ -206,6 +210,7 @@ app.MapAccountEndpoints();
 app.MapBillingPricingEndpoints();
 app.MapBillingVersionEndpoints();
 app.MapPublicOnboardingEndpoints();
+app.MapLeavingEndpoints();
 
 app.Run();
 return 0;

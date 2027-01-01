@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import JoinForm from './JoinForm';
@@ -46,7 +46,9 @@ describe('the signup form', () => {
 
     const coupon = screen.getByLabelText('كود الخصم (لو معاك)') as HTMLInputElement;
     type(coupon, 'NOUR-25');
-    coupon.dispatchEvent(new Event('blur', { bubbles: true }));
+    // React listens for focusout, which is the bubbling half of leaving a field: a bare blur
+    // event never reaches its handler.
+    fireEvent.focusOut(coupon);
 
     await waitFor(() => expect(container.textContent).toContain('25%'));
     expect(calls.some((call) => call.url.includes('/api/public/coupons/check'))).toBe(true);
