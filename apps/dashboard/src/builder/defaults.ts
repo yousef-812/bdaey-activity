@@ -1,3 +1,5 @@
+import type { StoreCategory, StoreProduct } from '@bdaey/store-ui';
+
 import { newId, type Node, type PageKey } from './model';
 
 /**
@@ -14,9 +16,11 @@ import { newId, type Node, type PageKey } from './model';
 
 export type ShopShape = {
   name: string;
+  /** The shop's catalogue, so the canvas draws the shop's own products. */
+  products?: StoreProduct[];
   /** The rows the shop already shows on its home page, in order. */
   rows: { title: string | null; products: string[] }[];
-  categories: { slug: string }[];
+  categories: StoreCategory[];
 };
 
 function node(
@@ -33,15 +37,8 @@ export function homeDefaults(shop: ShopShape): Node[] {
   const nodes: Node[] = [];
   let sort = 0;
 
-  nodes.push(
-    node('hero', 'component', sort++, {
-      variant: 'fallback',
-      heading: shop.name,
-      copy: '',
-      buttonLabel: '',
-      buttonHref: '',
-    }),
-  );
+  // No banner: the storefront draws the shop's name as the page's own heading, so a seeded
+  // banner repeated it. A shop that has a banner adds one from the palette.
   nodes.push(node('category_row', 'component', sort++));
 
   for (const row of shop.rows) {

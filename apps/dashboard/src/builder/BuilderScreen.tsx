@@ -1,8 +1,10 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-import { PageTree, buildTree } from '@bdaey/store-ui';
+import { PageTree, buildTree, loadProducts } from '@bdaey/store-ui';
+import type { StoreProduct } from '@bdaey/store-ui';
 
-import { categoryFixtures, fixtures, wireNodes } from './fixtures';
+import { API } from '../api';
+import { wireNodes } from './fixtures';
 import { PALETTE, itemsOf, labelOf, layoutFor, num, str, type Node } from './model';
 import type { Builder } from './useBuilder';
 
@@ -73,11 +75,45 @@ export function BuilderBar({ b }: { b: Builder }) {
 }
 
 export function BuilderBody({ b }: { b: Builder }) {
+  // The canvas draws this shop's own catalogue. The tree renderer resolves a node to its products
+  // through the same function the shop uses, so the canvas and the shop cannot disagree about
+  // what a row shows - only about the frame around it.
+  const shop = b.shop;
+  const [products, setProducts] = useState<Map<string, StoreProduct[]>>(new Map());
+
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const catalogue = shop.products ?? [];
+      const bySlug = new Map(catalogue.map((product) => [product.slug, product]));
+      const resolved = await loadProducts(
+        wireNodes(b.nodes),
+        async (slug) => bySlug.get(slug) ?? null,
+        async (categoryId, limit) => {
+          const response = await fetch(
+            `${API}/api/store/products?category=${encodeURIComponent(categoryId)}&limit=${limit}`,
+            { credentials: 'include' },
+          );
+          const body = response.ok ? await response.json() : null;
+          return Array.isArray(body?.items) ? (body.items as StoreProduct[]) : [];
+        },
+        shop.categories,
+        async (limit) => catalogue.slice(0, limit),
+      );
+      if (live) {
+        setProducts(resolved);
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [b.nodes, shop]);
+
   const pageTree = (
     <PageTree
       roots={buildTree(wireNodes(b.nodes))}
-      products={fixtures(b.nodes)}
-      categories={categoryFixtures(b.nodes)}
+      products={products}
+      categories={shop.categories}
       wrap={(node, content) => (
         <CanvasShell
           key={node.id}
