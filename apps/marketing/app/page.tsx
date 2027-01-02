@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 
 import PhotoSlot from '@/components/PhotoSlot';
+import StageArt, { type StageNumber } from '@/components/StageArt';
 import {
   button,
   buttonGold,
@@ -38,29 +39,39 @@ export const metadata: Metadata = {
 };
 
 // The stages, in order, with no dates: the owner asked for the sequence without years.
-const stages = [
+const stages: {
+  marker: string;
+  art: StageNumber;
+  title: string;
+  body: string;
+}[] = [
   {
     marker: 'المرحلة الأولى',
+    art: 1,
     title: 'منصة تحفيظ القرآن',
     body: 'منصة تجمع المعلمين والمعلمات المجازين بالطلاب وأولياء الأمور، وسجّلت أكثر من 20 معلمًا ومعلمة. أغلقت بدائي النشاط مؤقتًا، مع الاحتفاظ بإمكانية إعادته مستقبلًا كنظام تجاري مخصص للأكاديميات.',
   },
   {
     marker: 'المرحلة الثانية',
+    art: 2,
     title: 'تطوير المواقع وتطبيقات الويب',
     body: 'مشاريع رقمية للعملاء، والعديد من المشاريع، ورضا العملاء عن الخدمات المقدمة.',
   },
   {
     marker: 'المرحلة الثالثة',
+    art: 3,
     title: 'أنظمة إدارة الشركات والمصانع',
     body: 'نظام متكامل يُباع بنظام الاشتراك الشهري، اشتركت فيه حوالي أربع شركات، ثم انتقلت إلى أنظمة أخرى.',
   },
   {
     marker: 'المرحلة الرابعة',
+    art: 4,
     title: 'المحلات التجارية الصغيرة',
     body: 'بدلًا من البدء بالشركات الكبيرة والمصانع، استهدفت بدائي محلات الملابس التي تعتمد على البيع التقليدي داخل الفروع. ومن هنا ظهرت فكرة Bdaey Store.',
   },
   {
     marker: 'اليوم',
+    art: 5,
     title: 'بناء الأنظمة وتشغيلها',
     body: 'نبني أنظمة متخصصة، ونشغّلها، ونبيع استخدامها بنظام الاشتراكات. وأول نظام ضمن هذه المنظومة هو Bdaey Store.',
   },
@@ -94,9 +105,6 @@ const privateWork = [
 
 const gallery = [
   { slot: 'logo', label: 'شعار بدائي', need: 'SVG أو PNG شفاف · ١:١', ratio: '1 / 1' },
-  { slot: 'work-1', label: 'من العمل', need: 'صورة أفقية · ٤:٣', ratio: '4 / 3' },
-  { slot: 'work-2', label: 'من العمل', need: 'صورة رأسية · ٣:٤', ratio: '3 / 4' },
-  { slot: 'store-screen', label: 'Bdaey Store', need: 'لقطة من الشاشة · ١٦:١٠', ratio: '16 / 10' },
   { slot: 'place', label: 'مكان العمل', need: 'صورة أفقية · ٤:٣', ratio: '4 / 3' },
   { slot: 'detail', label: 'تفصيلة', need: 'مربعة · ١:١', ratio: '1 / 1' },
 ];
@@ -214,12 +222,20 @@ export default function Home() {
 
             <ol className="relative m-0 grid list-none gap-[clamp(1.6rem,3vw,2.4rem)] p-0">
               {stages.map((stage) => (
-                <li key={stage.title}>
-                  <span className="font-latin mb-[0.3rem] block text-[0.76rem] font-semibold tracking-[0.14em] text-gold-ink">
-                    {stage.marker}
-                  </span>
-                  <h3 className="mb-[0.4rem] text-[clamp(1.2rem,2vw,1.45rem)]">{stage.title}</h3>
-                  <p className="m-0 max-w-[58ch] text-muted">{stage.body}</p>
+                <li
+                  className="grid items-start gap-x-[clamp(1.5rem,3vw,3rem)] gap-y-4 md:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]"
+                  key={stage.title}
+                >
+                  <div className="order-2 md:order-1">
+                    <span className="font-latin mb-[0.3rem] block text-[0.76rem] font-semibold tracking-[0.14em] text-gold-ink">
+                      {stage.marker}
+                    </span>
+                    <h3 className="mb-[0.4rem] text-[clamp(1.2rem,2vw,1.45rem)]">{stage.title}</h3>
+                    <p className="m-0 max-w-[58ch] text-muted">{stage.body}</p>
+                  </div>
+                  <div className="order-1 md:order-2">
+                    <StageArt stage={stage.art} />
+                  </div>
                 </li>
               ))}
             </ol>

@@ -3,6 +3,7 @@ import Link from 'next/link';
 
 import SiteFooter from '@/components/SiteFooter';
 import SiteHeader from '@/components/SiteHeader';
+import StageArt, { type StageNumber } from '@/components/StageArt';
 import { page } from '@/components/styles';
 import { lessons, lessonsNote, storySections, storyTitle, tagline } from './content';
 
@@ -17,6 +18,15 @@ import { lessons, lessonsNote, storySections, storyTitle, tagline } from './cont
 export const metadata: Metadata = {
   title: 'حكاية بدائي',
   description: 'حكاية بدائي بكلماتها: من أول منصة لتحفيظ القرآن، إلى تطوير المواقع، إلى أنظمة إدارة الشركات، إلى Bdaey Store.',
+};
+
+// Chapters 1 to 5 are the five stages of the journey, and each one carries its drawing.
+const chapterArt: Record<string, StageNumber> = {
+  '٠١': 1,
+  '٠٢': 2,
+  '٠٣': 3,
+  '٠٤': 4,
+  '٠٥': 5,
 };
 
 export default function Story() {
@@ -46,6 +56,12 @@ export default function Story() {
                 {section.marker}
               </span>
               <h2 className="mb-4 max-w-[40ch] text-[clamp(1.4rem,2.6vw,1.95rem)]">{section.title}</h2>
+
+              {chapterArt[section.marker] ? (
+                <div className="mb-6 max-w-[30rem]">
+                  <StageArt stage={chapterArt[section.marker]} />
+                </div>
+              ) : null}
 
               {section.paragraphs.map((paragraph) => (
                 <p className="max-w-[68ch] text-[1.03rem] leading-[2.05] text-[#2f2a3a]" key={paragraph.slice(0, 24)}>
