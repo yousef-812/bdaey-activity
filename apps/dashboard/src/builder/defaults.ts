@@ -92,9 +92,12 @@ export function listingDefaults(): Node[] {
 export function productDefaults(): Node[] {
   // Every block that shows "the product" is bound to the page rather than to a slug: one tree
   // serves every product, and the shop hands it the product the guest asked for.
-  // The picture and the decision side by side, the way a product page reads; on a phone the row
-  // stacks by itself.
-  const top = node('row', 'container', 0);
+  // The picture and the decision side by side, the way a product page reads. A two-column grid
+  // rather than a row: a row's direction defaults to vertical, and the grid states the columns at
+  // both widths, which is what the owner then edits.
+  const top = node('grid', 'container', 0, {
+    layout: { desktop: { columns: 2 }, mobile: { columns: 1 } },
+  });
   return [
     node('breadcrumb', 'component', 0, {
       items: [{ label: 'المتجر', href: '/shop' }, { label: 'المنتج' }],
