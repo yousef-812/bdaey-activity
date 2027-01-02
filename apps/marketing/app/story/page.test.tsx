@@ -34,12 +34,17 @@ describe('the story page', () => {
     expect(text).toContain('ثاني درس: افهم طريقة عمل العميل قبل أن تبني له النظام');
   });
 
-  it('gives no dates to a timeline he asked to publish without them', () => {
+  it('gives no dates to a history he asked to publish without them', () => {
     const { container } = render(<Story />);
-    const text = container.textContent ?? '';
 
-    expect(text).not.toMatch(/[٠-٩0-9]{4}/);
-    expect(text).not.toContain('[التاريخ]');
+    // Scoped to the chapters on purpose: the footer's copyright year is not a date in his story.
+    const chapters = Array.from(container.querySelectorAll('.chapter'))
+      .map((chapter) => chapter.textContent ?? '')
+      .join(' ');
+
+    expect(chapters).not.toMatch(/[٠-٩0-9]{4}/);
+    expect(chapters).not.toContain('[التاريخ]');
+    expect(chapters).not.toContain('٢٠');
   });
 
   it('ends on his tagline', () => {
