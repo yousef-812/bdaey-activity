@@ -1,98 +1,92 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
-import DraftBadge from '@/components/DraftBadge';
 import PhotoSlot from '@/components/PhotoSlot';
 import SiteFooter from '@/components/SiteFooter';
 import SiteHeader from '@/components/SiteHeader';
+import { lessons, lessonsNote, tagline } from './story/content';
 
 /**
  * The front door, on bdaey.com.
  *
- * This is not a product page. Bdaey is one company with several activities, and only some of them
- * are sold. So the page opens with who Bdaey is, then its story, then the journey, then the two
- * kinds of activity kept apart, then the pictures, then the way to reach it. The store is one card
- * in the commercial group and a link in the header - never the first thing a visitor meets.
+ * The order is the owner's: the idea first (Bdaey builds systems that grow with a business), then
+ * Bdaey Store as the first product in that idea, then the story, then the stages it went through,
+ * then the activities split into what Bdaey runs for clients and what is its own, then the lessons,
+ * the pictures, and the way to reach it.
  *
- * Every sentence that only Bdaey can write is marked. `draft: true` on an entry, or a bracketed
- * `[ ... ]` inside a sentence, is a place where the words are not ours to invent. See
- * apps/marketing/README.md for the list of what still has to come from Bdaey.
+ * The words are his. Sentences lifted from his own account of Bdaey are reproduced as he wrote
+ * them; the whole narrative lives at /story, and this page quotes from it rather than summarising.
+ * The only things still marked as gaps are the pictures and the contact details.
  */
 
 export const metadata: Metadata = {
-  title: 'بدائي — أنظمة نصنعها، وأنشطة خاصة بنا',
+  title: 'بدائي — نبني الأنظمة، ونشغّلها، وننمو مع عملائنا',
   description:
-    'بدائي بيت واحد فيه عمل تجاري نقدمه للعملاء، وأنشطة خاصة بنا لا نبيعها. حكايته، ورحلته، وما يعمل عليه.',
+    'بدائي تبني أنظمة متخصصة، وتشغّلها، وتبيع استخدامها بنظام الاشتراكات. وأول نظام في المنظومة هو Bdaey Store.',
 };
 
-const journey = [
+// The stages, in order, with no dates: the owner asked for the sequence without years.
+const stages = [
   {
-    when: '[التاريخ]',
-    draft: false,
+    marker: 'المرحلة الأولى',
     title: 'منصة تحفيظ القرآن',
-    body: 'منصة تعليمية على الإنترنت: معلمون مجازون، جلسات فردية مباشرة، ومواعيد مرنة.',
+    body: 'منصة تجمع المعلمين والمعلمات المجازين بالطلاب وأولياء الأمور، وسجّلت أكثر من 20 معلمًا ومعلمة. أغلقت بدائي النشاط مؤقتًا، مع الاحتفاظ بإمكانية إعادته مستقبلًا كنظام تجاري مخصص للأكاديميات.',
   },
   {
-    when: 'الآن',
-    draft: false,
-    title: 'بدائي ستور',
-    body: 'نظام لمحل الملابس: متجر أونلاين، كاشير، مخزون، وشحن. يُباع بالشهر.',
-    href: '/store',
-    more: 'تفاصيل المتجر والأسعار',
+    marker: 'المرحلة الثانية',
+    title: 'تطوير المواقع وتطبيقات الويب',
+    body: 'مشاريع رقمية للعملاء، والعديد من المشاريع، ورضا العملاء عن الخدمات المقدمة.',
   },
   {
-    when: '[التاريخ]',
-    draft: true,
-    title: 'أنشطة خاصة ببدائي',
-    body: '[أول نشاط خاص ببدائي، ولماذا بدأه].',
+    marker: 'المرحلة الثالثة',
+    title: 'أنظمة إدارة الشركات والمصانع',
+    body: 'نظام متكامل يُباع بنظام الاشتراك الشهري، اشتركت فيه حوالي أربع شركات، ثم انتقلت إلى أنظمة أخرى.',
   },
   {
-    when: '[التاريخ]',
-    draft: true,
-    title: 'ما بعد ذلك',
-    body: '[المحطة القادمة في رحلة بدائي].',
+    marker: 'المرحلة الرابعة',
+    title: 'المحلات التجارية الصغيرة',
+    body: 'بدلًا من البدء بالشركات الكبيرة والمصانع، استهدفت بدائي محلات الملابس التي تعتمد على البيع التقليدي داخل الفروع. ومن هنا ظهرت فكرة Bdaey Store.',
+  },
+  {
+    marker: 'اليوم',
+    title: 'بناء الأنظمة وتشغيلها',
+    body: 'نبني أنظمة متخصصة، ونشغّلها، ونبيع استخدامها بنظام الاشتراكات. وأول نظام ضمن هذه المنظومة هو Bdaey Store.',
   },
 ];
 
 const commercial = [
   {
     num: '٠١',
-    title: 'بدائي ستور',
-    body: 'نظام كامل لمحل الملابس: متجر أونلاين، كاشير، مخزون، شحن، وموديول فيسبوك اختياري.',
+    title: 'Bdaey Store',
+    body: 'نظام يساعد صاحب المحل على إدارة نشاطه التجاري التقليدي والإلكتروني من خلال منظومة واحدة.',
+    state: 'أول نظام في المنظومة',
     href: '/store',
     more: 'التفاصيل والأسعار',
-    draft: false,
-  },
-  {
-    num: '٠٢',
-    title: '[اسم النشاط التجاري]',
-    body: '[ما يقدمه للعميل] — [لمن] — [كيف يُسعّر].',
-    draft: true,
   },
 ];
 
 const privateWork = [
   {
     num: '٠١',
-    title: '[اسم النشاط]',
-    body: '[ما هو، وما يعنيه لبدائي].',
-    draft: true,
+    title: 'منصة تحفيظ القرآن',
+    body: 'أولى تجارب بدائي: منصة تجمع المعلمين المجازين بالطلاب وأولياء الأمور.',
+    state: 'مغلقة مؤقتًا · قد تعود كنظام للأكاديميات',
   },
   {
     num: '٠٢',
-    title: '[اسم النشاط]',
-    body: '[ما هو، ومتى بدأ].',
-    draft: true,
+    title: 'نظام إدارة الشركات والمصانع',
+    body: 'نظام ERP متكامل، بيع بنظام الاشتراك الشهري.',
+    state: 'موقوف مؤقتًا · لم يُترك',
   },
 ];
 
 const gallery = [
-  { slot: 'logo', label: 'شعار بدائي', need: 'SVG أو PNG شفاف · ١:١', ratio: '1 / 1', span: 'span-2' },
-  { slot: 'work-1', label: 'من العمل', need: 'صورة أفقية · ٤:٣', ratio: '4 / 3', span: 'span-4' },
-  { slot: 'work-2', label: 'من العمل', need: 'صورة رأسية · ٣:٤', ratio: '3 / 4', span: 'span-2' },
-  { slot: 'store-screen', label: 'بدائي ستور', need: 'لقطة من الشاشة · ١٦:١٠', ratio: '16 / 10', span: 'span-4' },
-  { slot: 'place', label: 'مكان العمل', need: 'صورة أفقية · ٤:٣', ratio: '4 / 3', span: 'span-3' },
-  { slot: 'detail', label: 'تفصيلة', need: 'مربعة · ١:١', ratio: '1 / 1', span: 'span-3' },
+  { slot: 'logo', label: 'شعار بدائي', need: 'SVG أو PNG شفاف · ١:١', ratio: '1 / 1' },
+  { slot: 'work-1', label: 'من العمل', need: 'صورة أفقية · ٤:٣', ratio: '4 / 3' },
+  { slot: 'work-2', label: 'من العمل', need: 'صورة رأسية · ٣:٤', ratio: '3 / 4' },
+  { slot: 'store-screen', label: 'Bdaey Store', need: 'لقطة من الشاشة · ١٦:١٠', ratio: '16 / 10' },
+  { slot: 'place', label: 'مكان العمل', need: 'صورة أفقية · ٤:٣', ratio: '4 / 3' },
+  { slot: 'detail', label: 'تفصيلة', need: 'مربعة · ١:١', ratio: '1 / 1' },
 ];
 
 export default function Home() {
@@ -105,33 +99,51 @@ export default function Home() {
           <div className="page hero-inner">
             <p className="hero-eyebrow">بدائي · Bdaey</p>
             <h1>
-              نبني أنظمة، <span className="accent">ونصنع أنشطتنا الخاصة.</span>
+              من فكرة إلى بناء <span className="accent">أنظمة رقمية تخدم الأعمال.</span>
             </h1>
             <p className="hero-lead">
-              بدائي بيت واحد فيه عملان: عمل تجاري نقدمه للعملاء، وأنشطة خاصة بنا لا نبيعها. هذه
-              الصفحة تحكي من نحن، وما نعمل عليه.
+              نبني أنظمة متخصصة، ونشغّلها، ونبيع استخدامها بنظام الاشتراكات. وتكون منصة بدائي هي
+              الجهة المسؤولة عن تشغيل هذه الأنظمة وإدارة المحلات والعملاء والاشتراكات والخدمات.
             </p>
             <div className="btn-row">
               <a className="btn btn-gold" href="#story">
                 اقرأ الحكاية
               </a>
-              <a className="btn btn-ghost" href="#activities" style={{ color: 'var(--cream)', borderColor: 'rgba(217,185,120,0.45)' }}>
+              <a className="btn btn-on-dark" href="#activities">
                 الأنشطة
               </a>
             </div>
             <div className="hero-meta">
               <span>
                 <span className="dot" aria-hidden="true" />
-                أنشطة تجارية للعملاء
+                نبني الأنظمة
               </span>
               <span>
                 <span className="dot" aria-hidden="true" />
-                أنشطة خاصة ببدائي
+                نشغّلها
               </span>
               <span>
                 <span className="dot" aria-hidden="true" />
-                بدائي ستور: نظام لمحل الملابس
+                وننمو مع عملائنا
               </span>
+            </div>
+          </div>
+        </section>
+
+        <section className="product-band" aria-labelledby="first-product">
+          <div className="page product-band-inner">
+            <div>
+              <p className="kicker">أول نظام في المنظومة</p>
+              <h2 id="first-product">Bdaey Store</h2>
+              <p>
+                لم يكن الهدف إنشاء موقع إلكتروني للمحل فقط، بل بناء نظام يساعد صاحب المحل على إدارة
+                نشاطه التجاري التقليدي والإلكتروني من خلال منظومة واحدة.
+              </p>
+            </div>
+            <div className="btn-row">
+              <Link className="btn" href="/store">
+                تفاصيل المتجر والأسعار
+              </Link>
             </div>
           </div>
         </section>
@@ -140,41 +152,30 @@ export default function Home() {
           <div className="page">
             <div className="section-head">
               <p className="section-label">٠١ / الحكاية</p>
-              <h2>كيف بدأ بدائي</h2>
+              <h2>كيف بدأت بدائي</h2>
             </div>
 
             <div className="story-grid">
               <div className="story-body">
-                <div className="draft-note">
-                  <strong>مسودة</strong>
-                  <span>
-                    هذا النص مكتوب من المعروف عن بدائي فقط. الأقواس أماكن محفوظة لكلمات بدائي، ولا
-                    نكتبها عنه.
-                  </span>
-                </div>
-
                 <p>
-                  بدأ بدائي بعمل في التعليم: منصة لتحفيظ القرآن، بمعلمين مجازين وجلسات فردية مباشرة.
+                  لم تبدأ بدائي بهدف إنشاء متجر إلكتروني أو نظام لإدارة الشركات، بل بدأت بفكرة
+                  أوسع: استخدام التكنولوجيا لبناء حلول تساعد الناس على إنجاز أعمالهم بصورة أسهل.
                 </p>
                 <p>
-                  من ذلك العمل جاء السؤال الذي بنى بدائي عليه: كيف يعمل محل صغير بنظام واحد يجمع
-                  المتجر والمخزون والكاشير؟{' '}
-                  <span className="todo">[كيف انتقل بدائي من التعليم إلى بناء الأنظمة]</span>
+                  كانت أولى تجارب بدائي في مجال تعليم وتحفيظ القرآن الكريم عبر الإنترنت، من خلال
+                  منصة تجمع المعلمين والمعلمات المجازين بالطلاب وأولياء الأمور. وبالفعل، أطلقت بدائي
+                  المنصة واستطاعت تسجيل أكثر من 20 معلمًا ومعلمة.
                 </p>
-                <p>
-                  اليوم لبدائي أنشطة تجارية يقدمها للعملاء، وأنشطة خاصة يصنعها لنفسه، ولا يعرضها
-                  للبيع.
-                </p>
+                <Link className="story-more" href="/story">
+                  اقرأ الحكاية كاملة، بكلمات بدائي
+                </Link>
               </div>
 
               <aside>
-                <p className="pull">
-                  «لبدائي عملان: ما نقدمه للعملاء، وما نصنعه لأنفسنا.»
+                <p className="pull">أول درس: المنتج الجيد لا يكفي وحده</p>
+                <p className="lessons-note" style={{ marginTop: '1.2rem' }}>
+                  ومن ذلك الدرس جاء ما تلاها من محطات، حتى وصلت بدائي إلى نموذج عملها الحالي.
                 </p>
-                <div className="draft-note" style={{ marginTop: '1.4rem', marginBottom: 0 }}>
-                  <strong>مسودة</strong>
-                  <span>الجملة أعلاه صياغة أولى لِما فهمناه من بدائي، وتحتاج موافقته أو بديله.</span>
-                </div>
               </aside>
             </div>
           </div>
@@ -184,26 +185,18 @@ export default function Home() {
           <div className="page">
             <div className="section-head">
               <p className="section-label">٠٢ / الرحلة</p>
-              <h2>محطات في الطريق</h2>
+              <h2>محطات بالترتيب، بلا تواريخ</h2>
               <p className="lede">
-                ما نعرفه من رحلة بدائي حتى الآن. المحطات المعلّمة بمسودة تنتظر التاريخ والتفاصيل.
+                كل تجربة سابقة ساهمت في تشكيل طريقة تفكير بدائي الحالية.
               </p>
             </div>
 
-            <ol className="timeline">
-              {journey.map((stop) => (
-                <li key={stop.title} className={stop.draft ? 'is-draft' : undefined}>
-                  <span className="when">{stop.when}</span>
-                  <h3>
-                    {stop.title}
-                    {stop.draft ? <DraftBadge /> : null}
-                  </h3>
-                  <p>{stop.body}</p>
-                  {stop.href ? (
-                    <Link className="more" href={stop.href}>
-                      {stop.more}
-                    </Link>
-                  ) : null}
+            <ol className="stages">
+              {stages.map((stage) => (
+                <li key={stage.title}>
+                  <span className="stage-marker">{stage.marker}</span>
+                  <h3>{stage.title}</h3>
+                  <p>{stage.body}</p>
                 </li>
               ))}
             </ol>
@@ -216,8 +209,7 @@ export default function Home() {
               <p className="section-label">٠٣ / الأنشطة</p>
               <h2>ما نعمل عليه</h2>
               <p className="lede">
-                لبدائي نوعان من العمل، ونفصلهما لأنهما ليسا شيئًا واحدًا: ما يُقدَّم مقابل أجر، وما
-                يُصنع للنفس.
+                ما تقدمه بدائي للعملاء، وما هو خاص بها ولا يُباع.
               </p>
             </div>
 
@@ -231,20 +223,15 @@ export default function Home() {
 
                 <div className="cards">
                   {commercial.map((activity) => (
-                    <article
-                      key={activity.num}
-                      className={`card commercial${activity.draft ? ' is-draft' : ''}`}
-                    >
+                    <article className="card commercial" key={activity.num}>
                       <span className="card-num">{activity.num}</span>
                       <h4>{activity.title}</h4>
                       <p>{activity.body}</p>
                       <div className="card-foot">
-                        {activity.draft ? <DraftBadge /> : null}
-                        {activity.href ? (
-                          <Link className="card-link" href={activity.href}>
-                            {activity.more}
-                          </Link>
-                        ) : null}
+                        <span className="card-state">{activity.state}</span>
+                        <Link className="card-link" href={activity.href}>
+                          {activity.more}
+                        </Link>
                       </div>
                     </article>
                   ))}
@@ -254,18 +241,18 @@ export default function Home() {
               <div>
                 <div className="group-head">
                   <h3>أنشطة خاصة ببدائي</h3>
-                  <p>ليست للبيع، ولا تُسعَّر.</p>
+                  <p>ليست للبيع الآن.</p>
                   <span className="group-tag private">خاص</span>
                 </div>
 
                 <div className="cards">
                   {privateWork.map((activity) => (
-                    <article key={activity.num} className="card private">
+                    <article className="card private" key={activity.num}>
                       <span className="card-num">{activity.num}</span>
                       <h4>{activity.title}</h4>
                       <p>{activity.body}</p>
                       <div className="card-foot">
-                        <DraftBadge />
+                        <span className="card-state">{activity.state}</span>
                       </div>
                     </article>
                   ))}
@@ -275,10 +262,31 @@ export default function Home() {
           </div>
         </section>
 
+        <section className="section" id="lessons">
+          <div className="page">
+            <div className="section-head">
+              <p className="section-label">٠٤ / الدروس</p>
+              <h2>ما تعلمته بدائي من رحلتها</h2>
+              <p className="lede">كل تجربة سابقة ساهمت في تشكيل طريقة تفكير بدائي الحالية:</p>
+            </div>
+
+            <div className="lessons">
+              {lessons.map((row) => (
+                <div className="lesson-row" key={row.subject}>
+                  <span className="subject">{row.subject}</span>
+                  <p className="lesson">{row.lesson}</p>
+                </div>
+              ))}
+            </div>
+
+            <p className="lessons-note">{lessonsNote}</p>
+          </div>
+        </section>
+
         <section className="section" id="gallery">
           <div className="page">
             <div className="section-head">
-              <p className="section-label">٠٤ / المعرض</p>
+              <p className="section-label">٠٥ / المعرض</p>
               <h2>صور من بدائي</h2>
               <p className="lede">
                 الأماكن الفارغة تنتظر صور بدائي. كل مكان مكتوب تحته ما يحتاجه من مقاس ونسبة.
@@ -287,7 +295,7 @@ export default function Home() {
 
             <div className="gallery">
               {gallery.map((item) => (
-                <div key={item.slot} className={item.span}>
+                <div key={item.slot}>
                   <PhotoSlot slot={item.slot} label={item.label} need={item.need} ratio={item.ratio} />
                 </div>
               ))}
@@ -299,7 +307,7 @@ export default function Home() {
           <div className="page">
             <div className="contact">
               <h2>تواصل</h2>
-              <p className="lede">لأي سؤال عن بدائي، أو عن أحد أنشطته.</p>
+              <p className="lede">لأي سؤال عن بدائي، أو عن أحد أنشطتها.</p>
 
               <div className="contact-grid">
                 <div className="contact-item">
@@ -318,6 +326,13 @@ export default function Home() {
                 </div>
               </div>
             </div>
+          </div>
+        </section>
+
+        <section className="tagline">
+          <div className="page">
+            <p className="latin">Bdaey — Build. Run. Grow.</p>
+            <p>{tagline}</p>
           </div>
         </section>
       </main>

@@ -17,7 +17,7 @@ import SiteHeader from '@/components/SiteHeader';
  */
 
 export const metadata: Metadata = {
-  title: 'بدائي ستور — نظام لمحل الملابس، بالشهر',
+  title: 'Bdaey Store — نظام لمحل الملابس، بالشهر',
   description:
     'متجر أونلاين وكاشير ومخزون وشحن لمحل الملابس، بـ400 جنيه في الشهر و2% على مبيعات الشهر.',
 };
@@ -81,9 +81,9 @@ export default function Store() {
         <section className="store-hero">
           <div className="page">
             <p className="crumbs">
-              <a href="https://bdaey.com">بدائي</a> / بدائي ستور
+              <a href="https://bdaey.com">بدائي</a> / Bdaey Store
             </p>
-            <h1>بدائي ستور</h1>
+            <h1>Bdaey Store</h1>
             <p className="lede-large">
               نظام لمحل الملابس: متجر أونلاين، كاشير، مخزون، وشحن. بالشهر.
             </p>
@@ -176,7 +176,7 @@ export default function Store() {
             </div>
 
             <p className="store-note">
-              بدائي ستور واحد من أنشطة بدائي. للتعرف على الباقي:{' '}
+              Bdaey Store واحد من أنظمة بدائي. للتعرف على الباقي:{' '}
               <a href="https://bdaey.com">صفحة بدائي</a>.
             </p>
           </div>

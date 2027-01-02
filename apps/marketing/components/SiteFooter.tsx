@@ -16,12 +16,13 @@ export default function SiteFooter() {
 
           <nav className="footer-links" aria-label="روابط">
             <Link href="/">الرئيسية</Link>
-            <Link href="/store">بدائي ستور</Link>
+            <Link href="/story">الحكاية</Link>
+            <Link href="/store">Bdaey Store</Link>
             <Link href="/join">قولنا عن محلك</Link>
           </nav>
 
           <p className="footer-note">
-            © {year} بدائي. النسخة الأولى: ما هو معلَّم بمسودة ينتظر كلمات بدائي.
+            © {year} بدائي. ما تبقّى: صور بدائي، وبريدها ورقمها.
           </p>
         </div>
       </div>

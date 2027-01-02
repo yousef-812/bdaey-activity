@@ -11,27 +11,38 @@ vi.mock('next/link', () => ({
 import Home from './page';
 
 /**
- * The brand page, held to what it is for.
+ * The front door, held to the shape the owner asked for and to the words he supplied.
  *
- * bdaey.com is Bdaey's front door, not the store's: it says who Bdaey is, keeps the commercial and
- * the private activities apart, and leaves the price to store.bdaey.com. It also has to stay honest
- * about what nobody has written yet, so the draft markers are part of the contract.
+ * The order matters: the idea first, Bdaey Store as the first product inside that idea, the story
+ * after it. The prices belong to the store host, not here. And nothing about his history may carry
+ * a date he did not give.
  */
 describe('the brand page', () => {
-  it('opens with Bdaey, in one h1', () => {
+  it('opens on the idea, in one h1', () => {
     const { container } = render(<Home />);
     const headings = container.querySelectorAll('h1');
 
     expect(headings).toHaveLength(1);
-    expect(headings[0].textContent).toContain('نبني أنظمة');
+    expect(headings[0].textContent).toContain('من فكرة إلى بناء');
   });
 
-  it('has the story, the journey, the activities, the gallery and the way to reach Bdaey', () => {
+  it('presents Bdaey Store as the first product, before the story', () => {
+    const { container } = render(<Home />);
+    const text = container.textContent ?? '';
+
+    expect(text).toContain('Bdaey Store');
+    expect(text).toContain('أول نظام في المنظومة');
+    expect(container.querySelector('a[href="/store"]')).not.toBeNull();
+  });
+
+  it('carries the story, the stages, the activities, the lessons, the gallery and contact', () => {
     const { container } = render(<Home />);
 
-    for (const id of ['story', 'journey', 'activities', 'gallery', 'contact']) {
+    for (const id of ['story', 'journey', 'activities', 'lessons', 'gallery', 'contact']) {
       expect(container.querySelector(`#${id}`)).not.toBeNull();
     }
+
+    expect(container.querySelector('a[href="/story"]')).not.toBeNull();
   });
 
   it('keeps the commercial activities and Bdaey\'s own apart', () => {
@@ -44,25 +55,28 @@ describe('the brand page', () => {
     expect(container.querySelectorAll('.card.private').length).toBeGreaterThan(0);
   });
 
-  it('sends the visitor to the store page instead of pricing the store here', () => {
+  it('uses his four lessons and his tagline', () => {
     const { container } = render(<Home />);
     const text = container.textContent ?? '';
 
-    expect(container.querySelector('a[href="/store"]')).not.toBeNull();
+    expect(text).toContain('سهولة الاستخدام وفهم العميل.');
+    expect(text).toContain('البدء التدريجي وبناء علاقة مستمرة مع العميل.');
+    expect(text).toContain('نبني الأنظمة. نشغّلها. وننمو مع عملائنا.');
+  });
+
+  it('leaves the prices on the store page, and gives the stages no dates', () => {
+    const { container } = render(<Home />);
+    const text = container.textContent ?? '';
+
     expect(text).not.toContain('400 جنيه');
     expect(text).not.toContain('2%');
+    expect(text).not.toContain('[التاريخ]');
   });
 
-  it('marks every part that still needs Bdaey\'s own words', () => {
+  it('still marks what is missing: the pictures', () => {
     const { container } = render(<Home />);
 
-    expect(container.querySelectorAll('[data-draft="true"]').length).toBeGreaterThan(0);
     expect(container.querySelectorAll('[data-slot]').length).toBeGreaterThan(0);
-  });
-
-  it('keeps the copy plain: no exclamation marks', () => {
-    const { container } = render(<Home />);
-
     expect(container.textContent ?? '').not.toContain('!');
   });
 });
