@@ -16,13 +16,6 @@ const nextConfig = {
       '@bdaey/store-ui': '../../packages/store-ui/src/index.ts',
     },
   },
-  async redirects() {
-    return [
-      // The admin's base is /admin/, so its assets resolve under that path; the bare path is
-      // sent to the slash form rather than served a page whose scripts 404.
-      { source: '/admin', destination: '/admin/', permanent: false },
-    ];
-  },
   async rewrites() {
     return [
       // The image host. A shop's pictures are served by the storefront's own image route, which
@@ -36,6 +29,10 @@ const nextConfig = {
       // The shop admin, built into public/admin by scripts/build-admin.mjs. It is a single-page
       // app: a file that exists (the built assets, index.html) is served as itself, and any other
       // path under /admin/ is a client route, so it gets the app's own index.html.
+      // Both the bare path and the slash form reach the app: Next answers /admin/ with a
+      // redirect to /admin, so redirecting /admin to /admin/ as well would be a loop, and the
+      // rewrite covers both.
+      { source: '/admin', destination: '/admin/index.html' },
       { source: '/admin/:path*', destination: '/admin/index.html' },
     ];
   },
