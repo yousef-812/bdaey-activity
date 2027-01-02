@@ -23,7 +23,7 @@ function node(
   type: string,
   kind: 'container' | 'component',
   sort: number,
-  settings: Record<string, unknown>,
+  settings: Record<string, unknown> = {},
   parentId: string | null = null,
 ): Node {
   return { id: newId(), parentId, kind, type, sort, enabled: true, settings };
