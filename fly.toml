@@ -16,7 +16,9 @@ app = "bdaey-api"
 primary_region = "cdg"
 
 [build]
-  dockerfile = "apps/api/Dockerfile"
+  # Root-relative, because Fly builds from the directory this file is in. The image is the
+  # same one apps/api/Dockerfile produces; see the note at the top of that file's twin.
+  dockerfile = "deploy/fly/api.Dockerfile"
 
 [deploy]
   # Runs in a temporary Machine before the new release starts, against Neon, so a schema
