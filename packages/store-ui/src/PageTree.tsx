@@ -155,7 +155,10 @@ export async function loadProducts(
     const settings = readSettings(node);
     const slug = text(settings.product);
     const categorySlug = text(settings.category);
-    const count = Math.max(1, Math.min(number(settings.count, 1), 12));
+    // A card row shows a shelf; a grid is the listing page and has to show the catalogue, so its
+    // cap is the page size rather than a row's worth.
+    const cap = node.type === 'product_grid' ? 60 : 12;
+    const count = Math.max(1, Math.min(number(settings.count, 1), cap));
 
     if (slug) {
       const product = await fetchProduct(slug);
