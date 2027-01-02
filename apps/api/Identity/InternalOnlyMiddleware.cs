@@ -39,6 +39,7 @@ public sealed class InternalOnlyMiddleware
 
     private readonly RequestDelegate _next;
     private readonly byte[] _expected;
+    private readonly IReadOnlyList<Microsoft.AspNetCore.HttpOverrides.IPNetwork> _proxies;
     private readonly ILogger<InternalOnlyMiddleware> _logger;
 
     public InternalOnlyMiddleware(
@@ -55,11 +56,29 @@ public sealed class InternalOnlyMiddleware
         // default, which is what a developer machine and the tests use.
         _expected = Encoding.UTF8.GetBytes(
             InternalTenantHeader.ResolveToken(configuration, environment.IsDevelopment()));
+
+        // The other way in, and only where a deployment names it: the proxy that already
+        // fronts this API. In the compose stack that is nginx on its fixed address, which
+        // serves the browser directly and strips the two internal headers on the way in; on
+        // Fly nothing is named, because Fly's proxy has no fixed address, so the token is the
+        // only way in there.
+        _proxies = TrustedProxies.Read(configuration)
+            .Select(entry => Microsoft.AspNetCore.HttpOverrides.IPNetwork.Parse(
+                entry.Contains('/', StringComparison.Ordinal)
+                    ? entry
+                    : entry + (entry.Contains(':', StringComparison.Ordinal) ? "/128" : "/32")))
+            .ToList();
     }
 
     public async Task InvokeAsync(HttpContext context)
     {
         if (IsAnonymous(context.Request.Path))
+        {
+            await _next(context);
+            return;
+        }
+
+        if (IsFromATrustedProxy(context))
         {
             await _next(context);
             return;
@@ -80,6 +99,31 @@ public sealed class InternalOnlyMiddleware
         }
 
         await _next(context);
+    }
+
+    /// <summary>
+    /// True when the request comes from an address the deployment named in
+    /// BDAEY_KNOWN_PROXIES. That setting is already the list of peers whose forwarded
+    /// headers this API believes; a peer on it is the edge, and the edge is the one caller
+    /// that may reach the API without the token. With the setting empty, as it is on Fly,
+    /// nothing is exempt and the token is the only way in.
+    /// </summary>
+    private bool IsFromATrustedProxy(HttpContext context)
+    {
+        if (_proxies.Count == 0 || context.Connection.RemoteIpAddress is not { } remote)
+        {
+            return false;
+        }
+
+        foreach (var proxy in _proxies)
+        {
+            if (proxy.Contains(remote))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool IsAnonymous(PathString path)
