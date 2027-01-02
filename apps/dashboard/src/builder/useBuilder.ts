@@ -37,11 +37,14 @@ export type BuilderOptions = {
  * needs it to draw the page a shop has before the shop has ever built one.
  */
 async function readShop(): Promise<ShopShape> {
-  const [home, categories] = await Promise.all([
+  const [home, categories, catalogue] = await Promise.all([
     fetch(`${API}/api/store/home`, { credentials: 'include' }).then((response) =>
       response.ok ? response.json() : null,
     ),
     fetch(`${API}/api/store/categories`, { credentials: 'include' }).then((response) =>
+      response.ok ? response.json() : null,
+    ),
+    fetch(`${API}/api/store/products?limit=100`, { credentials: 'include' }).then((response) =>
       response.ok ? response.json() : null,
     ),
   ]);
@@ -58,6 +61,7 @@ async function readShop(): Promise<ShopShape> {
     name: typeof home?.profile?.name === 'string' ? home.profile.name : '',
     rows: rows.filter((row: { products: string[] }) => row.products.length > 0),
     categories: Array.isArray(categories) ? categories : [],
+    products: Array.isArray(catalogue?.items) ? catalogue.items : [],
   };
 }
 
@@ -75,6 +79,10 @@ export function useBuilder({ active, onUnauthorized }: BuilderOptions) {
   // with the same components, only the nodes differ.
   const [page, setPage] = useState<PageKey>('home');
   const [status, setStatus] = useState('جار التحميل…');
+  // The shop itself, so the canvas draws this shop's products and categories rather than a
+  // stand-in set: an owner judging their page on somebody else's photographs is judging the
+  // wrong page.
+  const [shop, setShop] = useState<ShopShape>({ name: '', rows: [], categories: [], products: [] });
   const [past, setPast] = useState<Node[][]>([]);
   const [future, setFuture] = useState<Node[][]>([]);
   const [dragging, setDragging] = useState<string | null>(null);
@@ -102,6 +110,8 @@ export function useBuilder({ active, onUnauthorized }: BuilderOptions) {
     }
     const tree = (await response.json()) as PageTree;
     const saved = toNodes(tree);
+    const shopNow = await readShop();
+    setShop(shopNow);
     if (saved.length > 0) {
       setNodes(saved);
       setStatus('محفوظ');
@@ -110,7 +120,7 @@ export function useBuilder({ active, onUnauthorized }: BuilderOptions) {
 
     // Nothing built yet: the canvas shows the page the shop already has, as nodes. It is the
     // owner's to keep, reorder or switch off, and it becomes the shop's config on the first save.
-    setNodes(defaultsFor(page, await readShop()));
+    setNodes(defaultsFor(page, shopNow));
     setStatus('الصفحة الحالية - احفظ لتصبح صفحتك');
   }, [page, onUnauthorized]);
 
@@ -394,6 +404,7 @@ export function useBuilder({ active, onUnauthorized }: BuilderOptions) {
     remove,
     canvasWidth,
     canvasScale,
+    shop,
   };
 }
 
