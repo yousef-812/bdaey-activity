@@ -37,11 +37,11 @@ export default function SiteHeader({ variant = 'brand' }: SiteHeaderProps) {
             </>
           ) : (
             <>
-              <a href="#story">الحكاية</a>
-              <a href="#journey">الرحلة</a>
-              <a href="#activities">الأنشطة</a>
-              <a href="#gallery">المعرض</a>
-              <a href="#contact">تواصل</a>
+              <a href="/#story">الحكاية</a>
+              <a href="/#journey">الرحلة</a>
+              <a href="/#activities">الأنشطة</a>
+              <a href="/#gallery">المعرض</a>
+              <a href="/#contact">تواصل</a>
             </>
           )}
         </nav>
