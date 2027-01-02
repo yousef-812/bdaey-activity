@@ -75,7 +75,7 @@ const steps = [
 export default function Store() {
   return (
     <>
-      <SiteHeader brand />
+      <SiteHeader variant="store" />
 
       <main>
         <section className="store-hero">
