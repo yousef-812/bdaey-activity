@@ -1,7 +1,5 @@
 import Link from 'next/link';
 
-import Mark from './Mark';
-
 export default function SiteFooter() {
   const year = new Date().getFullYear();
 
@@ -10,7 +8,6 @@ export default function SiteFooter() {
       <div className="page">
         <div className="footer-inner">
           <div className="footer-brand">
-            <Mark className="mark" />
             <span className="brand-word">بدائي</span>
           </div>
 

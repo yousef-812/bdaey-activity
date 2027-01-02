@@ -145,13 +145,6 @@ img {
   font-weight: 600;
 }
 
-.section-label::before {
-  content: '';
-  width: 2.2rem;
-  height: 1px;
-  background: var(--gold-400);
-}
-
 .section-head h2 {
   font-size: clamp(1.75rem, 3.4vw, 2.7rem);
 }
@@ -265,12 +258,6 @@ img {
   flex-shrink: 0;
 }
 
-.brand .mark {
-  width: 1.9rem;
-  height: 1.9rem;
-  color: var(--gold-400);
-}
-
 .brand-word {
   font-family: var(--font-display);
   font-size: 1.5rem;
@@ -317,23 +304,6 @@ img {
   padding-block: clamp(3.5rem, 8vw, 6.5rem);
 }
 
-.hero::before {
-  /* The geometric ground: an eight-point star grid, drawn, never a photograph. */
-  content: '';
-  position: absolute;
-  inset: 0;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke='%23f2b544' stroke-opacity='0.14' stroke-width='1'%3E%3Crect x='30' y='30' width='60' height='60'/%3E%3Crect x='30' y='30' width='60' height='60' transform='rotate(45 60 60)'/%3E%3Ccircle cx='60' cy='60' r='14'/%3E%3C/g%3E%3C/svg%3E");
-  pointer-events: none;
-}
-
-.hero::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(120% 90% at 85% 0%, rgba(43, 23, 74, 0) 20%, rgba(27, 14, 48, 0.9) 78%);
-  pointer-events: none;
-}
-
 .hero-inner {
   position: relative;
   z-index: 1;
@@ -350,13 +320,6 @@ img {
   font-size: 0.8rem;
   letter-spacing: 0.14em;
   font-weight: 600;
-}
-
-.hero-eyebrow::before {
-  content: '';
-  width: 2.6rem;
-  height: 1px;
-  background: var(--gold-400);
 }
 
 .hero h1 {
@@ -471,8 +434,6 @@ img {
 }
 
 .pull {
-  border-inline-start: 2px solid var(--gold-400);
-  padding-inline-start: 1.4rem;
   font-family: var(--font-display);
   font-size: clamp(1.15rem, 2.2vw, 1.5rem);
   line-height: 1.55;
@@ -504,33 +465,6 @@ img {
 
 .stages li {
   position: relative;
-  padding-inline-start: 2.4rem;
-}
-
-.stages li::before {
-  content: '';
-  position: absolute;
-  inset-inline-start: 0;
-  top: 0.35rem;
-  width: 1.35rem;
-  height: 1.35rem;
-  border-radius: 50%;
-  border: 1px solid var(--gold-400);
-  background: var(--ivory);
-}
-
-.stages li::after {
-  content: '';
-  position: absolute;
-  inset-inline-start: 0.66rem;
-  top: 1.85rem;
-  bottom: -1.4rem;
-  width: 1px;
-  background: linear-gradient(to bottom, var(--ivory-3), rgba(227, 217, 198, 0.2));
-}
-
-.stages li:last-child::after {
-  display: none;
 }
 
 .stage-marker {
@@ -579,24 +513,6 @@ img {
   margin: 0;
   color: var(--muted);
   font-size: 0.94rem;
-}
-
-.group-tag {
-  margin-inline-start: auto;
-  font-size: 0.74rem;
-  letter-spacing: 0.06em;
-  font-weight: 600;
-  padding: 0.2rem 0.7rem;
-  border-radius: 999px;
-  border: 1px solid var(--line-strong);
-  color: var(--purple-800);
-  white-space: nowrap;
-}
-
-.group-tag.private {
-  border-color: rgba(122, 78, 10, 0.45);
-  color: var(--gold-ink);
-  background: rgba(242, 181, 68, 0.14);
 }
 
 .cards {
@@ -672,10 +588,10 @@ img {
   color: var(--gold-400);
 }
 
-/* What is Bdaey's own and not for sale: ivory, dashed, with the gold seal. */
+/* What is Bdaey's own and not for sale: a plain ivory card with a thin edge. */
 .card.private {
-  background: rgba(255, 255, 255, 0.6);
-  border: 1px dashed rgba(122, 78, 10, 0.45);
+  background: #fffdf8;
+  border: 1px solid rgba(122, 78, 10, 0.22);
 }
 
 .card.private .card-num {
@@ -697,9 +613,8 @@ img {
   letter-spacing: 0.04em;
   padding: 0.15rem 0.6rem;
   border-radius: 999px;
-  background: rgba(242, 181, 68, 0.18);
+  background: rgba(242, 181, 68, 0.2);
   color: var(--gold-ink);
-  border: 1px solid rgba(122, 78, 10, 0.3);
 }
 
 /* On the purple card the dark gold ink turns muddy, so the chip switches to light gold, which is
@@ -707,7 +622,6 @@ img {
 .card.commercial .card-state {
   color: var(--gold-300);
   background: rgba(242, 181, 68, 0.16);
-  border-color: rgba(242, 181, 68, 0.5);
 }
 
 /* ---------- lessons ---------- */
@@ -759,14 +673,8 @@ img {
   position: relative;
   margin: 0;
   border-radius: 0.4rem;
-  border: 1px dashed rgba(122, 78, 10, 0.5);
-  background:
-    repeating-linear-gradient(
-      135deg,
-      rgba(242, 181, 68, 0.12) 0 10px,
-      rgba(242, 181, 68, 0.04) 10px 20px
-    ),
-    rgba(255, 255, 255, 0.5);
+  border: 1px solid rgba(122, 78, 10, 0.22);
+  background: #fffdf8;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -800,28 +708,6 @@ img {
   letter-spacing: 0.03em;
 }
 
-.slot-corner {
-  position: absolute;
-  width: 0.85rem;
-  height: 0.85rem;
-  border: 1px solid var(--gold-400);
-  opacity: 0.9;
-}
-
-.slot-corner-a {
-  top: 0.5rem;
-  inset-inline-start: 0.5rem;
-  border-inline-end: 0;
-  border-bottom: 0;
-}
-
-.slot-corner-b {
-  bottom: 0.5rem;
-  inset-inline-end: 0.5rem;
-  border-inline-start: 0;
-  border-top: 0;
-}
-
 /* ---------- contact ---------- */
 
 .contact {
@@ -831,16 +717,6 @@ img {
   padding: clamp(2rem, 5vw, 3.5rem);
   position: relative;
   overflow: hidden;
-}
-
-.contact::before {
-  content: '';
-  position: absolute;
-  inset-block: 0;
-  inset-inline-end: 0;
-  width: 16rem;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 80 80'%3E%3Cg fill='none' stroke='%23f2b544' stroke-opacity='0.18' stroke-width='1'%3E%3Crect x='20' y='20' width='40' height='40'/%3E%3Crect x='20' y='20' width='40' height='40' transform='rotate(45 40 40)'/%3E%3C/g%3E%3C/svg%3E");
-  pointer-events: none;
 }
 
 .contact h2 {
@@ -894,7 +770,7 @@ img {
 .contact-item .v.todo-dark {
   color: var(--gold-300);
   background: rgba(242, 181, 68, 0.12);
-  border-bottom: 1px dashed rgba(242, 181, 68, 0.6);
+  border-bottom: 1px solid rgba(242, 181, 68, 0.6);
   align-self: flex-start;
   padding: 0 0.3rem;
 }
@@ -946,12 +822,6 @@ img {
   align-items: center;
   gap: 0.6rem;
   color: var(--purple-900);
-}
-
-.footer-brand .mark {
-  width: 1.5rem;
-  height: 1.5rem;
-  color: var(--gold-400);
 }
 
 .footer-links {
@@ -1044,9 +914,6 @@ img {
 
 .chapter .lesson-line {
   margin: 1.6rem 0 1.6rem;
-  border-inline-start: 3px solid var(--gold-400);
-  padding: 0.2rem 0 0.2rem 1.2rem;
-  padding-inline-start: 1.2rem;
   font-family: var(--font-display);
   font-weight: 600;
   font-size: clamp(1.05rem, 2vw, 1.3rem);
@@ -1399,14 +1266,6 @@ button:disabled {
 
   .hero h1 {
     font-size: clamp(1.85rem, 8.4vw, 2.6rem);
-  }
-
-  .group-tag {
-    margin-inline-start: 0;
-  }
-
-  .contact::before {
-    display: none;
   }
 
   .lesson-row {

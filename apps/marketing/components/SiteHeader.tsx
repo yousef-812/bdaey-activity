@@ -1,7 +1,5 @@
 import Link from 'next/link';
 
-import Mark from './Mark';
-
 /**
  * The header both front doors share. On the brand page the links are anchors into the page; on the
  * store host they have to leave it, because the store host only serves the store, so the store
@@ -20,7 +18,6 @@ export default function SiteHeader({ variant = 'brand' }: SiteHeaderProps) {
     <header className="site-header">
       <div className="page site-header-inner">
         <Link className="brand" href={isStore ? BRAND_URL : '/'} aria-label="بدائي — الصفحة الرئيسية">
-          <Mark className="mark" />
           <span>
             <span className="brand-word">بدائي</span>
             <span className="brand-latin">Bdaey</span>

@@ -218,7 +218,6 @@ export default function Home() {
                 <div className="group-head">
                   <h3>أنشطة تجارية</h3>
                   <p>نقدمها للعملاء.</p>
-                  <span className="group-tag">للعملاء</span>
                 </div>
 
                 <div className="cards">
@@ -242,7 +241,6 @@ export default function Home() {
                 <div className="group-head">
                   <h3>أنشطة خاصة ببدائي</h3>
                   <p>ليست للبيع الآن.</p>
-                  <span className="group-tag private">خاص</span>
                 </div>
 
                 <div className="cards">

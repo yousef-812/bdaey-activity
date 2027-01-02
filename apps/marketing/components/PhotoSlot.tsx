@@ -22,8 +22,6 @@ export default function PhotoSlot({ slot, label, need, ratio, src, alt }: PhotoS
         <img className="slot-image" src={src} alt={alt ?? label} />
       ) : (
         <>
-          <span className="slot-corner slot-corner-a" aria-hidden="true" />
-          <span className="slot-corner slot-corner-b" aria-hidden="true" />
           <figcaption className="slot-caption">
             <span className="slot-label">{label}</span>
             <span className="slot-need">{need}</span>
