@@ -18,7 +18,7 @@ type Context = { params: Promise<{ key: string[] }> };
 
 export async function GET(request: Request, context: Context): Promise<Response> {
   const { key } = await context.params;
-  return forwardToApi(request, ['images', ...key]);
+  return forwardToApi(request, key, '/images');
 }
 
 export async function HEAD(request: Request, context: Context): Promise<Response> {
