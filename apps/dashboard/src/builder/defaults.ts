@@ -92,12 +92,16 @@ export function listingDefaults(): Node[] {
 export function productDefaults(): Node[] {
   // Every block that shows "the product" is bound to the page rather than to a slug: one tree
   // serves every product, and the shop hands it the product the guest asked for.
+  // The picture and the decision side by side, the way a product page reads; on a phone the row
+  // stacks by itself.
+  const top = node('row', 'container', 0);
   return [
     node('breadcrumb', 'component', 0, {
       items: [{ label: 'المتجر', href: '/shop' }, { label: 'المنتج' }],
     }),
-    node('gallery', 'component', 1, { bind: 'current' }),
-    node('buy_block', 'component', 2, { bind: 'current' }),
+    top,
+    node('gallery', 'component', 0, { bind: 'current' }, top.id),
+    node('buy_block', 'component', 1, { bind: 'current' }, top.id),
     node('sticky_buy', 'component', 3, { bind: 'current' }),
     node('specs', 'component', 4, {
       items: [
