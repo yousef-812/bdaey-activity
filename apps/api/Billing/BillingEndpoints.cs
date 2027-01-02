@@ -508,7 +508,7 @@ public static class BillingEndpoints
             return Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
         }
 
-        if (!RequestOrigin.Matches(context.Request))
+        if (!RequestOrigin.Matches(context))
         {
             return Results.StatusCode(StatusCodes.Status403Forbidden);
         }

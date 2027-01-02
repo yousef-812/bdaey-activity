@@ -23,4 +23,8 @@ RUN mkdir -p /var/lib/bdaey/storage && chown -R app:app /var/lib/bdaey/storage
 ENV Storage__Root=/var/lib/bdaey/storage
 
 USER app
-ENTRYPOINT ["dotnet", "Bdaey.Api.dll"]
+# CMD rather than ENTRYPOINT: Fly replaces CMD with the command for a process group or a
+# release command, and leaves ENTRYPOINT in place. With ENTRYPOINT the release command would
+# arrive as an argument to the app instead of as its command. Compose overrides either one,
+# so nothing in docker-compose.prod.yml changes.
+CMD ["dotnet", "Bdaey.Api.dll"]

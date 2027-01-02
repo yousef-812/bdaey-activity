@@ -164,6 +164,12 @@ if (app.Services.GetRequiredService<CsrfKey>().UsedDevelopmentDefault)
 // Forwarded headers only when a proxy is configured: with none, the headers are never
 // read, so no client can choose its own address (which the login limiter partitions
 // on) or its own scheme (which the Origin check compares).
+// The gate runs before the forwarded headers, deliberately: it decides by the peer address
+// when a request carries no token, and the forwarded-header middleware replaces that
+// address with the client's. Reading it afterwards would mean trusting the address the
+// caller chose.
+app.UseMiddleware<InternalOnlyMiddleware>();
+
 if (TrustedProxies.IsConfigured(app.Configuration))
 {
     app.UseForwardedHeaders();
@@ -171,6 +177,7 @@ if (TrustedProxies.IsConfigured(app.Configuration))
 
 // Headers first, so even a rejected request carries them.
 app.UseMiddleware<SecurityHeadersMiddleware>();
+
 
 app.UseExceptionHandler();
 app.UseRouting();

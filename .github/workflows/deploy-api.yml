@@ -1,0 +1,58 @@
+name: Deploy the API to Fly
+
+# The API and its maintenance loop. The front end is deployed by Vercel from the same
+# repository and is not part of this workflow.
+#
+# Turning it on: set the repository variable FLY_APP (and FLY_ORG if the app is not in the
+# personal organization) and the repository secret FLY_API_TOKEN. Until FLY_APP is set the
+# job is skipped, so a push does not fail for want of configuration nobody has made yet.
+# The token is a Fly deploy token scoped to that app: `fly tokens create deploy -a <app>`.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/api/**'
+      - 'docker/postgres/**'
+      - 'fly.toml'
+      - '.github/workflows/deploy-api.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: fly-api-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build the image and deploy it
+    runs-on: ubuntu-latest
+    if: ${{ vars.FLY_APP != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Create the app if it does not exist yet
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          FLY_APP: ${{ vars.FLY_APP }}
+          FLY_ORG: ${{ vars.FLY_ORG }}
+        run: |
+          set -euo pipefail
+          if flyctl status --app "$FLY_APP" >/dev/null 2>&1; then
+            echo "App $FLY_APP already exists."
+          else
+            echo "App $FLY_APP does not exist; creating it in ${FLY_ORG:-personal}."
+            flyctl apps create "$FLY_APP" --org "${FLY_ORG:-personal}"
+          fi
+
+      - name: Deploy
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          FLY_APP: ${{ vars.FLY_APP }}
+        run: |
+          set -euo pipefail
+          # --ha=false keeps one Machine: a second would double the bill and the demo needs
+          # no redundancy. --remote-only builds on Fly's builder, so nothing here depends on
+          # anyone's machine having Docker.
+          flyctl deploy --app "$FLY_APP" --remote-only --ha=false

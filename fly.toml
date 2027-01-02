@@ -1,0 +1,74 @@
+# The API and its maintenance loop, on Fly.
+#
+# One Machine, because the demo does not need two: the API is the only listener, and the
+# purge loop is a background child of the same shell. The parent shell starts the loop and
+# then `exec`s the API, so the API is PID 1 and gets Fly's stop signal directly; the loop
+# dies with the Machine.
+#
+# The API is not browser-facing. Every request must carry X-Bdaey-Internal (see
+# InternalOnlyMiddleware), which the Vercel project's route handlers add. /health and /ready
+# are the only exceptions, and they are what the checks below call.
+#
+# Secrets are never in this file. The full list, and what each one is for, is in
+# docs/DEPLOY-VERCEL-FLY.md. `fly secrets set` is how they get here.
+
+app = "bdaey-api"
+primary_region = "cdg"
+
+[build]
+  # Root-relative, because Fly builds from the directory this file is in. The image is the
+  # same one apps/api/Dockerfile produces; see the note at the top of that file's twin.
+  dockerfile = "deploy/fly/api.Dockerfile"
+
+[deploy]
+  # Runs in a temporary Machine before the new release starts, against Neon, so a schema
+  # change lands before the code that expects it. The image's CMD is replaced by this
+  # command; that is why the Dockerfile uses CMD and not ENTRYPOINT.
+  release_command = "dotnet Bdaey.Api.dll migrate"
+  release_command_timeout = "10m"
+
+[env]
+  ASPNETCORE_ENVIRONMENT = "Production"
+  BDAEY_SEED_DEV = "0"
+  ASPNETCORE_URLS = "http://0.0.0.0:8080"
+
+[processes]
+  # The loop from docker-compose.prod.yml: the hourly jobs every hour, the daily ones every
+  # twenty-fourth pass. It runs as the owner and the platform role, which is what the
+  # maintenance commands need, and the API keeps its own two connection strings.
+  app = "/bin/sh -c 'i=0; while true; do dotnet Bdaey.Api.dll expire-orders; dotnet Bdaey.Api.dll expire-reservations; if [ $((i % 24)) -eq 0 ]; then dotnet Bdaey.Api.dll invoice-run; dotnet Bdaey.Api.dll purge; dotnet Bdaey.Api.dll overdue; dotnet Bdaey.Api.dll price-notices; fi; i=$((i + 1)); sleep 3600; done & exec dotnet Bdaey.Api.dll'"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Always on: the front end calls this on every page render, and a stopped Machine would
+  # mean a cold start behind a shop page that is waiting for it.
+  auto_stop_machines = false
+  auto_start_machines = true
+  min_machines_running = 1
+
+[[http_service.checks]]
+  grace_period = "30s"
+  interval = "30s"
+  method = "GET"
+  path = "/health"
+  timeout = "5s"
+
+# Readiness answers with the database's migration state, so this one is also the check that
+# says Neon is reachable and the schema is current.
+[[http_service.checks]]
+  grace_period = "120s"
+  interval = "60s"
+  method = "GET"
+  path = "/ready"
+  timeout = "5s"
+
+# Product images, when R2 is not configured. With R2 configured this stays empty and the
+# volume costs nothing but its provisioned gigabyte.
+[[mounts]]
+  source = "bdaey_storage"
+  destination = "/var/lib/bdaey/storage"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

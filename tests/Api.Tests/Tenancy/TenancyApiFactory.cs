@@ -1,3 +1,5 @@
+using Bdaey.Api.Identity;
+using Bdaey.Api.Tenancy;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
@@ -16,6 +18,21 @@ public class TenancyApiFactory : WebApplicationFactory<Program>
     public TenancyApiFactory(TenancyFixture fixture)
     {
         _fixture = fixture;
+    }
+
+    /// <summary>
+    /// Every request from a test client carries the internal token, because the API refuses
+    /// anything that does not (InternalOnlyMiddleware). The token is the development
+    /// default, which is what the application resolves in this environment.
+    ///
+    /// A test that needs the refusal creates its own client and removes the header.
+    /// </summary>
+    protected override void ConfigureClient(HttpClient client)
+    {
+        base.ConfigureClient(client);
+        client.DefaultRequestHeaders.Remove(InternalOnlyMiddleware.HeaderName);
+        client.DefaultRequestHeaders.Add(
+            InternalOnlyMiddleware.HeaderName, InternalTenantHeader.DevelopmentDefault);
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
