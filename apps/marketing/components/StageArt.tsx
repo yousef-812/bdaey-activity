@@ -9,6 +9,8 @@
  * five read as one family at any size.
  */
 
+import type { ReactElement, ReactNode } from 'react';
+
 export type StageNumber = 1 | 2 | 3 | 4 | 5;
 
 const ink = '#F7F3EC';
@@ -17,13 +19,13 @@ const panel = '#3A2560';
 
 type Frame = {
   label: string;
-  children: React.ReactNode;
+  children: ReactNode;
 };
 
 function Frame({ label, children }: Frame) {
   return (
     <svg
-      className="stage-art"
+      className="block h-auto w-full rounded-[0.6rem]"
       viewBox="0 0 320 200"
       role="img"
       aria-label={label}
@@ -42,23 +44,23 @@ function Frame({ label, children }: Frame) {
 function Teachers() {
   return (
     <Frame label="رسم: منصة تجمع المعلمين المجازين بالطلاب، فيها حجز الجلسات والمحفظة">
-      <rect x="196" y="26" width="100" height="42" rx="9" />
-      <rect x="196" y="79" width="100" height="42" rx="9" />
-      <rect x="196" y="132" width="100" height="42" rx="9" />
-      <path d="M206 47l5 5 9-10" stroke={gold} />
-      <path d="M206 100l5 5 9-10" stroke={gold} />
-      <path d="M206 153l5 5 9-10" stroke={gold} />
-      <path d="M232 47h46M232 100h46M232 153h46" strokeOpacity="0.45" />
+      <rect x="200" y="24" width="96" height="44" rx="9" />
+      <rect x="200" y="78" width="96" height="44" rx="9" />
+      <rect x="200" y="132" width="96" height="44" rx="9" />
+      <path d="M210 46l5 5 9-10" stroke={gold} />
+      <path d="M210 100l5 5 9-10" stroke={gold} />
+      <path d="M210 154l5 5 9-10" stroke={gold} />
+      <path d="M234 40h48M234 52h30" strokeOpacity="0.4" />
+      <path d="M234 94h48M234 106h30" strokeOpacity="0.4" />
+      <path d="M234 148h48M234 160h30" strokeOpacity="0.4" />
 
-      <path d="M168 100H196" strokeDasharray="5 6" strokeOpacity="0.6" />
+      <path d="M172 100h24" strokeDasharray="5 6" strokeOpacity="0.55" />
 
-      <rect x="24" y="46" width="144" height="108" rx="11" fill={panel} fillOpacity="0.55" />
-      <rect x="40" y="62" width="112" height="34" rx="7" stroke={gold} />
-      <path d="M52 79h34" stroke={gold} strokeWidth="2.5" />
-      <rect x="40" y="106" width="52" height="32" rx="7" />
-      <path d="M50 122h32" strokeOpacity="0.5" />
-      <rect x="100" y="106" width="52" height="32" rx="7" />
-      <path d="M110 122h32" strokeOpacity="0.5" />
+      <rect x="24" y="52" width="144" height="96" rx="11" fill={panel} fillOpacity="0.55" />
+      <rect x="40" y="66" width="112" height="10" rx="5" stroke={gold} />
+      <path d="M40 90h96M40 104h64" strokeOpacity="0.45" />
+      <circle cx="52" cy="128" r="7" stroke={gold} />
+      <path d="M68 128h44" strokeOpacity="0.45" />
     </Frame>
   );
 }
@@ -89,47 +91,51 @@ function ClientWork() {
 function Warehouse() {
   return (
     <Frame label="رسم: نظام إدارة الشركات والمصانع، بأرصدة المخزون والمستودعات والعمل اليومي">
-      <rect x="24" y="40" width="272" height="120" rx="11" fill={panel} fillOpacity="0.45" />
-      <path d="M24 80h272M24 120h272" strokeOpacity="0.7" />
+      <rect x="20" y="34" width="176" height="132" rx="10" fill={panel} fillOpacity="0.45" />
+      <path d="M20 78h176M20 122h176" strokeOpacity="0.6" />
 
-      <rect x="44" y="52" width="42" height="28" rx="4" />
-      <rect x="94" y="52" width="28" height="28" rx="4" />
-      <rect x="130" y="52" width="52" height="28" rx="4" />
+      <rect x="36" y="48" width="40" height="26" rx="4" />
+      <rect x="84" y="48" width="26" height="26" rx="4" />
+      <rect x="118" y="48" width="50" height="26" rx="4" />
 
-      <rect x="44" y="92" width="30" height="28" rx="4" />
-      <rect x="82" y="92" width="46" height="28" rx="4" stroke={gold} />
-      <rect x="136" y="92" width="36" height="28" rx="4" />
+      <rect x="36" y="92" width="30" height="26" rx="4" />
+      <rect x="74" y="92" width="44" height="26" rx="4" stroke={gold} />
+      <rect x="126" y="92" width="42" height="26" rx="4" />
 
-      <rect x="44" y="132" width="52" height="28" rx="4" />
-      <rect x="104" y="132" width="34" height="28" rx="4" />
+      <rect x="36" y="134" width="52" height="24" rx="4" />
+      <rect x="96" y="134" width="30" height="24" rx="4" />
 
-      <rect x="196" y="96" width="84" height="52" rx="8" fill="#2B174A" />
-      <path d="M210 132v-12M226 132v-20M242 132v-9" strokeWidth="4" strokeOpacity="0.75" />
-      <path d="M258 132v-26" stroke={gold} strokeWidth="4" />
-      <path d="M206 116h64" strokeOpacity="0.35" />
+      <rect x="212" y="44" width="84" height="112" rx="10" fill={panel} fillOpacity="0.45" />
+      <rect x="226" y="60" width="14" height="14" rx="3" strokeOpacity="0.6" />
+      <path d="M229 67l3 3 6-7" stroke={gold} />
+      <path d="M250 67h30" strokeOpacity="0.4" />
+      <rect x="226" y="88" width="14" height="14" rx="3" strokeOpacity="0.6" />
+      <path d="M229 95l3 3 6-7" stroke={gold} />
+      <path d="M250 95h30" strokeOpacity="0.4" />
+      <rect x="226" y="116" width="14" height="14" rx="3" strokeOpacity="0.6" />
+      <path d="M250 123h30" strokeOpacity="0.4" />
+      <path d="M226 144h54" strokeOpacity="0.25" />
     </Frame>
   );
 }
 
-/** ٤ — the turn to small clothing shops: the shop floor itself, a rail and a counter. */
+/** ٤ — the turn to small clothing shops: the shop floor itself, a rail of clothes and a counter. */
+const shirt = (x: number) => `M${x - 15} 66h13l6-6h10l6 6h13v11h-8v35h-32V77h-8z`;
+
 function ShopFloor() {
   return (
     <Frame label="رسم: محل الملابس التقليدي، بتعليقة الملابس والكاشير وأرضية المحل">
-      <path d="M52 52h216" strokeOpacity="0.75" />
-      <path d="M52 52v-10M268 52v-10" strokeOpacity="0.5" />
+      <path d="M40 46h240" strokeOpacity="0.75" />
+      <path d="M92 46v12M160 46v12M228 46v12" strokeOpacity="0.5" />
 
-      <path d="M92 52v10M160 52v10M228 52v10" strokeOpacity="0.6" />
-      <path d="M74 62h36v46a8 8 0 0 0 8 8h8" strokeOpacity="0.9" />
-      <rect x="70" y="116" width="44" height="8" rx="4" strokeOpacity="0.5" />
-      <path d="M142 62h36v46a8 8 0 0 0 8 8h8" strokeOpacity="0.9" />
-      <rect x="138" y="116" width="44" height="8" rx="4" strokeOpacity="0.5" />
-      <path d="M210 62h36v46a8 8 0 0 0 8 8h8" strokeOpacity="0.9" />
-      <rect x="206" y="116" width="44" height="8" rx="4" strokeOpacity="0.5" />
+      <path d={shirt(92)} />
+      <path d={shirt(160)} />
+      <path d={shirt(228)} stroke={gold} />
 
-      <path d="M40 152h240" strokeOpacity="0.75" />
-      <rect x="40" y="152" width="240" height="26" rx="5" fill={panel} fillOpacity="0.6" />
-      <rect x="196" y="158" width="34" height="14" rx="4" stroke={gold} />
-      <path d="M64 165h56" strokeOpacity="0.4" />
+      <path d="M34 152h252" strokeOpacity="0.75" />
+      <rect x="34" y="152" width="252" height="28" rx="5" fill={panel} fillOpacity="0.6" />
+      <rect x="198" y="159" width="36" height="14" rx="4" stroke={gold} />
+      <path d="M56 166h60" strokeOpacity="0.35" />
     </Frame>
   );
 }
@@ -158,7 +164,7 @@ function OneSystem() {
   );
 }
 
-const art: Record<StageNumber, () => React.JSX.Element> = {
+const art: Record<StageNumber, () => ReactElement> = {
   1: Teachers,
   2: ClientWork,
   3: Warehouse,
