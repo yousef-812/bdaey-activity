@@ -96,28 +96,29 @@ export default function JoinForm() {
 
   if (sent !== null) {
     return (
-      <div className="panel" role="status">
-        <p className="good">{sent}</p>
+      <div className="rounded-[0.5rem] border border-line bg-white p-[1.2rem]" role="status">
+        <p className="font-semibold text-[#1d6b47]">{sent}</p>
         {coupon.discountPercent === null ? null : (
-          <p className="muted">الخصم اللي اتسجل: {coupon.discountPercent}% من أول شهر.</p>
+          <p className="text-muted">الخصم اللي اتسجل: {coupon.discountPercent}% من أول شهر.</p>
         )}
       </div>
     );
   }
 
   return (
-    <form onSubmit={submit}>
-      <label>
+    <form className="mt-6 rounded-[0.5rem] border border-line bg-white p-[1.25rem]" onSubmit={submit}>
+      <label className="mb-[0.9rem] block text-[0.95rem] font-semibold">
         اسم المحل
-        <input value={shopName} onChange={(event) => setShopName(event.target.value)} required />
+        <input className="mt-[0.35rem] block w-full rounded-[0.35rem] border border-line-strong bg-white px-3 py-[0.65rem] text-base text-charcoal focus-visible:border-purple-800 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-gold-400" value={shopName} onChange={(event) => setShopName(event.target.value)} required />
       </label>
-      <label>
+      <label className="mb-[0.9rem] block text-[0.95rem] font-semibold">
         اسمك
-        <input value={ownerName} onChange={(event) => setOwnerName(event.target.value)} required />
+        <input className="mt-[0.35rem] block w-full rounded-[0.35rem] border border-line-strong bg-white px-3 py-[0.65rem] text-base text-charcoal focus-visible:border-purple-800 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-gold-400" value={ownerName} onChange={(event) => setOwnerName(event.target.value)} required />
       </label>
-      <label>
+      <label className="mb-[0.9rem] block text-[0.95rem] font-semibold">
         رقم الموبايل
         <input
+          className="mt-[0.35rem] block w-full rounded-[0.35rem] border border-line-strong bg-white px-3 py-[0.65rem] text-base text-charcoal focus-visible:border-purple-800 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-gold-400"
           inputMode="tel"
           placeholder="01012345678"
           value={phone}
@@ -125,9 +126,10 @@ export default function JoinForm() {
           required
         />
       </label>
-      <label>
+      <label className="mb-[0.9rem] block text-[0.95rem] font-semibold">
         كود الخصم (لو معاك)
         <input
+          className="mt-[0.35rem] block w-full rounded-[0.35rem] border border-line-strong bg-white px-3 py-[0.65rem] text-base text-charcoal focus-visible:border-purple-800 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-gold-400"
           value={couponCode}
           onChange={(event) => setCouponCode(event.target.value)}
           onBlur={checkCoupon}
@@ -135,17 +137,17 @@ export default function JoinForm() {
         />
       </label>
 
-      {coupon.state === 'checking' ? <p className="muted">بنتأكد من الكود…</p> : null}
+      {coupon.state === 'checking' ? <p className="text-muted">بنتأكد من الكود…</p> : null}
       {coupon.state === 'known' && coupon.discountPercent !== null ? (
-        <p className="good">الكود بياخد {coupon.discountPercent}% من أول شهر.</p>
+        <p className="font-semibold text-[#1d6b47]">الكود بياخد {coupon.discountPercent}% من أول شهر.</p>
       ) : null}
-      {coupon.state === 'refused' && coupon.message !== null ? <p className="bad">{coupon.message}</p> : null}
+      {coupon.state === 'refused' && coupon.message !== null ? <p className="text-[#9c1f1f]">{coupon.message}</p> : null}
 
-      <button type="submit" disabled={sending}>
+      <button className="cursor-pointer rounded-[0.35rem] border-0 bg-purple-900 px-[1.3rem] py-3 font-semibold text-white hover:bg-purple-800 disabled:cursor-default disabled:opacity-60" type="submit" disabled={sending}>
         {sending ? 'بنبعت…' : 'ابعت'}
       </button>
 
-      {error === null ? null : <p className="bad">{error}</p>}
+      {error === null ? null : <p className="text-[#9c1f1f]">{error}</p>}
     </form>
   );
 }
