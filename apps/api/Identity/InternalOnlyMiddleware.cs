@@ -115,6 +115,13 @@ public sealed class InternalOnlyMiddleware
             return false;
         }
 
+        // A dual-stack listener reports an IPv4 peer as ::ffff:a.b.c.d, which no IPv4
+        // network contains. Normalise before matching.
+        if (remote.IsIPv4MappedToIPv6)
+        {
+            remote = remote.MapToIPv4();
+        }
+
         foreach (var proxy in _proxies)
         {
             if (proxy.Contains(remote))
