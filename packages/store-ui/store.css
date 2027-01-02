@@ -1434,6 +1434,13 @@
   z-index: 5;
 }.store-ui .page-sticky-price {
   font-weight: 600;
+}
+/* The bar is the phone's: it is pinned over the page so the price and the action are always a tap
+   away. On a wide screen the buy block is already on show, so the bar is in the way. */
+@container store (min-width: 900px) {
+  .store-ui .page-sticky-buy {
+    display: none;
+  }
 }.store-ui .page-sticky-action {
   padding: 10px 18px;
   border: 0;
