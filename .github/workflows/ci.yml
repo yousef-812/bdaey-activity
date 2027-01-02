@@ -337,10 +337,19 @@ jobs:
           set -uo pipefail
           base=http://127.0.0.1:18080
           failed=0
+          # These checks call the API directly, on the port the development stack
+          # publishes for exactly that, so they are standing in for the edge: they carry
+          # the shared token the edge would carry. Through the proxy the request would be
+          # let in by the proxy's address instead, which the job below exercises.
+          token=$(docker compose exec -T web printenv BDAEY_INTERNAL_TOKEN | tr -d '\r\n')
+          if [ -z "$token" ]; then
+            echo "::error::the web container has no BDAEY_INTERNAL_TOKEN, so these checks could not be made"
+            exit 1
+          fi
           check() {
             local host="$1" expected="$2" actual
             actual=$(curl -s -o /tmp/me.json -m 10 -w '%{http_code}' \
-              -H "Host: $host" "$base/api/tenancy/me" || true)
+              -H "Host: $host" -H "X-Bdaey-Internal: $token" "$base/api/tenancy/me" || true)
             echo "Host $host -> $actual (expected $expected); body: $(head -c 200 /tmp/me.json 2>/dev/null)"
             if [ "$actual" != "$expected" ]; then
               echo "::error::Host $host returned $actual, expected $expected."
