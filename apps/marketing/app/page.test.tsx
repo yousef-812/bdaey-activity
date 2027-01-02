@@ -2,8 +2,6 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-// The page is a server component that uses Next's Link, which wants a router mounted above it.
-// The tests are about the words and the numbers, so Link is reduced to the anchor it renders.
 vi.mock('next/link', () => ({
   default: ({ href, children }: { href: string; children: React.ReactNode }) => (
     <a href={href}>{children}</a>
@@ -13,50 +11,58 @@ vi.mock('next/link', () => ({
 import Home from './page';
 
 /**
- * The pricing page, held to the numbers and the words that were settled.
+ * The brand page, held to what it is for.
  *
- * The prices are the ones the terms table bills, so a page that drifts from them is a promise
- * the system will not keep. The copy rules are the owner's: plain Egyptian Arabic, no
- * exclamation marks, no promises about setup time or about uploading a shop's products.
+ * bdaey.com is Bdaey's front door, not the store's: it says who Bdaey is, keeps the commercial and
+ * the private activities apart, and leaves the price to store.bdaey.com. It also has to stay honest
+ * about what nobody has written yet, so the draft markers are part of the contract.
  */
-describe('the pricing page', () => {
-  it('says the four prices', () => {
+describe('the brand page', () => {
+  it('opens with Bdaey, in one h1', () => {
+    const { container } = render(<Home />);
+    const headings = container.querySelectorAll('h1');
+
+    expect(headings).toHaveLength(1);
+    expect(headings[0].textContent).toContain('نبني أنظمة');
+  });
+
+  it('has the story, the journey, the activities, the gallery and the way to reach Bdaey', () => {
+    const { container } = render(<Home />);
+
+    for (const id of ['story', 'journey', 'activities', 'gallery', 'contact']) {
+      expect(container.querySelector(`#${id}`)).not.toBeNull();
+    }
+  });
+
+  it('keeps the commercial activities and Bdaey\'s own apart', () => {
     const { container } = render(<Home />);
     const text = container.textContent ?? '';
 
-    expect(text).toContain('400 جنيه في الشهر');
-    expect(text).toContain('2% على مبيعات الشهر بعد المرتجعات');
-    expect(text).toContain('كل فرع زيادة 100 جنيه في الشهر');
-    expect(text).toContain('موديول فيسبوك 500 جنيه في الشهر');
-    expect(text).toContain('فرعين أوفلاين داخلين في السعر');
+    expect(text).toContain('أنشطة تجارية');
+    expect(text).toContain('أنشطة خاصة ببديع');
+    expect(container.querySelectorAll('.card.commercial').length).toBeGreaterThan(0);
+    expect(container.querySelectorAll('.card.private').length).toBeGreaterThan(0);
   });
 
-  it('works the 2% through an example', () => {
+  it('sends the visitor to the store page instead of pricing the store here', () => {
     const { container } = render(<Home />);
     const text = container.textContent ?? '';
 
-    expect(text).toContain('10,000');
-    expect(text).toContain('1,000');
-    expect(text).toContain('9,000');
-    expect(text).toContain('180 جنيه');
+    expect(container.querySelector('a[href="/store"]')).not.toBeNull();
+    expect(text).not.toContain('400 جنيه');
+    expect(text).not.toContain('2%');
   });
 
-  it('opens the signup form, and the demo on its own host', () => {
+  it('marks every part that still needs Bdaey\'s own words', () => {
     const { container } = render(<Home />);
 
-    const join = container.querySelector('a[href="/join"]');
-    expect(join?.textContent).toContain('قولنا عن محلك');
-
-    const demo = container.querySelector('a[href="https://demo.store.bdaey.com"]');
-    expect(demo?.textContent).toContain('افتح الديمو');
+    expect(container.querySelectorAll('[data-draft="true"]').length).toBeGreaterThan(0);
+    expect(container.querySelectorAll('[data-slot]').length).toBeGreaterThan(0);
   });
 
-  it('keeps the copy plain: no exclamation marks, no setup time, no uploading his products', () => {
+  it('keeps the copy plain: no exclamation marks', () => {
     const { container } = render(<Home />);
-    const text = container.textContent ?? '';
 
-    expect(text).not.toContain('!');
-    expect(text).not.toMatch(/خلال|في خلال|يوم عمل|أيام/);
-    expect(text).not.toMatch(/بنرفع|نرفعلك|هنرفع/);
+    expect(container.textContent ?? '').not.toContain('!');
   });
 });

@@ -1,85 +1,328 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 
+import DraftBadge from '@/components/DraftBadge';
+import PhotoSlot from '@/components/PhotoSlot';
+import SiteFooter from '@/components/SiteFooter';
+import SiteHeader from '@/components/SiteHeader';
+
 /**
- * The pricing page, at the apex: what a shop pays, what it gets, how it starts, and one answer
- * about the 2%.
+ * The front door, on bdaey.com.
  *
- * The numbers here are the settled ones and they are the same numbers the terms table bills:
- * 400 a month, 2% of the month's sales after returns taken at the end of the month, two offline
- * branches included, 100 a month for each branch beyond those, and the Facebook module at 500 a
- * month if the shop wants it. If the terms ever change, this page changes with them.
+ * This is not a product page. Bdaey is one company with several activities, and only some of them
+ * are sold. So the page opens with who Bdaey is, then its story, then the journey, then the two
+ * kinds of activity kept apart, then the pictures, then the way to reach it. The store is one card
+ * in the commercial group and a link in the header - never the first thing a visitor meets.
  *
- * The demo button points at demo.store.bdaey.com, which is not live yet: the button is here so
- * the page is complete, and the host is the one it will answer on.
+ * Every sentence that only Bdaey can write is marked. `draft: true` on an entry, or a bracketed
+ * `[ ... ]` inside a sentence, is a place where the words are not ours to invent. See
+ * apps/marketing/README.md for the list of what still has to come from Bdaey.
  */
-export const metadata = {
-  title: 'bdaey — نظام لمحل الملابس، بالشهر',
-  description: 'متجر أونلاين وكاشير ومخزون وشحن لمحل الملابس، بـ400 جنيه في الشهر و2% على مبيعات الشهر.',
+
+export const metadata: Metadata = {
+  title: 'بديع — أنظمة نصنعها، وأنشطة خاصة بنا',
+  description:
+    'بديع بيت واحد فيه عمل تجاري نقدمه للعملاء، وأنشطة خاصة بنا لا نبيعها. حكايته، ورحلته، وما يعمل عليه.',
 };
 
-const included = [
-  'صور ومقاسات ومخزون لكل مقاس.',
-  'مخزون لكل فرع، والمتجر الأونلاين ليه مخزونه لوحده.',
-  'الطلب من أول ما يتعمل لحد ما يتسلّم.',
-  'مصاريف الشحن لكل محافظة، بتحددها بنفسك.',
-  'كاشير للبيع في المحل، عشان الحساب يبقى واحد.',
-  'تحويل أو إنستاباي، بتأكدها بنفسك. مفيش كروت.',
-  'صفحات بترتبها بنفسك بالسحب.',
+const journey = [
+  {
+    when: 'البداية',
+    draft: true,
+    title: 'عمل تعليمي',
+    body: 'أول ما عمل به بديع كان في التعليم. [ما كان العمل، ومع من، وكيف بدأ].',
+  },
+  {
+    when: 'الآن',
+    draft: false,
+    title: 'بديع ستور',
+    body: 'نظام لمحل الملابس: متجر أونلاين، كاشير، مخزون، وشحن. يُباع بالشهر.',
+    href: '/store',
+    more: 'تفاصيل المتجر والأسعار',
+  },
+  {
+    when: '[التاريخ]',
+    draft: true,
+    title: 'أنشطة خاصة ببديع',
+    body: '[أول نشاط خاص ببديع، ولماذا بدأه].',
+  },
+  {
+    when: '[التاريخ]',
+    draft: true,
+    title: 'ما بعد ذلك',
+    body: '[المحطة القادمة في رحلة بديع].',
+  },
 ];
 
-const steps = [
-  'ابعتلنا اسم محلك واسمك ورقمك من الفورم.',
-  'بنكلمك. لو اتفقنا، بنفتحلك المحل ونديك الدخول.',
-  'تحط منتجاتك وتظبط صفحاتك، وتبدأ تبيع.',
+const commercial = [
+  {
+    num: '٠١',
+    title: 'بديع ستور',
+    body: 'نظام كامل لمحل الملابس: متجر أونلاين، كاشير، مخزون، شحن، وموديول فيسبوك اختياري.',
+    href: '/store',
+    more: 'التفاصيل والأسعار',
+    draft: false,
+  },
+  {
+    num: '٠٢',
+    title: '[اسم النشاط التجاري]',
+    body: '[ما يقدمه للعميل] — [لمن] — [كيف يُسعّر].',
+    draft: true,
+  },
+];
+
+const privateWork = [
+  {
+    num: '٠١',
+    title: '[اسم النشاط]',
+    body: '[ما هو، وما يعنيه لبديع].',
+    draft: true,
+  },
+  {
+    num: '٠٢',
+    title: '[اسم النشاط]',
+    body: '[ما هو، ومتى بدأ].',
+    draft: true,
+  },
+];
+
+const gallery = [
+  { slot: 'logo', label: 'شعار بديع', need: 'SVG أو PNG شفاف · ١:١', ratio: '1 / 1', span: 'span-2' },
+  { slot: 'work-1', label: 'من العمل', need: 'صورة أفقية · ٤:٣', ratio: '4 / 3', span: 'span-4' },
+  { slot: 'work-2', label: 'من العمل', need: 'صورة رأسية · ٣:٤', ratio: '3 / 4', span: 'span-2' },
+  { slot: 'store-screen', label: 'بديع ستور', need: 'لقطة من الشاشة · ١٦:١٠', ratio: '16 / 10', span: 'span-4' },
+  { slot: 'place', label: 'مكان العمل', need: 'صورة أفقية · ٤:٣', ratio: '4 / 3', span: 'span-3' },
+  { slot: 'detail', label: 'تفصيلة', need: 'مربعة · ١:١', ratio: '1 / 1', span: 'span-3' },
 ];
 
 export default function Home() {
   return (
-    <main>
-      <h1>bdaey</h1>
-      <p className="lead">نظام لمحل الملابس: متجر أونلاين، كاشير، مخزون، وشحن. بالشهر.</p>
+    <>
+      <SiteHeader />
 
-      <section className="price">
-        <p className="price-main">400 جنيه في الشهر</p>
-        <p>2% على مبيعات الشهر بعد المرتجعات، بتتحسب آخر الشهر.</p>
-        <p>فرعين أوفلاين داخلين في السعر. كل فرع زيادة 100 جنيه في الشهر.</p>
-        <p>موديول فيسبوك 500 جنيه في الشهر، اختياري.</p>
-      </section>
+      <main>
+        <section className="hero">
+          <div className="page hero-inner">
+            <p className="hero-eyebrow">بديع · Bdaey</p>
+            <h1>
+              نبني أنظمة، <span className="accent">ونصنع أنشطتنا الخاصة.</span>
+            </h1>
+            <p className="hero-lead">
+              بديع بيت واحد فيه عملان: عمل تجاري نقدمه للعملاء، وأنشطة خاصة بنا لا نبيعها. هذه
+              الصفحة تحكي من نحن، وما نعمل عليه.
+            </p>
+            <div className="btn-row">
+              <a className="btn btn-gold" href="#story">
+                اقرأ الحكاية
+              </a>
+              <a className="btn btn-ghost" href="#activities" style={{ color: 'var(--cream)', borderColor: 'rgba(217,185,120,0.45)' }}>
+                الأنشطة
+              </a>
+            </div>
+            <div className="hero-meta">
+              <span>
+                <span className="dot" aria-hidden="true" />
+                أنشطة تجارية للعملاء
+              </span>
+              <span>
+                <span className="dot" aria-hidden="true" />
+                أنشطة خاصة ببديع
+              </span>
+              <span>
+                <span className="dot" aria-hidden="true" />
+                بديع ستور: نظام لمحل الملابس
+              </span>
+            </div>
+          </div>
+        </section>
 
-      <div className="buttons">
-        <Link className="button" href="/join">
-          قولنا عن محلك
-        </Link>
-        <a className="button second" href="https://demo.store.bdaey.com">
-          افتح الديمو
-        </a>
-      </div>
+        <section className="section" id="story">
+          <div className="page">
+            <div className="section-head">
+              <p className="section-label">٠١ / الحكاية</p>
+              <h2>كيف بدأ بديع</h2>
+            </div>
 
-      <section>
-        <h2>بتاخد إيه</h2>
-        <ul>
-          {included.map((item) => (
-            <li key={item}>{item}</li>
-          ))}
-        </ul>
-      </section>
+            <div className="story-grid">
+              <div className="story-body">
+                <div className="draft-note">
+                  <strong>مسودة</strong>
+                  <span>
+                    هذا النص مكتوب من المعروف عن بديع فقط. الأقواس أماكن محفوظة لكلمات بديع، ولا
+                    نكتبها عنه.
+                  </span>
+                </div>
 
-      <section>
-        <h2>تبدأ إزاي</h2>
-        <ol>
-          {steps.map((step) => (
-            <li key={step}>{step}</li>
-          ))}
-        </ol>
-      </section>
+                <p>
+                  بدأ بديع بعمل في التعليم. <span className="todo">[وصف العمل التعليمي، ومع من]</span>
+                </p>
+                <p>
+                  من ذلك العمل جاء السؤال الذي بنى بديع عليه: كيف يعمل محل صغير بنظام واحد يجمع
+                  المتجر والمخزون والكاشير؟{' '}
+                  <span className="todo">[كيف انتقل بديع من التعليم إلى بناء الأنظمة]</span>
+                </p>
+                <p>
+                  اليوم لبديع أنشطة تجارية يقدمها للعملاء، وأنشطة خاصة يصنعها لنفسه، ولا يعرضها
+                  للبيع.
+                </p>
+              </div>
 
-      <section>
-        <h2>الـ2% بتتحسب إزاي</h2>
-        <p>
-          على مبيعات الشهر بعد المرتجعات، آخر الشهر. لو بعت بـ10,000 جنيه ورجعت بضاعة بـ1,000،
-          الحساب بيبقى على 9,000، والـ2% تبقى 180 جنيه.
-        </p>
-      </section>
-    </main>
+              <aside>
+                <p className="pull">
+                  «لبديع عملان: ما نقدمه للعملاء، وما نصنعه لأنفسنا.»
+                </p>
+                <div className="draft-note" style={{ marginTop: '1.4rem', marginBottom: 0 }}>
+                  <strong>مسودة</strong>
+                  <span>الجملة أعلاه صياغة أولى لِما فهمناه من بديع، وتحتاج موافقته أو بديله.</span>
+                </div>
+              </aside>
+            </div>
+          </div>
+        </section>
+
+        <section className="section" id="journey">
+          <div className="page">
+            <div className="section-head">
+              <p className="section-label">٠٢ / الرحلة</p>
+              <h2>محطات في الطريق</h2>
+              <p className="lede">
+                ما نعرفه من رحلة بديع حتى الآن. المحطات المعلّمة بمسودة تنتظر التاريخ والتفاصيل.
+              </p>
+            </div>
+
+            <ol className="timeline">
+              {journey.map((stop) => (
+                <li key={stop.title} className={stop.draft ? 'is-draft' : undefined}>
+                  <span className="when">{stop.when}</span>
+                  <h3>
+                    {stop.title}
+                    {stop.draft ? <DraftBadge /> : null}
+                  </h3>
+                  <p>{stop.body}</p>
+                  {stop.href ? (
+                    <Link className="more" href={stop.href}>
+                      {stop.more}
+                    </Link>
+                  ) : null}
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        <section className="section" id="activities">
+          <div className="page">
+            <div className="section-head">
+              <p className="section-label">٠٣ / الأنشطة</p>
+              <h2>ما نعمل عليه</h2>
+              <p className="lede">
+                لبديع نوعان من العمل، ونفصلهما لأنهما ليسا شيئًا واحدًا: ما يُقدَّم مقابل أجر، وما
+                يُصنع للنفس.
+              </p>
+            </div>
+
+            <div className="activity-groups">
+              <div>
+                <div className="group-head">
+                  <h3>أنشطة تجارية</h3>
+                  <p>نقدمها للعملاء.</p>
+                  <span className="group-tag">للعملاء</span>
+                </div>
+
+                <div className="cards">
+                  {commercial.map((activity) => (
+                    <article
+                      key={activity.num}
+                      className={`card commercial${activity.draft ? ' is-draft' : ''}`}
+                    >
+                      <span className="card-num">{activity.num}</span>
+                      <h4>{activity.title}</h4>
+                      <p>{activity.body}</p>
+                      <div className="card-foot">
+                        {activity.draft ? <DraftBadge /> : null}
+                        {activity.href ? (
+                          <Link className="card-link" href={activity.href}>
+                            {activity.more}
+                          </Link>
+                        ) : null}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <div className="group-head">
+                  <h3>أنشطة خاصة ببديع</h3>
+                  <p>ليست للبيع، ولا تُسعَّر.</p>
+                  <span className="group-tag private">خاص</span>
+                </div>
+
+                <div className="cards">
+                  {privateWork.map((activity) => (
+                    <article key={activity.num} className="card private">
+                      <span className="card-num">{activity.num}</span>
+                      <h4>{activity.title}</h4>
+                      <p>{activity.body}</p>
+                      <div className="card-foot">
+                        <DraftBadge />
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="section" id="gallery">
+          <div className="page">
+            <div className="section-head">
+              <p className="section-label">٠٤ / المعرض</p>
+              <h2>صور من بديع</h2>
+              <p className="lede">
+                الأماكن الفارغة تنتظر صور بديع. كل مكان مكتوب تحته ما يحتاجه من مقاس ونسبة.
+              </p>
+            </div>
+
+            <div className="gallery">
+              {gallery.map((item) => (
+                <div key={item.slot} className={item.span}>
+                  <PhotoSlot slot={item.slot} label={item.label} need={item.need} ratio={item.ratio} />
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="section" id="contact">
+          <div className="page">
+            <div className="contact">
+              <h2>تواصل</h2>
+              <p className="lede">لأي سؤال عن بديع، أو عن أحد أنشطته.</p>
+
+              <div className="contact-grid">
+                <div className="contact-item">
+                  <span className="k">المتجر</span>
+                  <Link className="v" href="/join">
+                    قولنا عن محلك
+                  </Link>
+                </div>
+                <div className="contact-item">
+                  <span className="k">البريد</span>
+                  <span className="v todo-dark">[بريد بديع]</span>
+                </div>
+                <div className="contact-item">
+                  <span className="k">الهاتف</span>
+                  <span className="v todo-dark">[رقم بديع]</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <SiteFooter />
+    </>
   );
 }
