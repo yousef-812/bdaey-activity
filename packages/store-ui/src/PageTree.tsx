@@ -163,24 +163,6 @@ export async function loadProducts(
       continue;
     }
 
-    // A row can also name the products it shows, one by one. The shop's first rows are chosen by
-    // hand rather than by category ("وصل حديثاً"), and a builder that can only say "a category"
-    // cannot describe the page the shop already has.
-    const shelf = Array.isArray(settings.products)
-      ? settings.products.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0)
-      : [];
-    if (node.type === 'product_card' && shelf.length > 0) {
-      const chosen: StoreProduct[] = [];
-      for (const entry of shelf.slice(0, count)) {
-        const product = await fetchProduct(entry);
-        if (product) {
-          chosen.push(product);
-        }
-      }
-      byNode.set(node.id, chosen);
-      continue;
-    }
-
     if (single) {
       continue;
     }
@@ -196,6 +178,23 @@ export async function loadProducts(
 
     if (node.type === 'product_grid' && fetchAllProducts) {
       byNode.set(node.id, await fetchAllProducts(count));
+    }
+
+    // Last, a row that names the products it shows one by one. It runs after the category so a row
+    // that says "this category" fills itself even when it still carries a product from before the
+    // owner switched it; the shop's hand-picked rows ("وصل حديثاً") have no category and land here.
+    const shelf = Array.isArray(settings.products)
+      ? settings.products.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0)
+      : [];
+    if (node.type === 'product_card' && shelf.length > 0) {
+      const chosen: StoreProduct[] = [];
+      for (const entry of shelf.slice(0, count)) {
+        const product = await fetchProduct(entry);
+        if (product) {
+          chosen.push(product);
+        }
+      }
+      byNode.set(node.id, chosen);
     }
   }
 
