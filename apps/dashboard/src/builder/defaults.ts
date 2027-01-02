@@ -1,0 +1,102 @@
+import { newId, type Node, type PageKey } from './model';
+
+/**
+ * The page a shop starts with, as a tree.
+ *
+ * A shop that has never opened the builder still has a page: the storefront draws it from the
+ * shop's own sections. The builder has to show that same page, or the owner opens an empty canvas
+ * beside a shop that is not empty. So the tree here is the one the shop already has, written as
+ * nodes: the same rows in the same order, the same pictures, the same choices.
+ *
+ * Nothing is saved until the owner saves. Until then the storefront keeps drawing its own
+ * arrangement, which is the same arrangement, and the first save turns this into the shop's config.
+ */
+
+export type ShopShape = {
+  name: string;
+  /** The rows the shop already shows on its home page, in order. */
+  rows: { title: string | null; products: string[] }[];
+  categories: { slug: string }[];
+};
+
+function node(
+  type: string,
+  kind: 'container' | 'component',
+  sort: number,
+  settings: Record<string, unknown>,
+  parentId: string | null = null,
+): Node {
+  return { id: newId(), parentId, kind, type, sort, enabled: true, settings };
+}
+
+export function homeDefaults(shop: ShopShape): Node[] {
+  const nodes: Node[] = [];
+  let sort = 0;
+
+  nodes.push(
+    node('hero', 'component', sort++, {
+      variant: 'fallback',
+      heading: shop.name,
+      copy: '',
+      buttonLabel: '',
+      buttonHref: '',
+    }),
+  );
+  nodes.push(node('category_row', 'component', sort++));
+
+  for (const row of shop.rows) {
+    // A row of chosen products, not a category: the shop's first rows are picked by hand, and the
+    // builder has to be able to say exactly what the shop already says.
+    nodes.push(
+      node('product_card', 'component', sort++, {
+        variant: 'default',
+        count: Math.max(1, row.products.length),
+        products: row.products,
+      }),
+    );
+  }
+
+  nodes.push(
+    node('footer_columns', 'component', sort++, {
+      columns: [
+        {
+          title: shop.name,
+          links: [
+            { label: 'كل المنتجات', href: '/shop/all' },
+            { label: 'السلة', href: '/shop/cart' },
+          ],
+        },
+      ],
+    }),
+  );
+
+  return nodes;
+}
+
+export function listingDefaults(): Node[] {
+  return [
+    node('breadcrumb', 'component', 0, {
+      items: [{ label: 'المتجر', href: '/shop' }, { label: 'كل المنتجات' }],
+    }),
+    node('filter_bar', 'component', 1),
+    node('sort_control', 'component', 2),
+    node('product_grid', 'component', 3, { count: 24 }),
+    node('pagination', 'component', 4),
+  ];
+}
+
+/**
+ * The product page is not seeded yet: its blocks show the product the guest is looking at, and the
+ * renderer has no way to say "whatever product this page is for" - a gallery node names one product
+ * by slug. Seeding it would either point every product at the same photograph or draw nothing, so
+ * the page keeps the storefront's own arrangement until that binding exists.
+ */
+export function defaultsFor(page: PageKey, shop: ShopShape): Node[] {
+  if (page === 'home') {
+    return homeDefaults(shop);
+  }
+  if (page === 'listing') {
+    return listingDefaults();
+  }
+  return [];
+}
