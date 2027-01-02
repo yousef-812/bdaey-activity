@@ -21,21 +21,21 @@ const cairo = Cairo({
 });
 
 const description =
-  'بديع بيت واحد فيه عمل تجاري نقدمه للعملاء، وأنشطة خاصة بنا لا نبيعها. هذه الصفحة تحكي حكايته، ورحلته، وما يعمل عليه.';
+  'بدائي بيت واحد فيه عمل تجاري نقدمه للعملاء، وأنشطة خاصة بنا لا نبيعها. هذه الصفحة تحكي حكايته، ورحلته، وما يعمل عليه.';
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://bdaey.com'),
   title: {
-    default: 'بديع — أنظمة نصنعها، وأنشطة خاصة بنا',
-    template: '%s — بديع',
+    default: 'بدائي — أنظمة نصنعها، وأنشطة خاصة بنا',
+    template: '%s — بدائي',
   },
   description,
-  applicationName: 'بديع',
+  applicationName: 'بدائي',
   openGraph: {
     type: 'website',
     locale: 'ar_EG',
-    siteName: 'بديع',
-    title: 'بديع — أنظمة نصنعها، وأنشطة خاصة بنا',
+    siteName: 'بدائي',
+    title: 'بدائي — أنظمة نصنعها، وأنشطة خاصة بنا',
     description,
   },
 };

@@ -39,7 +39,7 @@ describe('the brand page', () => {
     const text = container.textContent ?? '';
 
     expect(text).toContain('أنشطة تجارية');
-    expect(text).toContain('أنشطة خاصة ببديع');
+    expect(text).toContain('أنشطة خاصة ببدائي');
     expect(container.querySelectorAll('.card.commercial').length).toBeGreaterThan(0);
     expect(container.querySelectorAll('.card.private').length).toBeGreaterThan(0);
   });

@@ -22,7 +22,7 @@ Search for `draft`, `[`, and `todo` in `app/page.tsx`:
 
 - **The story** (`#story`): the paragraph about the education work and the move from it to building
   systems. Three bracketed places.
-- **The journey** (`#journey`): four stops. `بديع ستور` is the only one that is real. The education
+- **The journey** (`#journey`): four stops. `بدائي ستور` is the only one that is real. The education
   stop, the private-activity stop and the "what comes next" stop are placeholders with `[التاريخ]`.
 - **The activities** (`#activities`): the commercial group has Bdaey Store (real) and one empty
   commercial card. The private group has two empty cards. Each needs a name and one line of what it

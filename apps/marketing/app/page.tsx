@@ -20,9 +20,9 @@ import SiteHeader from '@/components/SiteHeader';
  */
 
 export const metadata: Metadata = {
-  title: 'بديع — أنظمة نصنعها، وأنشطة خاصة بنا',
+  title: 'بدائي — أنظمة نصنعها، وأنشطة خاصة بنا',
   description:
-    'بديع بيت واحد فيه عمل تجاري نقدمه للعملاء، وأنشطة خاصة بنا لا نبيعها. حكايته، ورحلته، وما يعمل عليه.',
+    'بدائي بيت واحد فيه عمل تجاري نقدمه للعملاء، وأنشطة خاصة بنا لا نبيعها. حكايته، ورحلته، وما يعمل عليه.',
 };
 
 const journey = [
@@ -35,7 +35,7 @@ const journey = [
   {
     when: 'الآن',
     draft: false,
-    title: 'بديع ستور',
+    title: 'بدائي ستور',
     body: 'نظام لمحل الملابس: متجر أونلاين، كاشير، مخزون، وشحن. يُباع بالشهر.',
     href: '/store',
     more: 'تفاصيل المتجر والأسعار',
@@ -43,21 +43,21 @@ const journey = [
   {
     when: '[التاريخ]',
     draft: true,
-    title: 'أنشطة خاصة ببديع',
-    body: '[أول نشاط خاص ببديع، ولماذا بدأه].',
+    title: 'أنشطة خاصة ببدائي',
+    body: '[أول نشاط خاص ببدائي، ولماذا بدأه].',
   },
   {
     when: '[التاريخ]',
     draft: true,
     title: 'ما بعد ذلك',
-    body: '[المحطة القادمة في رحلة بديع].',
+    body: '[المحطة القادمة في رحلة بدائي].',
   },
 ];
 
 const commercial = [
   {
     num: '٠١',
-    title: 'بديع ستور',
+    title: 'بدائي ستور',
     body: 'نظام كامل لمحل الملابس: متجر أونلاين، كاشير، مخزون، شحن، وموديول فيسبوك اختياري.',
     href: '/store',
     more: 'التفاصيل والأسعار',
@@ -75,7 +75,7 @@ const privateWork = [
   {
     num: '٠١',
     title: '[اسم النشاط]',
-    body: '[ما هو، وما يعنيه لبديع].',
+    body: '[ما هو، وما يعنيه لبدائي].',
     draft: true,
   },
   {
@@ -87,10 +87,10 @@ const privateWork = [
 ];
 
 const gallery = [
-  { slot: 'logo', label: 'شعار بديع', need: 'SVG أو PNG شفاف · ١:١', ratio: '1 / 1', span: 'span-2' },
+  { slot: 'logo', label: 'شعار بدائي', need: 'SVG أو PNG شفاف · ١:١', ratio: '1 / 1', span: 'span-2' },
   { slot: 'work-1', label: 'من العمل', need: 'صورة أفقية · ٤:٣', ratio: '4 / 3', span: 'span-4' },
   { slot: 'work-2', label: 'من العمل', need: 'صورة رأسية · ٣:٤', ratio: '3 / 4', span: 'span-2' },
-  { slot: 'store-screen', label: 'بديع ستور', need: 'لقطة من الشاشة · ١٦:١٠', ratio: '16 / 10', span: 'span-4' },
+  { slot: 'store-screen', label: 'بدائي ستور', need: 'لقطة من الشاشة · ١٦:١٠', ratio: '16 / 10', span: 'span-4' },
   { slot: 'place', label: 'مكان العمل', need: 'صورة أفقية · ٤:٣', ratio: '4 / 3', span: 'span-3' },
   { slot: 'detail', label: 'تفصيلة', need: 'مربعة · ١:١', ratio: '1 / 1', span: 'span-3' },
 ];
@@ -103,12 +103,12 @@ export default function Home() {
       <main>
         <section className="hero">
           <div className="page hero-inner">
-            <p className="hero-eyebrow">بديع · Bdaey</p>
+            <p className="hero-eyebrow">بدائي · Bdaey</p>
             <h1>
               نبني أنظمة، <span className="accent">ونصنع أنشطتنا الخاصة.</span>
             </h1>
             <p className="hero-lead">
-              بديع بيت واحد فيه عملان: عمل تجاري نقدمه للعملاء، وأنشطة خاصة بنا لا نبيعها. هذه
+              بدائي بيت واحد فيه عملان: عمل تجاري نقدمه للعملاء، وأنشطة خاصة بنا لا نبيعها. هذه
               الصفحة تحكي من نحن، وما نعمل عليه.
             </p>
             <div className="btn-row">
@@ -126,11 +126,11 @@ export default function Home() {
               </span>
               <span>
                 <span className="dot" aria-hidden="true" />
-                أنشطة خاصة ببديع
+                أنشطة خاصة ببدائي
               </span>
               <span>
                 <span className="dot" aria-hidden="true" />
-                بديع ستور: نظام لمحل الملابس
+                بدائي ستور: نظام لمحل الملابس
               </span>
             </div>
           </div>
@@ -140,7 +140,7 @@ export default function Home() {
           <div className="page">
             <div className="section-head">
               <p className="section-label">٠١ / الحكاية</p>
-              <h2>كيف بدأ بديع</h2>
+              <h2>كيف بدأ بدائي</h2>
             </div>
 
             <div className="story-grid">
@@ -148,32 +148,32 @@ export default function Home() {
                 <div className="draft-note">
                   <strong>مسودة</strong>
                   <span>
-                    هذا النص مكتوب من المعروف عن بديع فقط. الأقواس أماكن محفوظة لكلمات بديع، ولا
+                    هذا النص مكتوب من المعروف عن بدائي فقط. الأقواس أماكن محفوظة لكلمات بدائي، ولا
                     نكتبها عنه.
                   </span>
                 </div>
 
                 <p>
-                  بدأ بديع بعمل في التعليم: منصة لتحفيظ القرآن، بمعلمين مجازين وجلسات فردية مباشرة.
+                  بدأ بدائي بعمل في التعليم: منصة لتحفيظ القرآن، بمعلمين مجازين وجلسات فردية مباشرة.
                 </p>
                 <p>
-                  من ذلك العمل جاء السؤال الذي بنى بديع عليه: كيف يعمل محل صغير بنظام واحد يجمع
+                  من ذلك العمل جاء السؤال الذي بنى بدائي عليه: كيف يعمل محل صغير بنظام واحد يجمع
                   المتجر والمخزون والكاشير؟{' '}
-                  <span className="todo">[كيف انتقل بديع من التعليم إلى بناء الأنظمة]</span>
+                  <span className="todo">[كيف انتقل بدائي من التعليم إلى بناء الأنظمة]</span>
                 </p>
                 <p>
-                  اليوم لبديع أنشطة تجارية يقدمها للعملاء، وأنشطة خاصة يصنعها لنفسه، ولا يعرضها
+                  اليوم لبدائي أنشطة تجارية يقدمها للعملاء، وأنشطة خاصة يصنعها لنفسه، ولا يعرضها
                   للبيع.
                 </p>
               </div>
 
               <aside>
                 <p className="pull">
-                  «لبديع عملان: ما نقدمه للعملاء، وما نصنعه لأنفسنا.»
+                  «لبدائي عملان: ما نقدمه للعملاء، وما نصنعه لأنفسنا.»
                 </p>
                 <div className="draft-note" style={{ marginTop: '1.4rem', marginBottom: 0 }}>
                   <strong>مسودة</strong>
-                  <span>الجملة أعلاه صياغة أولى لِما فهمناه من بديع، وتحتاج موافقته أو بديله.</span>
+                  <span>الجملة أعلاه صياغة أولى لِما فهمناه من بدائي، وتحتاج موافقته أو بديله.</span>
                 </div>
               </aside>
             </div>
@@ -186,7 +186,7 @@ export default function Home() {
               <p className="section-label">٠٢ / الرحلة</p>
               <h2>محطات في الطريق</h2>
               <p className="lede">
-                ما نعرفه من رحلة بديع حتى الآن. المحطات المعلّمة بمسودة تنتظر التاريخ والتفاصيل.
+                ما نعرفه من رحلة بدائي حتى الآن. المحطات المعلّمة بمسودة تنتظر التاريخ والتفاصيل.
               </p>
             </div>
 
@@ -216,7 +216,7 @@ export default function Home() {
               <p className="section-label">٠٣ / الأنشطة</p>
               <h2>ما نعمل عليه</h2>
               <p className="lede">
-                لبديع نوعان من العمل، ونفصلهما لأنهما ليسا شيئًا واحدًا: ما يُقدَّم مقابل أجر، وما
+                لبدائي نوعان من العمل، ونفصلهما لأنهما ليسا شيئًا واحدًا: ما يُقدَّم مقابل أجر، وما
                 يُصنع للنفس.
               </p>
             </div>
@@ -253,7 +253,7 @@ export default function Home() {
 
               <div>
                 <div className="group-head">
-                  <h3>أنشطة خاصة ببديع</h3>
+                  <h3>أنشطة خاصة ببدائي</h3>
                   <p>ليست للبيع، ولا تُسعَّر.</p>
                   <span className="group-tag private">خاص</span>
                 </div>
@@ -279,9 +279,9 @@ export default function Home() {
           <div className="page">
             <div className="section-head">
               <p className="section-label">٠٤ / المعرض</p>
-              <h2>صور من بديع</h2>
+              <h2>صور من بدائي</h2>
               <p className="lede">
-                الأماكن الفارغة تنتظر صور بديع. كل مكان مكتوب تحته ما يحتاجه من مقاس ونسبة.
+                الأماكن الفارغة تنتظر صور بدائي. كل مكان مكتوب تحته ما يحتاجه من مقاس ونسبة.
               </p>
             </div>
 
@@ -299,7 +299,7 @@ export default function Home() {
           <div className="page">
             <div className="contact">
               <h2>تواصل</h2>
-              <p className="lede">لأي سؤال عن بديع، أو عن أحد أنشطته.</p>
+              <p className="lede">لأي سؤال عن بدائي، أو عن أحد أنشطته.</p>
 
               <div className="contact-grid">
                 <div className="contact-item">
@@ -310,11 +310,11 @@ export default function Home() {
                 </div>
                 <div className="contact-item">
                   <span className="k">البريد</span>
-                  <span className="v todo-dark">[بريد بديع]</span>
+                  <span className="v todo-dark">[بريد بدائي]</span>
                 </div>
                 <div className="contact-item">
                   <span className="k">الهاتف</span>
-                  <span className="v todo-dark">[رقم بديع]</span>
+                  <span className="v todo-dark">[رقم بدائي]</span>
                 </div>
               </div>
             </div>

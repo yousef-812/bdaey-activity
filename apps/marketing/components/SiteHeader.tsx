@@ -19,10 +19,10 @@ export default function SiteHeader({ variant = 'brand' }: SiteHeaderProps) {
   return (
     <header className="site-header">
       <div className="page site-header-inner">
-        <Link className="brand" href={isStore ? BRAND_URL : '/'} aria-label="بديع — الصفحة الرئيسية">
+        <Link className="brand" href={isStore ? BRAND_URL : '/'} aria-label="بدائي — الصفحة الرئيسية">
           <Mark className="mark" />
           <span>
-            <span className="brand-word">بديع</span>
+            <span className="brand-word">بدائي</span>
             <span className="brand-latin">Bdaey</span>
           </span>
         </Link>
@@ -30,7 +30,7 @@ export default function SiteHeader({ variant = 'brand' }: SiteHeaderProps) {
         <nav className="site-nav" aria-label="أقسام الصفحة">
           {isStore ? (
             <>
-              <a href={`${BRAND_URL}/#story`}>عن بديع</a>
+              <a href={`${BRAND_URL}/#story`}>عن بدائي</a>
               <a href="#features">ما يفعله النظام</a>
               <a href="#pricing">السعر</a>
               <Link href="/join">ابدأ</Link>

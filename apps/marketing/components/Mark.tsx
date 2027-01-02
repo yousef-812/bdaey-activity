@@ -9,7 +9,7 @@ export default function Mark({ className }: { className?: string }) {
       className={className}
       viewBox="0 0 48 48"
       role="img"
-      aria-label="شعار بديع"
+      aria-label="شعار بدائي"
       focusable="false"
     >
       <rect x="12" y="12" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.5" />
