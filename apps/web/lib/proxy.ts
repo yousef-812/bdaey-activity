@@ -51,15 +51,26 @@ const DROPPED_RESPONSE_HEADERS = new Set([
   'transfer-encoding',
 ]);
 
-export async function forwardToApi(request: Request, segments: string[]): Promise<Response> {
-  // The host the browser asked for. `headers()` reports the request this route handler is
-  // serving, so it is the shop's host and not the API's.
+export async function forwardToApi(
+  request: Request,
+  segments: string[],
+  prefix = '/api',
+): Promise<Response> {
+  // The host the browser asked for. `x-forwarded-host` first: on Vercel `host` is the
+  // deployment's own address, which equals a shop's vercel.app name and therefore hid this
+  // bug on that host while a shop on a custom domain rendered as unavailable.
   const incoming = await headers();
-  const host = incoming.get('host') ?? 'localhost';
+  const forwarded = incoming.get('x-forwarded-host')?.split(',')[0]?.trim();
+  const host = forwarded && forwarded.length > 0 ? forwarded : incoming.get('host') ?? 'localhost';
 
   const search = new URL(request.url).search;
   const path = segments.map(encodeURIComponent).join('/');
-  const target = `${API_BASE}/${path}${search}`;
+  // The prefix the route handler was mounted under: Next consumes it to route here, so it has
+  // to be put back. Without it the API is asked for /store/profile instead of
+  // /api/store/profile, and the gate answers 401 for a path it does not exempt. Images are the
+  // one exception - the API serves them at /images, not /api/images - so that caller passes its
+  // own prefix.
+  const target = `${API_BASE}${prefix}/${path}${search}`;
 
   const outbound = new Headers();
   for (const name of FORWARDED_REQUEST_HEADERS) {

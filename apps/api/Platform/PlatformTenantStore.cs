@@ -47,6 +47,13 @@ public sealed class PlatformTenantStore
     private static readonly string[] ReservedLabels =
         ["www", "admin", "api", "demo", "store", "app", "mail", "support"];
 
+    /// <summary>
+    /// The zone our own hosts live under. A reserved label is allowed there and nowhere else:
+    /// <c>demo.store.bdaey.com</c> is ours to use, <c>demo.example.com</c> belongs to a client
+    /// and must still be refused, so nobody is handed a host that looks like the product.
+    /// </summary>
+    private const string OwnStoreZone = ".store.bdaey.com";
+
     private static readonly Regex LabelPattern = new("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$", RegexOptions.Compiled);
 
     private const int MaxNameLength = 200;
@@ -725,7 +732,8 @@ public sealed class PlatformTenantStore
             return (null, "a host may contain only letters, digits and hyphens, one hyphen at a time");
         }
 
-        if (ReservedLabels.Contains(labels[0], StringComparer.Ordinal))
+        if (!normalized.EndsWith(OwnStoreZone, StringComparison.Ordinal) &&
+            ReservedLabels.Contains(labels[0], StringComparer.Ordinal))
         {
             return (null, $"'{labels[0]}' is reserved");
         }

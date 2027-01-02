@@ -24,6 +24,13 @@ export function apiBaseUrl(): string {
 /** The host the browser asked for, or localhost when there is none (a build, a test). */
 export async function requestHost(): Promise<string> {
   const incoming = await headers();
+  // `x-forwarded-host` first, for the same reason as the proxy: on Vercel `host` is the
+  // deployment's own address, not the host the visitor typed.
+  const forwarded = incoming.get('x-forwarded-host')?.split(',')[0]?.trim();
+  if (forwarded && forwarded.length > 0) {
+    return forwarded;
+  }
+
   const host = incoming.get('host');
   return host && host.length > 0 ? host : 'localhost';
 }

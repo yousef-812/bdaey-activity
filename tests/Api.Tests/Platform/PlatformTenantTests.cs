@@ -118,6 +118,7 @@ public sealed class PlatformTenantTests : IClassFixture<TenancyApiFactory>
                      "admin.example.com",
                      "api.example.com",
                      "www.example.com",
+                     "demo.example.com",
                      PlatformTestClient.Host,
                      "example",
                      "not a host.example.com",
@@ -145,6 +146,12 @@ public sealed class PlatformTenantTests : IClassFixture<TenancyApiFactory>
         Assert.Contains(
             upper.ToLowerInvariant(),
             body.GetProperty("tenant").GetProperty("domains").EnumerateArray().Select(d => d.GetString()));
+
+        // A reserved label is ours under our own store zone: the demo shop lives on one.
+        var ourOwn = await admin.PostJsonAsync(
+            TenantsPath,
+            new { name = "Our Demo", host = "demo.store.bdaey.com", ownerEmail = "demo-owner@bdaey.com" });
+        Assert.Equal(HttpStatusCode.Created, ourOwn.StatusCode);
     }
 
     [Fact]

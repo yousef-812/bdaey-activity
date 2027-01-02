@@ -16,6 +16,18 @@ const nextConfig = {
       '@bdaey/store-ui': '../../packages/store-ui/src/index.ts',
     },
   },
+  // The image host. A shop's pictures are served by the storefront's own image route, which
+  // lives at /images/<key>; `images.store.bdaey.com/<key>` is the address product images use,
+  // so the path is rewritten rather than duplicated in a second route.
+  async rewrites() {
+    return [
+      {
+        source: '/:key*',
+        has: [{ type: 'host', value: 'images.store.bdaey.com' }],
+        destination: '/images/:key*',
+      },
+    ];
+  },
 };
 
 export default nextConfig;
