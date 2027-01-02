@@ -335,8 +335,10 @@ function Node({
         return null;
       }
       // One card component, three weights: the shelf card, a compact one for a dense row, and a
-      // feature card that gives one product the width of two on a wide screen.
-      const variant = text(node.settings.variant, 'default');
+      // feature card that gives one product the width of two on a wide screen. A row with a single
+      // product is drawn as the feature card whatever it was set to: a lone small card in a
+      // four-column grid reads as a mistake, and a thin category is a normal thing for a shop.
+      const variant = items.length === 1 ? 'feature' : text(node.settings.variant, 'default');
       return (
         <div className={`page-cards page-cards--${variant}`}>
           {items.map((product) => (
