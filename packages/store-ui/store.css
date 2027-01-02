@@ -1667,6 +1667,16 @@
   display: grid;
   gap: 0.75rem;
 }
+/* The product page puts the gallery beside the buy block; inside a row the two share the width,
+   and the picture is capped so a portrait photograph cannot fill the screen. */
+.store-ui .page-row > .page-gallery,
+.store-ui .page-row > .page-buy {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.store-ui .page-gallery .gallery-slide img {
+  max-height: 68vh;
+}
 .store-ui .page-gallery .gallery-main img {
   display: block;
   width: 100%;
