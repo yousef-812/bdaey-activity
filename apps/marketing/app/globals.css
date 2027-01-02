@@ -601,7 +601,9 @@ img {
 
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  /* Capped tracks, so a group with one card shows a card rather than a full-width bar. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 30rem));
+  justify-content: start;
   gap: 1.1rem;
 }
 
