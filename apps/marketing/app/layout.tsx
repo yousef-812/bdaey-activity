@@ -1,11 +1,43 @@
 import type { ReactNode } from 'react';
-import type { Viewport } from 'next';
+import type { Metadata, Viewport } from 'next';
+import { Amiri, Cairo } from 'next/font/google';
 
 import './globals.css';
 
-export const metadata = {
-  title: 'bdaey',
-  description: 'bdaey builds the systems a small shop runs on, and sells them by the month.',
+// Bdaey's two faces, carried over from its earlier site: Amiri for the voice of the page, Cairo for
+// everything you have to read quickly. Both are Arabic-first, so the Arabic sets the rhythm and the
+// Latin sits under it.
+const amiri = Amiri({
+  subsets: ['arabic', 'latin'],
+  weight: ['400', '700'],
+  variable: '--font-amiri',
+  display: 'swap',
+});
+
+const cairo = Cairo({
+  subsets: ['arabic', 'latin'],
+  variable: '--font-cairo',
+  display: 'swap',
+});
+
+const description =
+  'بديع بيت واحد فيه عمل تجاري نقدمه للعملاء، وأنشطة خاصة بنا لا نبيعها. هذه الصفحة تحكي حكايته، ورحلته، وما يعمل عليه.';
+
+export const metadata: Metadata = {
+  metadataBase: new URL('https://bdaey.com'),
+  title: {
+    default: 'بديع — أنظمة نصنعها، وأنشطة خاصة بنا',
+    template: '%s — بديع',
+  },
+  description,
+  applicationName: 'بديع',
+  openGraph: {
+    type: 'website',
+    locale: 'ar_EG',
+    siteName: 'بديع',
+    title: 'بديع — أنظمة نصنعها، وأنشطة خاصة بنا',
+    description,
+  },
 };
 
 // Without this a phone lays the page out at a desktop width and scales it down, which is how
@@ -13,11 +45,12 @@ export const metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
+  themeColor: '#0E3A2C',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="ar" dir="rtl">
+    <html lang="ar" dir="rtl" className={`${amiri.variable} ${cairo.variable}`}>
       <body>{children}</body>
     </html>
   );
