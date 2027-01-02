@@ -121,10 +121,31 @@ Secrets to set (`fly secrets set --app bdaey-api`):
 | `ConnectionStrings__App`, `ConnectionStrings__Platform`, `ConnectionStrings__Migrations` | As above, with `SSL Mode=Require`. |
 | `STORAGE__R2__ENDPOINT`, `STORAGE__R2__BUCKET`, `STORAGE__R2__ACCESSKEYID`, `STORAGE__R2__SECRETACCESSKEY` | Optional. Without them product images live on the volume and a redeploy without the volume loses them. |
 
-`BDAEY_KNOWN_PROXIES` is deliberately not set: the API trusts forwarded headers only from a
-named proxy, and Fly's proxy has no fixed address to name. The consequence is that every
+`BDAEY_KNOWN_PROXIES` is deliberately not set here: the API trusts forwarded headers only from
+a named proxy, and Fly's proxy has no fixed address to name. The consequence is that every
 request looks like it comes from the proxy, so the login rate limiter has one bucket per host
 rather than one per client. Worth fixing before a real launch, not for a demo.
+
+### The gate has two doors, and that is deliberate
+
+`InternalOnlyMiddleware` lets a request through in exactly two cases:
+
+1. It carries `X-Bdaey-Internal` equal to `BDAEY_INTERNAL_TOKEN`. This is how Fly works, and
+   how Vercel reaches the API.
+2. It arrives from an address listed in `BDAEY_KNOWN_PROXIES`. This is how the compose stack
+   works: nginx on its fixed address serves the browser directly, strips the internal headers
+   on the way in, and forwards the browser's `Host`.
+
+Do not "simplify" this into the token alone. The compose stack would then need the token in
+its nginx config, which means a secret baked into an image or templated into a config file,
+and the fixed proxy address is already a credential of the same strength: only the edge has
+it, and it is the same setting that decides whose forwarded headers the API believes. One
+door would be tidier and weaker.
+
+Do not "simplify" it the other way either, into the proxy address alone: on Fly there is no
+fixed address to name, and with `BDAEY_KNOWN_PROXIES` empty nothing is exempt, so the token is
+the only way in. If someone ever sets `BDAEY_KNOWN_PROXIES` on the Fly app to a CIDR, they
+have opened the API to every Machine in the organization and should not.
 
 `fly.toml` runs `dotnet Bdaey.Api.dll migrate` as the release command, so the schema moves
 before the new release starts. `apps/api/Dockerfile` uses `CMD` rather than `ENTRYPOINT` for
