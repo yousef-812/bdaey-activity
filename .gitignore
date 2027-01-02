@@ -8,6 +8,8 @@ obj/
 # ---- Node ----
 node_modules/
 dist/
+# The shop admin is built into the storefront at build time, never committed.
+apps/web/public/admin/
 .next/
 coverage/
 *.tsbuildinfo
