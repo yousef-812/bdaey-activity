@@ -1,4 +1,5 @@
 using System.Net;
+using Bdaey.Api.Tenancy;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Npgsql;
@@ -205,6 +206,9 @@ public sealed class TenantIsolationTests : IClassFixture<TenancyApiFactory>
                 "Host=127.0.0.1;Port=1;Database=bdaey;Username=bdaey_app;Password=unused"));
 
         var client = factory.CreateClient();
+        // This factory is its own, so it does not get the token TenancyApiFactory adds.
+        client.DefaultRequestHeaders.Add(
+            "X-Bdaey-Internal", InternalTenantHeader.DevelopmentDefault);
         client.DefaultRequestHeaders.Host = "acme.test";
 
         var response = await client.GetAsync("/api/tenancy/me");

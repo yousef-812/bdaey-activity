@@ -19,6 +19,8 @@
  * `x-bdaey-internal` or `x-bdaey-tenant-host` has them ignored.
  */
 
+import { headers } from 'next/headers';
+
 const API_BASE = (process.env.API_BASE_URL ?? 'http://localhost:8080').replace(/\/$/, '');
 
 const INTERNAL_TOKEN =

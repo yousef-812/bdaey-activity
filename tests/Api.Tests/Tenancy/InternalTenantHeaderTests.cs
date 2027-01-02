@@ -21,28 +21,32 @@ public sealed class InternalTenantHeaderTests : IClassFixture<TenancyApiFactory>
     public InternalTenantHeaderTests(TenancyApiFactory factory) => _factory = factory;
 
     [Fact]
-    public async Task A_Tenant_Header_Without_The_Secret_Is_Ignored()
+    public async Task A_Tenant_Header_Without_The_Secret_Is_Refused()
     {
+        // The header alone is worth nothing: without the shared token the request never
+        // reaches tenant resolution at all.
         using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Remove("X-Bdaey-Internal");
         client.DefaultRequestHeaders.Host = "unknown.test";
         client.DefaultRequestHeaders.Add("X-Bdaey-Tenant-Host", TenancyFixture.HostA);
 
         var response = await client.GetAsync("/api/tenancy/me");
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     [Fact]
     public async Task A_Wrong_Secret_Is_Ignored()
     {
         using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Remove("X-Bdaey-Internal");
         client.DefaultRequestHeaders.Host = "unknown.test";
         client.DefaultRequestHeaders.Add("X-Bdaey-Tenant-Host", TenancyFixture.HostA);
         client.DefaultRequestHeaders.Add("X-Bdaey-Internal", "not-the-shared-token");
 
         var response = await client.GetAsync("/api/tenancy/me");
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     [Fact]
@@ -50,11 +54,11 @@ public sealed class InternalTenantHeaderTests : IClassFixture<TenancyApiFactory>
     {
         // The factory runs in Development, so the documented development token is the one
         // this process trusts.
+        // The factory already puts the development token on the client; the header below is
+        // the claim that token makes trustworthy.
         using var client = _factory.CreateClient();
         client.DefaultRequestHeaders.Host = "unknown.test";
         client.DefaultRequestHeaders.Add("X-Bdaey-Tenant-Host", TenancyFixture.HostA);
-        client.DefaultRequestHeaders.Add(
-            "X-Bdaey-Internal", Bdaey.Api.Tenancy.InternalTenantHeader.DevelopmentDefault);
 
         var response = await client.GetAsync("/api/tenancy/me");
 

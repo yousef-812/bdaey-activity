@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using Bdaey.Api.Identity;
+using Bdaey.Api.Tenancy;
 using Bdaey.Api.Tests.Tenancy;
 using Microsoft.AspNetCore.Mvc.Testing;
 
@@ -40,6 +41,13 @@ public sealed class AuthTestClient
             AllowAutoRedirect = false,
             HandleCookies = false,
         });
+
+        // The API refuses anything without the shared token (InternalOnlyMiddleware). The
+        // factory's own ConfigureClient adds it, but not every test builds its client from
+        // that factory, so it is added here too.
+        http.DefaultRequestHeaders.Remove(InternalOnlyMiddleware.HeaderName);
+        http.DefaultRequestHeaders.Add(
+            InternalOnlyMiddleware.HeaderName, InternalTenantHeader.DevelopmentDefault);
 
         return new AuthTestClient(http, host);
     }

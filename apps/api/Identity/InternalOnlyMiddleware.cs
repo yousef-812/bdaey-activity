@@ -17,8 +17,9 @@ namespace Bdaey.Api.Identity;
 /// wrong value, is a 401 before any tenant lookup, any rate limiter bucket, any database
 /// connection and any session work.
 ///
-/// Two paths are exempt because the platform's own probes call them: <c>/health</c> and
-/// <c>/ready</c>. They answer with a status and nothing about tenants or configuration.
+/// Three paths are exempt: <c>/health</c> and <c>/ready</c>, because the platform's own probes
+/// call them, and <c>/</c>, the greeting that was already anonymous before this existed. None
+/// of them says anything about a tenant or about configuration.
 ///
 /// The token is never logged: not the value, not a prefix, not a length. The only thing
 /// written is that a request was refused and where it was aimed.
@@ -34,7 +35,7 @@ public sealed class InternalOnlyMiddleware
     /// <summary>The header the front end presents. The same name carries the tenant host.</summary>
     public const string HeaderName = InternalTenantHeader.SecretName;
 
-    private static readonly string[] AnonymousPaths = ["/health", "/ready"];
+    private static readonly string[] AnonymousPaths = ["/", "/health", "/ready"];
 
     private readonly RequestDelegate _next;
     private readonly byte[] _expected;
