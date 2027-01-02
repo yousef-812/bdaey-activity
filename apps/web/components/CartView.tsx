@@ -154,9 +154,14 @@ export function CartView() {
           <span>المجموع الفرعي</span>
           <strong>{formatPrice(cartSubtotal(lines))}</strong>
         </p>
-        <p className="cart-count">{cartCount(lines)} قطعة في السلة</p>
+        <p className="cart-line-count">{cartCount(lines)} قطعة في السلة</p>
         <p className="cart-note">الشحن يُحسب في الخطوة التالية.</p>
-        <a className="cart-cta" href="/shop">
+        {/* The way on to checkout. Without it the cart offered only "continue shopping",
+            so a buyer could fill a cart and had no button that took them to the order. */}
+        <a className="cart-cta" href="/shop/checkout">
+          إتمام الطلب
+        </a>
+        <a className="cart-cta cart-cta-secondary" href="/shop">
           أكمل التسوق
         </a>
       </div>
