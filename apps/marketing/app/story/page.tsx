@@ -37,7 +37,11 @@ export default function Story() {
 
         <div className={page}>
           {storySections.map((section) => (
-            <section className="border-t border-line py-[clamp(2.25rem,4.5vw,3.5rem)] first:border-t-0" key={section.marker}>
+            <section
+              className="border-t border-line py-[clamp(2.25rem,4.5vw,3.5rem)] first:border-t-0"
+              data-chapter={section.marker}
+              key={section.marker}
+            >
               <span className="font-latin mb-2 block text-[0.78rem] font-semibold tracking-[0.16em] text-gold-ink">
                 {section.marker}
               </span>

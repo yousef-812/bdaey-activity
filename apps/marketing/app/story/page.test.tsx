@@ -38,7 +38,7 @@ describe('the story page', () => {
     const { container } = render(<Story />);
 
     // Scoped to the chapters on purpose: the footer's copyright year is not a date in his story.
-    const chapters = Array.from(container.querySelectorAll('.chapter'))
+    const chapters = Array.from(container.querySelectorAll('[data-chapter]'))
       .map((chapter) => chapter.textContent ?? '')
       .join(' ');
 

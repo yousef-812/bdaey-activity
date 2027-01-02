@@ -51,8 +51,8 @@ describe('the brand page', () => {
 
     expect(text).toContain('أنشطة تجارية');
     expect(text).toContain('أنشطة خاصة ببدائي');
-    expect(container.querySelectorAll('.card.commercial').length).toBeGreaterThan(0);
-    expect(container.querySelectorAll('.card.private').length).toBeGreaterThan(0);
+    expect(container.querySelectorAll('[data-activity="commercial"]').length).toBeGreaterThan(0);
+    expect(container.querySelectorAll('[data-activity="private"]').length).toBeGreaterThan(0);
   });
 
   it('uses his four lessons and his tagline', () => {

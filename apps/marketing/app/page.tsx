@@ -244,6 +244,7 @@ export default function Home() {
                 <div className="grid justify-start gap-[1.1rem] [grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),30rem))]">
                   {commercial.map((activity) => (
                     <article
+                      data-activity="commercial"
                       className="relative flex min-h-[12rem] flex-col gap-[0.65rem] rounded-[0.5rem] border border-purple-800 bg-purple-900 px-[1.4rem] pt-[1.5rem] pb-[1.35rem] text-ivory"
                       key={activity.num}
                     >
@@ -279,6 +280,7 @@ export default function Home() {
                 <div className="grid justify-start gap-[1.1rem] [grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),30rem))]">
                   {privateWork.map((activity) => (
                     <article
+                      data-activity="private"
                       className="relative flex min-h-[12rem] flex-col gap-[0.65rem] rounded-[0.5rem] border border-[rgb(122_78_10_/_0.22)] bg-[#fffdf8] px-[1.4rem] pt-[1.5rem] pb-[1.35rem]"
                       key={activity.num}
                     >
