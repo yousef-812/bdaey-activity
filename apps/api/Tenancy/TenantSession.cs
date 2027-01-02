@@ -28,6 +28,16 @@ public sealed class TenantSession : ITenantContext, IAsyncDisposable
     public string Host { get; private set; } = string.Empty;
 
     /// <summary>
+    /// Every host name this tenant answers on, lower-cased, from the `domains` table.
+    ///
+    /// It is the allowlist <see cref="Identity.RequestOrigin"/> checks a browser's Origin
+    /// against. The Host header cannot do that job when a front end on another host proxies
+    /// the request here: Host is then the API's own address, and the Origin is the only
+    /// statement of which host the browser was actually talking to.
+    /// </summary>
+    public IReadOnlyList<string> Domains { get; private set; } = [];
+
+    /// <summary>
     /// The tenant is known. True for a read request too, which has no transaction: use
     /// <see cref="HasTransaction"/> to ask about the write path.
     /// </summary>
@@ -72,7 +82,7 @@ public sealed class TenantSession : ITenantContext, IAsyncDisposable
     /// The read path: the tenant, and nothing else. No connection is kept, so a read
     /// request cannot hold a pooled connection while it works.
     /// </summary>
-    internal void Resolve(Guid tenantId, string host)
+    internal void Resolve(Guid tenantId, string host, IReadOnlyList<string> domains)
     {
         if (IsResolved)
         {
@@ -81,11 +91,17 @@ public sealed class TenantSession : ITenantContext, IAsyncDisposable
 
         TenantId = tenantId;
         Host = host;
+        Domains = domains;
         IsResolved = true;
     }
 
     /// <summary>The write path: the tenant and the request's own transaction.</summary>
-    internal void Attach(NpgsqlConnection connection, DbTransaction transaction, Guid tenantId, string host)
+    internal void Attach(
+        NpgsqlConnection connection,
+        DbTransaction transaction,
+        Guid tenantId,
+        string host,
+        IReadOnlyList<string> domains)
     {
         if (IsResolved)
         {
@@ -96,6 +112,7 @@ public sealed class TenantSession : ITenantContext, IAsyncDisposable
         _transaction = transaction;
         TenantId = tenantId;
         Host = host;
+        Domains = domains;
         IsResolved = true;
     }
 

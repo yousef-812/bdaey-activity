@@ -105,7 +105,7 @@ public static class IdentityEndpoints
         }
 
         // Origin, when the client sends one, has to be this very host.
-        if (!RequestOrigin.Matches(context.Request))
+        if (!RequestOrigin.Matches(context))
         {
             return Results.StatusCode(StatusCodes.Status403Forbidden);
         }
@@ -309,7 +309,7 @@ public static class IdentityEndpoints
             return Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
         }
 
-        if (!RequestOrigin.Matches(context.Request))
+        if (!RequestOrigin.Matches(context))
         {
             return Results.StatusCode(StatusCodes.Status403Forbidden);
         }

@@ -172,6 +172,12 @@ if (TrustedProxies.IsConfigured(app.Configuration))
 // Headers first, so even a rejected request carries them.
 app.UseMiddleware<SecurityHeadersMiddleware>();
 
+// The API is not browser-facing: every request must carry the shared token the front end
+// adds, and /health and /ready are the only exceptions. It runs before routing, the rate
+// limiter, the host split and any tenant work, so a request without the token costs one
+// header read and no connection.
+app.UseMiddleware<InternalOnlyMiddleware>();
+
 app.UseExceptionHandler();
 app.UseRouting();
 app.UseRateLimiter();

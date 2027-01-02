@@ -47,7 +47,7 @@ public sealed class CsrfProtectionMiddleware
         // endpoints and the Origin check is not: a form on another site still cannot post.
         if (context.GetEndpoint()?.Metadata.GetMetadata<Storefront.ICsrfExempt>() is not null)
         {
-            if (!RequestOrigin.Matches(context.Request))
+            if (!RequestOrigin.Matches(context))
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                 return;
@@ -71,7 +71,7 @@ public sealed class CsrfProtectionMiddleware
         var accepted =
             !string.IsNullOrEmpty(sessionToken) &&
             !string.IsNullOrEmpty(provided) &&
-            RequestOrigin.Matches(context.Request) &&
+            RequestOrigin.Matches(context) &&
             CsrfTokens.FixedTimeEquals(CsrfTokens.Compute(_csrfKey.Key, sessionToken, prefix), provided);
 
         if (!accepted)

@@ -224,7 +224,7 @@ public sealed class TenantMiddleware
         if (IsSafeMethod(context.Request.Method))
         {
             await connection.DisposeAsync();
-            session.Resolve(resolution.TenantId, host);
+            session.Resolve(resolution.TenantId, host, resolution.Domains);
             await _next(context);
             return;
         }
@@ -275,7 +275,7 @@ public sealed class TenantMiddleware
 
         // The session takes ownership of connection + transaction; the request
         // scope disposes them after the response, returning them to the pool.
-        session.Attach(connection, transaction, resolution.TenantId, host);
+        session.Attach(connection, transaction, resolution.TenantId, host, resolution.Domains);
 
         // From here the response body is buffered: the pipeline writes into memory,
         // the transaction commits, and only then does anything reach the client.
@@ -397,13 +397,41 @@ public sealed class TenantMiddleware
             """;
         command.Parameters.AddWithValue(host);
 
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        if (await reader.ReadAsync(cancellationToken))
+        Guid tenantId;
+        string status;
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
         {
-            return new TenantResolution(reader.GetGuid(0), reader.GetString(1));
+            if (!await reader.ReadAsync(cancellationToken))
+            {
+                throw new TenantNotFoundException(host);
+            }
+
+            tenantId = reader.GetGuid(0);
+            status = reader.GetString(1);
         }
 
-        throw new TenantNotFoundException(host);
+        // The tenant's other host names, for the Origin allowlist. It is the same small
+        // platform table the lookup above just read, one indexed query, and it runs before
+        // any tenant transaction exists.
+        await using var domainsCommand = connection.CreateCommand();
+        domainsCommand.CommandText = """
+            select host
+            from domains
+            where tenant_id = $1
+            order by host
+            """;
+        domainsCommand.Parameters.AddWithValue(tenantId);
+
+        var domains = new List<string>();
+        await using (var domainsReader = await domainsCommand.ExecuteReaderAsync(cancellationToken))
+        {
+            while (await domainsReader.ReadAsync(cancellationToken))
+            {
+                domains.Add(domainsReader.GetString(0));
+            }
+        }
+
+        return new TenantResolution(tenantId, status, domains);
     }
 
     /// <summary>
@@ -499,7 +527,10 @@ public sealed class TenantMiddleware
     }
 
     /// <summary>What the host resolved to: the tenant and the status the gate checks.</summary>
-    private readonly record struct TenantResolution(Guid TenantId, string Status);
+    private readonly record struct TenantResolution(
+        Guid TenantId,
+        string Status,
+        IReadOnlyList<string> Domains);
 
     private sealed class TenantNotFoundException(string host)
         : Exception($"No tenant is registered for host '{host}'.");
