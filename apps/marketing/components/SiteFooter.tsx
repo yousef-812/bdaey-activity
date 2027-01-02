@@ -21,7 +21,7 @@ export default function SiteFooter() {
           </nav>
 
           <p className="footer-note">
-            © {year} بديع. الصفحة نفسها مسودة: كل ما هو مكتوب هنا بانتظار كلمات بديع.
+            © {year} بديع. النسخة الأولى: ما هو معلَّم بمسودة ينتظر كلمات بديع.
           </p>
         </div>
       </div>

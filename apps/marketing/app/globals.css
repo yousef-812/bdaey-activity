@@ -695,9 +695,15 @@ img {
 /* ---------- gallery ---------- */
 
 .gallery {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 1rem;
+  /* Columns rather than a grid: the slots keep their own ratios, so a grid row would either stretch
+     the square ones or leave a hole under the tall one. Columns fill from the top and balance. */
+  columns: 3;
+  column-gap: 1rem;
+}
+
+.gallery > * {
+  break-inside: avoid;
+  margin-bottom: 1rem;
 }
 
 .slot {
@@ -767,17 +773,6 @@ img {
   border-top: 0;
 }
 
-.slot.span-3 {
-  grid-column: span 3;
-}
-
-.slot.span-2 {
-  grid-column: span 2;
-}
-
-.slot.span-4 {
-  grid-column: span 4;
-}
 
 /* ---------- contact ---------- */
 
@@ -1227,13 +1222,20 @@ button:disabled {
   }
 
   .gallery {
-    grid-template-columns: repeat(2, 1fr);
+    columns: 2;
+    column-gap: 0.7rem;
   }
 
-  .slot.span-2,
-  .slot.span-3,
-  .slot.span-4 {
-    grid-column: span 1;
+  .gallery > * {
+    margin-bottom: 0.7rem;
+  }
+
+  .slot-label {
+    font-size: 0.86rem;
+  }
+
+  .slot-need {
+    font-size: 0.66rem;
   }
 
   .hero {
