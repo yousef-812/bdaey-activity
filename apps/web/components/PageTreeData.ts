@@ -20,6 +20,7 @@ export async function loadPageTree(
   categories: StoreCategory[],
   page = 'home',
   listing?: ListingView,
+  current?: string,
 ): Promise<{ roots: PageTreeNode[]; products: Map<string, StoreProduct[]> } | null> {
   const tree = await fetchStore<PageTreeView>(`/api/store/page/${page}`);
   if (!tree || tree.nodes.length === 0) {
@@ -49,6 +50,7 @@ export async function loadPageTree(
     // catalogue read above is already the answer, so the shop is not asked twice.
     async (limit) => catalogue.slice(0, limit),
     listing,
+    current,
   );
 
   return { roots, products };

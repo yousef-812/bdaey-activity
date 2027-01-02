@@ -89,8 +89,33 @@ export function listingDefaults(): Node[] {
   ];
 }
 
+export function productDefaults(): Node[] {
+  // Every block that shows "the product" is bound to the page rather than to a slug: one tree
+  // serves every product, and the shop hands it the product the guest asked for.
+  return [
+    node('breadcrumb', 'component', 0, {
+      items: [{ label: 'المتجر', href: '/shop' }, { label: 'المنتج' }],
+    }),
+    node('gallery', 'component', 1, { bind: 'current' }),
+    node('buy_block', 'component', 2, { bind: 'current' }),
+    node('sticky_buy', 'component', 3, { bind: 'current' }),
+    node('specs', 'component', 4, {
+      items: [
+        { label: 'القماش', value: 'قطن' },
+        { label: 'العناية', value: 'غسيل بارد، كي على حرارة منخفضة' },
+      ],
+    }),
+    node('accordion', 'component', 5, {
+      items: [
+        { title: 'الشحن والاستبدال', body: 'الشحن داخل القاهرة والجيزة 45 ج.م، والإسكندرية 60 ج.م.' },
+        { title: 'المقاسات', body: 'لو بين مقاسين، خد الأكبر.' },
+      ],
+    }),
+  ];
+}
+
 /**
- * The product page is not seeded yet: its blocks show the product the guest is looking at, and the
+ * The product page was not seeded before this binding existed: its blocks show the product the guest is looking at, and the
  * renderer has no way to say "whatever product this page is for" - a gallery node names one product
  * by slug. Seeding it would either point every product at the same photograph or draw nothing, so
  * the page keeps the storefront's own arrangement until that binding exists.
@@ -102,5 +127,5 @@ export function defaultsFor(page: PageKey, shop: ShopShape): Node[] {
   if (page === 'listing') {
     return listingDefaults();
   }
-  return [];
+  return productDefaults();
 }
