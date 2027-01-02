@@ -42,14 +42,21 @@ export function homeDefaults(shop: ShopShape): Node[] {
   nodes.push(node('category_row', 'component', sort++));
 
   for (const row of shop.rows) {
-    // A row of chosen products, not a category: the shop's first rows are picked by hand, and the
-    // builder has to be able to say exactly what the shop already says.
+    // A row the shop filled by hand names its products; a row that is a category says so and the
+    // row fills itself. The shop's home payload carries one product per category row, so seeding
+    // every row from those products would have made each row a single card.
+    const category = row.title
+      ? shop.categories.find((candidate) => candidate.nameAr === row.title)
+      : undefined;
     nodes.push(
-      node('product_card', 'component', sort++, {
-        variant: 'default',
-        count: Math.max(1, row.products.length),
-        products: row.products,
-      }),
+      node(
+        'product_card',
+        'component',
+        sort++,
+        category
+          ? { variant: 'default', count: 8, category: category.slug }
+          : { variant: 'default', count: Math.max(1, row.products.length), products: row.products },
+      ),
     );
   }
 
