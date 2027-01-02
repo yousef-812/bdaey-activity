@@ -108,9 +108,9 @@ public sealed class InternalTenantHeaderTests : IClassFixture<TenancyApiFactory>
     {
         using var client = _factory.CreateClient();
         client.DefaultRequestHeaders.Host = "unknown.test";
+        // The factory already puts the token on the client; adding it again would send the
+        // header twice and the value would no longer match.
         client.DefaultRequestHeaders.Add("X-Bdaey-Tenant-Host", "acme.test/api/admin");
-        client.DefaultRequestHeaders.Add(
-            "X-Bdaey-Internal", Bdaey.Api.Tenancy.InternalTenantHeader.DevelopmentDefault);
 
         var response = await client.GetAsync("/api/tenancy/me");
 
