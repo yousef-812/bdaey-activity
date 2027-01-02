@@ -11,7 +11,7 @@ import { middleware } from './middleware';
  * header the middleware set rather than only checking that something came back.
  */
 function rewriteTarget(host: string, path: string): string | null {
-  const request = new NextRequest(`https://${host}${path}`);
+  const request = new NextRequest(`https://${host}${path}`, { headers: { host } });
   const response = middleware(request);
   return response.headers.get('x-middleware-rewrite');
 }

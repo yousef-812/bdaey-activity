@@ -44,8 +44,10 @@ describe('the store page', () => {
   it('opens the signup form, and the demo on its own host', () => {
     const { container } = render(<Store />);
 
-    const join = container.querySelector('a[href="/join"]');
-    expect(join?.textContent).toContain('قولنا عن محلك');
+    const joins = Array.from(container.querySelectorAll('a[href="/join"]')).map(
+      (a) => a.textContent ?? '',
+    );
+    expect(joins.some((text) => text.includes('قولنا عن محلك'))).toBe(true);
 
     const demo = container.querySelector('a[href="https://demo.store.bdaey.com"]');
     expect(demo?.textContent).toContain('افتح الديمو');
