@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { API, headers } from '../api';
+import { defaultsFor, type ShopShape } from './defaults';
 import { newId, toNodes, toWire, type Breakpoint, type Node, type PageKey } from './model';
 
 /**
@@ -30,6 +31,35 @@ export type BuilderOptions = {
   /** The session is gone: the shell shows the sign-in form instead of the canvas. */
   onUnauthorized: () => void;
 };
+
+/**
+ * What the shop already shows: its name, its home rows in order, and its categories. The builder
+ * needs it to draw the page a shop has before the shop has ever built one.
+ */
+async function readShop(): Promise<ShopShape> {
+  const [home, categories] = await Promise.all([
+    fetch(`${API}/api/store/home`, { credentials: 'include' }).then((response) =>
+      response.ok ? response.json() : null,
+    ),
+    fetch(`${API}/api/store/categories`, { credentials: 'include' }).then((response) =>
+      response.ok ? response.json() : null,
+    ),
+  ]);
+
+  const sections = Array.isArray(home?.sections) ? home.sections : [];
+  const rows = sections.map((section: { title?: string | null; products?: { slug?: string }[] }) => ({
+    title: section.title ?? null,
+    products: (section.products ?? [])
+      .map((product) => product.slug)
+      .filter((slug): slug is string => typeof slug === 'string' && slug.length > 0),
+  }));
+
+  return {
+    name: typeof home?.profile?.name === 'string' ? home.profile.name : '',
+    rows: rows.filter((row: { products: string[] }) => row.products.length > 0),
+    categories: Array.isArray(categories) ? categories : [],
+  };
+}
 
 const PAGE_TITLES: Record<PageKey, string> = {
   home: 'الصفحة الرئيسية',
@@ -71,8 +101,17 @@ export function useBuilder({ active, onUnauthorized }: BuilderOptions) {
       return;
     }
     const tree = (await response.json()) as PageTree;
-    setNodes(toNodes(tree));
-    setStatus('محفوظ');
+    const saved = toNodes(tree);
+    if (saved.length > 0) {
+      setNodes(saved);
+      setStatus('محفوظ');
+      return;
+    }
+
+    // Nothing built yet: the canvas shows the page the shop already has, as nodes. It is the
+    // owner's to keep, reorder or switch off, and it becomes the shop's config on the first save.
+    setNodes(defaultsFor(page, await readShop()));
+    setStatus('الصفحة الحالية - احفظ لتصبح صفحتك');
   }, [page, onUnauthorized]);
 
   useEffect(() => {
