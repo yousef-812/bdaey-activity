@@ -109,7 +109,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
 
   // The product page the builder saved. When it has nodes they are the page; when it is empty the
   // shop's own template below still draws one, so a shop that never opened the builder is unchanged.
-  const built = await loadPageTree(categories ?? [], 'product');
+  const built = await loadPageTree(categories ?? [], 'product', undefined, product.slug);
   if (built && built.roots.length > 0) {
     return (
       <>

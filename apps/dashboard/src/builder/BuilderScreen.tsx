@@ -99,6 +99,10 @@ export function BuilderBody({ b }: { b: Builder }) {
         },
         shop.categories,
         async (limit) => catalogue.slice(0, limit),
+        undefined,
+        // The canvas is the product page too: a block bound to "this page's product" draws the
+        // first product in the catalogue, so the owner sees a real page rather than empty frames.
+        catalogue[0]?.slug,
       );
       if (live) {
         setProducts(resolved);

@@ -140,6 +140,8 @@ export async function loadProducts(
   categories: StoreCategory[],
   fetchAllProducts?: (limit: number) => Promise<StoreProduct[]>,
   listing?: ListingView,
+  /** The product the page is for, so a node can say "this page's product" instead of a slug. */
+  current?: string,
 ): Promise<Map<string, StoreProduct[]>> {
   const byNode = new Map<string, StoreProduct[]>();
 
@@ -153,7 +155,10 @@ export async function loadProducts(
     }
 
     const settings = readSettings(node);
-    const slug = text(settings.product);
+    // A node that names a slug is tied to that product; a node bound to the page follows whatever
+    // product the page is for, which is the only way one product page can serve every product.
+    const slug =
+      settings.bind === 'current' ? (current ?? '') : text(settings.product);
     const categorySlug = text(settings.category);
     // A card row shows a shelf; a grid is the listing page and has to show the catalogue, so its
     // cap is the page size rather than a row's worth.
